@@ -47,10 +47,11 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.8.0)
+## Features (Android, v2.9.0)
 
-Current version: **v2.8.0**.
+Current version: **v2.9.0**.
 
+- **Bottom chat bar (v2.9.0)** — a persistent chat bar now sits at the bottom of the main screen above the tab bar, with a gently breathing vermilion dot and an “I want to…” hint that mirrors your draft. Tap it to raise the chat layer with three quick actions (Create a task / Change today's plan / Change current task); drag it taller or shorter between its bar, half and full resting heights, sending a message expands it to full, and pulling it all the way down tucks it away. It is the same conversation as the Chat tab and the floating window, and because the layer lives above the tab pages, your draft, its height and the current session survive switching tabs.
 - **Excel-like task table** — columns you can show or hide, resize, and edit in place: task name, context tags (multi-select, custom tags allowed), deadline (date picker, or daily repeat), planned duration, priority, planned start time, time used / remaining. Tap a row to expand it in place and act on it; a checkbox marks it done; the row currently being timed is highlighted.
 - **Focus timer with full-screen check-ins** — a countdown per task, driven by a foreground service that stores an absolute end time, so the countdown does not drift if the process is killed; exact alarms back up the half-time and end points. At half-time and at the deadline, a full-screen page takes over — via full-screen intent from the lock screen, or an overlay path on an unlocked screen — asking whether you can still finish and whether you did. Not done? Add +50% / +5 / +10 / +15 minutes or a custom extension, or write down your plan for finishing.
 - **Always-on floating window** — a small overlay (docked tab / mini card / full edit card) that always shows your current task and its remaining time and follows you across apps. Pause from it (with a "remind me in N minutes" menu), jump back to your assistant, or edit the task note in place without opening the app.
@@ -131,6 +132,18 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.9.0 — 2026-11-29
+
+**Why:** Chat is KnowDo's front door and should not live inside a single tab; as a layer over every page, it is wherever you are. Build commit `a41abb3` · [compare v2.8.0...v2.9.0](https://github.com/gty3310/knowdo/compare/v2.8.0...v2.9.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
+
+**New**
+- **A persistent bottom chat bar.** A 58dp bar rests above the tab bar on the main screen — a breathing vermilion dot plus an “I want to…” hint that mirrors the chat draft; page content always yields the bar's height, so nothing is hidden behind it. Half-typed text survives switching tabs and coming back.
+- **A draggable chat layer with three resting heights.** Tap the bar to raise the layer; drag its handle continuously and it snaps to bar / half (45%) / full (92%). Sending a message expands it to full; pulling it to the bottom tucks it away. Raising the layer marks the main conversation seen, the same rule as opening the floating chat window.
+- **Three quick actions.** “Create a task” raises the layer full-height and pre-fills “Help me create a task:” when the draft is empty — sending still goes through the usual proposal card, and nothing is stored until you tap Apply. “Change today's plan” first appends a locally assembled summary of today's open tasks (up to eight, with durations and deadlines) to the conversation, then lets you keep chatting. “Change current task” drops the current task's live card (running first, else paused) straight into the conversation — tap the card to edit it; no task data is touched beforehand.
+- **The same conversation, another home.** The layer reuses the main-line chat panel, sharing one history with the Chat tab and the floating window; the Chat tab itself stays as the session-list entry.
+
+Not verified on a real device: drag feel and snapping, keyboard-up geometry, how each tab's bottom content looks with the reserved space, the breathing animation, and layering against the floating window and the 99% inquiry window all need a device pass; the chat panel's new hooks are compile- and code-reviewed only for its other three hosts. Out of scope this release: the top-left assistant avatar (planned as v2.10.0), the left-edge calendar drawer, top capsule tabs and real Inner-Rule triggers. If anything is wrong, roll back to v2.8.0. Data changes: none (the plan summary and current-task card are ordinary main-line messages).
+
 ### v2.8.0 — 2026-11-29
 
 **Why:** New messages used to be visible only on the in-app chat tab, so they were easy to miss while using other apps; now the floating window lights up and one tap opens that very conversation. Build commit `9a3c2f6` · [compare v2.7.0...v2.8.0](https://github.com/gty3310/knowdo/compare/v2.7.0...v2.8.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
@@ -151,19 +164,6 @@ Not verified on a real device: whether the badge lights instantly with the right
 - **One line per batch, no duplicates.** Several tasks created at once receive a single overall comment, and an in-flight flag keeps repeated taps from producing repeated comments.
 
 Not verified on a real device: whether the comment actually appears, its position and timing, whether a named principle's link shows on the edit sheet and Know tab, and duplicate suppression under repeated taps all need a device pass; a real model call is likewise unverified (the server-side model route still awaits the new PAT). The comment appears only for tasks created in chat — tasks created by hand do not get one in this version — and when the model is unreachable the comment is skipped silently while task creation itself is never affected. Out of scope this release: unread dots, one-sentence screenshot summaries, real Inner-Rule triggers, and comments after editing, deleting or hand-creating tasks. If anything is wrong, roll back to v2.6.0. Data changes: none beyond the principle links the comment itself writes.
-
-### v2.6.0 — 2026-11-29
-
-**Why:** So a first-time viewer can grasp how KnowDo works day to day in a minute, without having to run a real conversation first. Build commit `7914688` · [compare v2.5.0...v2.6.0](https://github.com/gty3310/knowdo/compare/v2.5.0...v2.6.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**New**
-- **Chat history entry and session list.** A "Chat history ›" chip overlays the top right of the Chat tab and opens a session list: three starred demo chats pinned on top (marked with a vermilion ★ and a Demo tag), then two everyday demo sessions, then — below a divider — the one real conversation ("Current conversation"), which opens through the existing chat entry.
-- **Five seeded demo sessions.** Planning the day (one sentence becomes three tasks, shown on a task card), explaining a distraction flag (flagged message carries its "while distracted" source tag; the explanation clears it and is remembered), the evening wind-down (agreeing tonight's bedtime and what must finish first), plus two plain-text examples (moving a task's time, asking what a principle means). No real task names or real people's names appear in any demo.
-- **Read-only replay on the real rendering path.** Demo sessions are keyed chat histories in the same store shape as the main line, replayed by the same chat panel (now parameterised by history key and a read-only flag; the main line keeps its previous behaviour). In a demo the input is greyed out and sending only shows a notice — nothing is recorded and no model is called.
-- **Deletable, seeded once.** Long-press a demo in the list to delete it after confirmation; the seed marker and the deleted set live in an on-device preferences file (nothing syncs), so a deleted demo never comes back and seeding never repeats.
-- **The demo task card is a display card.** It renders through the existing static branch for applied batch proposals without created task ids, so it never points at — or pollutes — the real task store; its face does not change with the conversation text.
-
-Not verified on a real device: the entry chip's position over the Chat tab, the session list's and replay page's rendering, the read-only greying and notice, long-press deletion, seed idempotence across restarts, and the main-line chat's three hosts after the panel parameterisation all need a device pass. Out of scope this release: automatic comment after task creation, unread dots, one-sentence screenshot summaries and real per-task chat archiving. If anything is wrong, roll back to v2.5.0. Data changes: none beyond the demo histories seeded on this device.
 
 ## Build
 
