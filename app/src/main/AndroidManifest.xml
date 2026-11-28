@@ -70,6 +70,14 @@
             android:exported="false" />
 
         <activity
+            android:name=".ChatSessionsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".DemoChatActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".HelpActivity"
             android:exported="false" />
 

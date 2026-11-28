@@ -465,6 +465,16 @@ public final class Strings {
     /** 弹框标题与设置页入口行共用；内容数据在 Changelog（最近 5 版）。 */
     public static String whatsNewEntry() { return s("更新日志", "What's new"); }
 
+    // ---------------- 聊天记录 demo（v2.6.0） ----------------
+    public static String chatSessionsEntry() { return s("聊天记录 ›", "Chat history ›"); }
+    public static String chatSessionsTitle() { return s("聊天记录", "Chat history"); }
+    public static String chatSessionsNote() { return s("带 ★ 的是演示对话，先看看知行是怎么聊的", "Starred ones are demo chats — a quick look at how KnowDo talks"); }
+    public static String chatDemoTag() { return s("演示", "Demo"); }
+    public static String chatMainRow() { return s("现在的对话", "Current chat"); }
+    public static String chatMainRowSub() { return s("和助理正在聊的这一条", "The live conversation with your assistant"); }
+    public static String chatDemoReadonlyHint() { return s("这是演示对话，只能看", "This is a demo chat — view only"); }
+    public static String chatDemoDeleteAsk() { return s("删掉这段演示对话？删了不会再自己回来", "Delete this demo chat? It will not come back on its own"); }
+
     // ---------------- 心法（v2.5.0 demo） ----------------
     public static String xinfaTitle() { return s("心法", "Inner rules"); }
     public static String xinfaRowSub() { return s("给助理预装的法则 · 先看样子", "Rules preloaded for the assistant · demo"); }

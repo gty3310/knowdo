@@ -140,6 +140,11 @@ public final class ChatStore {
         notifyMainChanged();
     }
 
+    /** 删掉某一条分键历史（v2.6.0：demo 场次删除走这里）。 */
+    public static void deleteHistory(Context c, String key) {
+        sp(c).edit().remove("hist_" + key).apply();
+    }
+
     /** 设置里的一键清除：删掉全部对话记录（所有任务的 + 通用的 + 主线）。 */
     public static void clearAll(Context c) {
         SharedPreferences.Editor e = sp(c).edit();

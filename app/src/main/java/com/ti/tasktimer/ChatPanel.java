@@ -45,6 +45,8 @@ public class ChatPanel {
 
     private final Context act;
     private final boolean compact;
+    private final String historyKey;   // 本面板读写的历史键（v2.6.0：demo 场次回看用分键）
+    private final boolean readOnly;    // 只读回看（v2.6.0 demo 场次）：不发消息、不落账
     private final TaskStore store;
     private String taskId;                 // 当前在聊的任务（上下文），null＝没带任务
     private List<ChatStore.Msg> msgs = new ArrayList<>();
@@ -65,13 +67,27 @@ public class ChatPanel {
     };
 
     public ChatPanel(Context act, ViewGroup container, boolean compact) {
+        this(act, container, compact, ChatStore.MAIN, false);
+    }
+
+    /** 指定历史键的面板（v2.6.0）：demo 场次回看用分键＋只读，主线行为不变。 */
+    public ChatPanel(Context act, ViewGroup container, boolean compact,
+                     String historyKey, boolean readOnly) {
         this.act = act;
         this.compact = compact;
+        this.historyKey = historyKey;
+        this.readOnly = readOnly;
         this.store = new TaskStore(act);
-        msgs = ChatStore.loadMain(act);
+        msgs = ChatStore.load(act, historyKey);
         buildUi(container);
         renderAll();
-        ChatStore.addChangeListener(mainListener);
+        if (ChatStore.MAIN.equals(historyKey)) ChatStore.addChangeListener(mainListener);
+    }
+
+    /** 本面板的落账：主线走 saveMain（带变更广播），分键历史只存盘。 */
+    private void saveHistory() {
+        if (ChatStore.MAIN.equals(historyKey)) saveHistory();
+        else ChatStore.save(act, historyKey, msgs);
     }
 
     /** 组件不再使用时调（宿主销毁）：摘掉主线监听。 */
@@ -93,7 +109,7 @@ public class ChatPanel {
     }
 
     private void reloadIfChanged() {
-        List<ChatStore.Msg> fresh = ChatStore.loadMain(act);
+        List<ChatStore.Msg> fresh = ChatStore.load(act, historyKey);
         if (sameTail(fresh)) return;
         msgs = fresh;
         renderAll();
@@ -191,6 +207,11 @@ public class ChatPanel {
             return false;
         });
         inputRow.addView(input);
+        if (readOnly) {
+            // 演示回看：输入框置灰，发送只给提示，不真发、不落账
+            input.setEnabled(false);
+            input.setHint(Strings.chatDemoReadonlyHint());
+        }
         sendBtn = new TextView(act);
         sendBtn.setText(en() ? "Send" : "发送");
         sendBtn.setTextSize(16);
@@ -395,7 +416,7 @@ public class ChatPanel {
                 apply.setOnClickListener(v -> {
                     if (applyFn.run()) {
                         m.propState = ChatStore.PROP_APPLIED;
-                        ChatStore.saveMain(act, msgs);
+                        saveHistory();
                     }
                     renderState[0].run();
                 });
@@ -403,7 +424,7 @@ public class ChatPanel {
                 TextView dismiss = cardBtn(en() ? "No, thanks" : "不用", false);
                 dismiss.setOnClickListener(v -> {
                     m.propState = ChatStore.PROP_DISMISSED;
-                    ChatStore.saveMain(act, msgs);
+                    saveHistory();
                     renderState[0].run();
                 });
                 btnRow.addView(dismiss);
@@ -554,7 +575,7 @@ public class ChatPanel {
                         drop.setOnClickListener(v -> {
                             try { o.put("dropped", true); } catch (Exception ignored) { }
                             if (fBatchP != null) m.proposal = fBatchP.toString();
-                            ChatStore.saveMain(act, msgs);
+                            saveHistory();
                             renderAll();
                         });
                         row.addView(drop);
@@ -624,7 +645,7 @@ public class ChatPanel {
                     apply.setOnClickListener(v -> {
                         if (applyBatchProposal(m)) {
                             m.propState = ChatStore.PROP_APPLIED;
-                            ChatStore.saveMain(act, msgs);
+                            saveHistory();
                             renderAll(); // 整卡重画：失败件要在原编号行上标出来
                         } else {
                             toast(en() ? "None of them could be created" : "一件也没建成");
@@ -636,7 +657,7 @@ public class ChatPanel {
                 TextView dismiss = cardBtn(en() ? "No, thanks" : "不用", false);
                 dismiss.setOnClickListener(v -> {
                     m.propState = ChatStore.PROP_DISMISSED;
-                    ChatStore.saveMain(act, msgs);
+                    saveHistory();
                     renderState[0].run();
                 });
                 btnRow.addView(dismiss);
@@ -1069,7 +1090,7 @@ public class ChatPanel {
                 TextView dismiss = cardBtn(en() ? "No, thanks" : "不用", false);
                 dismiss.setOnClickListener(v -> {
                     m.propState = ChatStore.PROP_DISMISSED;
-                    ChatStore.saveMain(act, msgs);
+                    saveHistory();
                     renderState[0].run();
                 });
                 btnRow.addView(dismiss);
@@ -1155,7 +1176,7 @@ public class ChatPanel {
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                 if (err == null) {
                     m.propState = ChatStore.PROP_APPLIED;
-                    ChatStore.saveMain(act, msgs);
+                    saveHistory();
                     toast(en() ? "Plan applied — check the calendar" : "已按这个排好了，去日历页就能看到");
                 } else {
                     toast(err);
@@ -1168,6 +1189,7 @@ public class ChatPanel {
     // ---------------- 发送与流式 ----------------
 
     private void onSend() {
+        if (readOnly) { toast(Strings.chatDemoReadonlyHint()); return; }
         if (streaming) return;
         String text = input.getText().toString().trim();
         if (text.isEmpty()) return;
@@ -1175,7 +1197,7 @@ public class ChatPanel {
         ChatStore.Msg userMsg = new ChatStore.Msg("user", text);
         msgs.add(userMsg);
         trimHistory();
-        ChatStore.saveMain(act, msgs);
+        saveHistory();
         renderAll();
 
         // 流式占位：先放一个空的回复视图，增量到了整段替换
@@ -1213,7 +1235,7 @@ public class ChatPanel {
                 ChatStore.Msg am = parseAssistant(fullText);
                 msgs.add(am);
                 trimHistory();
-                ChatStore.saveMain(act, msgs);
+                saveHistory();
                 renderAll();
                 afterStreamEnd();
             }

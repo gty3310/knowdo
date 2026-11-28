@@ -141,6 +141,7 @@ public class MainActivity extends Activity {
     private ZhiPage zhiPage;
     private ZhixingPage zhixingPage;
     private ChatPanel chatPanel;
+    private android.widget.TextView chatSessionsChip;
     /** onCreate 本轮是否刚呈现了建议设置页：onResume 第一轮给它让行，之后再补弹更新日志（v1.26.3）。 */
     private boolean suggestedJustShown;
     private String expandedTaskId; // 手风琴：当前展开的任务 id（一次一个）
@@ -848,8 +849,27 @@ public class MainActivity extends Activity {
             if (zhixingPage == null) zhixingPage = new ZhixingPage(this, zhixingContainer);
             zhixingPage.refresh(store);
         } else if (tab == TAB_CHAT) {
+            DemoChats.ensureSeeded(this);
             if (chatPanel == null) chatPanel = new ChatPanel(this, chatContainer, false);
             else chatPanel.refresh();
+            if (chatSessionsChip == null) {
+                // 聊天记录入口（v2.6.0）：叠在聊聊页签右上角，不改 ChatPanel 结构
+                chatSessionsChip = new android.widget.TextView(this);
+                chatSessionsChip.setText(Strings.chatSessionsEntry());
+                chatSessionsChip.setTextSize(13);
+                chatSessionsChip.setTextColor(Ui.link(this));
+                chatSessionsChip.setBackgroundColor(Ui.bg(this));
+                chatSessionsChip.setPadding(dp(10), dp(6), dp(4), dp(6));
+                chatSessionsChip.setOnClickListener(v ->
+                        startActivity(new android.content.Intent(this, ChatSessionsActivity.class)));
+                android.widget.FrameLayout.LayoutParams clp = new android.widget.FrameLayout.LayoutParams(
+                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                        android.view.Gravity.TOP | android.view.Gravity.END);
+                clp.topMargin = dp(4);
+                clp.rightMargin = dp(12);
+                chatContainer.addView(chatSessionsChip, clp);
+            }
         }
     }
 
