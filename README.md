@@ -47,10 +47,11 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.9.0)
+## Features (Android, v2.10.0)
 
-Current version: **v2.9.0**.
+Current version: **v2.10.0**.
 
+- **Top capsule tabs + assistant avatar (v2.10.0)** — the five tabs (Today / Act / Know / Unity / Chat) now live in a floating capsule group at the top of the screen instead of a bottom tab bar, with the Chat capsule keeping its unread badge; a small round Wang Yangming avatar (the settled young 3D portrait) sits at the top-left and opens Settings on tap. With the tab bar gone, the bottom chat bar rests flush at the very bottom of the screen and page content reclaims the old tab bar's height.
 - **Bottom chat bar (v2.9.0)** — a persistent chat bar now sits at the bottom of the main screen above the tab bar, with a gently breathing vermilion dot and an “I want to…” hint that mirrors your draft. Tap it to raise the chat layer with three quick actions (Create a task / Change today's plan / Change current task); drag it taller or shorter between its bar, half and full resting heights, sending a message expands it to full, and pulling it all the way down tucks it away. It is the same conversation as the Chat tab and the floating window, and because the layer lives above the tab pages, your draft, its height and the current session survive switching tabs.
 - **Excel-like task table** — columns you can show or hide, resize, and edit in place: task name, context tags (multi-select, custom tags allowed), deadline (date picker, or daily repeat), planned duration, priority, planned start time, time used / remaining. Tap a row to expand it in place and act on it; a checkbox marks it done; the row currently being timed is highlighted.
 - **Focus timer with full-screen check-ins** — a countdown per task, driven by a foreground service that stores an absolute end time, so the countdown does not drift if the process is killed; exact alarms back up the half-time and end points. At half-time and at the deadline, a full-screen page takes over — via full-screen intent from the lock screen, or an overlay path on an unlocked screen — asking whether you can still finish and whether you did. Not done? Add +50% / +5 / +10 / +15 minutes or a custom extension, or write down your plan for finishing.
@@ -132,6 +133,17 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.10.0 — 2026-11-29
+
+**Why:** Tabs and the avatar live at the top so the bottom holds only the chat layer — a cleaner layout, and a permanent place for your assistant. Build commit `a090ca4` · [compare v2.9.0...v2.10.0](https://github.com/gty3310/knowdo/compare/v2.9.0...v2.10.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
+
+**New**
+- **Top capsule tabs.** The five tabs moved from the bottom into a floating capsule group at the top: equal-width mini capsules (icon + label) on a soft rounded tray, the selected one lifted on a light highlight. Everything the bottom tab bar did moved up with it — tab switching (including deep links and the drawer's chat redirect), the Chat unread badge (now at the chat capsule's top-right, capped at 99+, cleared on entering Chat), both icon states and label styling; the 1px divider now hangs under the top row. Nothing was silently dropped.
+- **A Wang Yangming avatar at the top-left.** The settled young 3D portrait, cropped to a head composition and shipped as a 6,714-byte WebP, shown as a 40dp circle with a fine ring; tapping it opens Settings through the existing path (the drawer entry stays).
+- **Chat bar flush at the bottom.** With the tab bar gone, the v2.9.0 chat bar now rests at the very bottom of the screen in all three resting states, and page content reclaims the old tab bar's ~57dp, keeping only the bar's own 58dp of clearance.
+
+Not verified on a real device: the capsule row's layout at real widths, how pages with their own top bars stack under the new top row, avatar sharpness and circle crop at 40dp, the chat bar's new bottom geometry with gesture navigation and keyboard, and capsule contrast in dark mode all need a device pass. Out of scope this release: avatar state animations, the assistant profile page, the duty-room page and the left-edge calendar drawer. If anything is wrong, roll back to v2.9.0. Data changes: none.
+
 ### v2.9.0 — 2026-11-29
 
 **Why:** Chat is KnowDo's front door and should not live inside a single tab; as a layer over every page, it is wherever you are. Build commit `a41abb3` · [compare v2.8.0...v2.9.0](https://github.com/gty3310/knowdo/compare/v2.8.0...v2.9.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
@@ -153,17 +165,6 @@ Not verified on a real device: drag feel and snapping, keyboard-up geometry, how
 - **Live updates, no polling.** A static ChatStore change listener refreshes the badge the moment a main-line message is stored. Opening the big chat window marks the main line seen (the same rule as entering the Chat tab) and the badge clears; while the window is open it stays hidden, and closing the window restores the unread view so the next message lights it again.
 
 Not verified on a real device: whether the badge lights instantly with the right count when a message lands, whether opening the big window clears it at once, the badge's look straddling the pill, and its layering when the 99% inquiry window fires all need a device pass. Out of scope this release: one-sentence screenshot summaries, real Inner-Rule triggers, comments after hand-creating tasks, and notification-bar pushes. If anything is wrong, roll back to v2.7.0. Data changes: none.
-
-### v2.7.0 — 2026-11-29
-
-**Why:** Creating a task only writes down what you know; a word from him beside it makes him feel like a friend walking the knowing–doing path with you, not a data-entry tool. Build commit `eaf572b` · [compare v2.6.0...v2.7.0](https://github.com/gty3310/knowdo/compare/v2.6.0...v2.7.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**New**
-- **A short comment after chat task creation.** Both chat creation paths (single create and batch create) trigger one comment once the tasks are really stored: a prompt carrying your aspiration, the just-created tasks and your principle list (from the on-device cache, capped at 12) goes over the existing fast-chat model route — the same model/provider/data-collection-deny fields as v2.2.0 — and the reply is parsed, cleaned locally to one short line with no trailing full stop, and appended to the same conversation right under the task card.
-- **Real principle linking.** A principle id returned by the model counts only if it matches the fed list verbatim; when it does, the link is written through the existing Zhi-page path (local cache first, queued upload after, in the same canonical principle→task shape the background matcher uses), so the task genuinely carries the principle — visible on its edit sheet and the Know tab.
-- **One line per batch, no duplicates.** Several tasks created at once receive a single overall comment, and an in-flight flag keeps repeated taps from producing repeated comments.
-
-Not verified on a real device: whether the comment actually appears, its position and timing, whether a named principle's link shows on the edit sheet and Know tab, and duplicate suppression under repeated taps all need a device pass; a real model call is likewise unverified (the server-side model route still awaits the new PAT). The comment appears only for tasks created in chat — tasks created by hand do not get one in this version — and when the model is unreachable the comment is skipped silently while task creation itself is never affected. Out of scope this release: unread dots, one-sentence screenshot summaries, real Inner-Rule triggers, and comments after editing, deleting or hand-creating tasks. If anything is wrong, roll back to v2.6.0. Data changes: none beyond the principle links the comment itself writes.
 
 ## Build
 
