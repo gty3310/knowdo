@@ -47,9 +47,9 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.3.0)
+## Features (Android, v2.4.0)
 
-Current version: **v2.3.0**.
+Current version: **v2.4.0**.
 
 - **Excel-like task table** — columns you can show or hide, resize, and edit in place: task name, context tags (multi-select, custom tags allowed), deadline (date picker, or daily repeat), planned duration, priority, planned start time, time used / remaining. Tap a row to expand it in place and act on it; a checkbox marks it done; the row currently being timed is highlighted.
 - **Focus timer with full-screen check-ins** — a countdown per task, driven by a foreground service that stores an absolute end time, so the countdown does not drift if the process is killed; exact alarms back up the half-time and end points. At half-time and at the deadline, a full-screen page takes over — via full-screen intent from the lock screen, or an overlay path on an unlocked screen — asking whether you can still finish and whether you did. Not done? Add +50% / +5 / +10 / +15 minutes or a custom extension, or write down your plan for finishing.
@@ -127,6 +127,18 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.4.0 — 2026-11-29
+
+**Why:** See at a glance whether today fits, and edit tasks without opening the table cell by cell. Build commit `eeb70e0` · [compare v2.3.0...v2.4.0](https://github.com/gty3310/knowdo/compare/v2.3.0...v2.4.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
+
+**New**
+- **Card view on the Act page.** A Cards/List toggle sits under the filter row; the choice is remembered (cards by default). Each task becomes one card in the same space the table used, and the list view is untouched.
+- **A header that answers "does today fit".** Card view shows unfinished-left (task lengths minus what today already used) and left-today (the DayAccount reckoning, now until 22:30); when the buffered unfinished total exceeds what is left today, the header warns in vermilion that the day is over-planned.
+- **Edit right on the card.** Due-date chips (today / tomorrow / Saturday / next Monday / pick a date / clear — non-repeating tasks only) and priority chips (must / important / secondary / leisure) write back through the same paths as the list; Done and Delete behave exactly like the list's checkbox and confirmed soft-delete; tapping the task name opens the same editor as the list.
+- **Live timing on the card.** A running task counts down in place, a paused one shows its paused remainder, and a scheduled task shows its booked slot for today.
+
+Not verified on a real device: that the view choice survives a process restart, that chip edits and the list (and cloud sync) stay in agreement, the over-planned warning's numbers against real data, a running card's second-by-second refresh, and the card area's geometry when the calendar split is open all need a device pass. Out of scope this release: the bottom chat bar, the slide-out calendar, the top capsule tabs and removing the four bottom buttons — all unchanged, left for later versions. If anything is wrong, roll back to v2.3.0. Data changes: none beyond the tasks you edit yourself.
+
 ### v2.3.0 — 2026-11-29
 
 **Why:** Under the author's 2026-11-28 ruling, generated UI inside chat must be rare and alive: essentially only task creation produces cards (one task, one card; two tasks, one group), and scrolling back must find the same card — carrying the latest values and still editable — never a freshly regenerated snapshot. The official AndroidX A2UI Compose renderer was spiked first and rejected for this release: its AARs require AGP 9.1+ and compileSdk 37 against this repo's AGP 8.5.2 / compileSdk 34 toolchain, so per the author's fallback ruling the A2UI protocol shape is kept and the rendering layer is a small hand-written one — three decoupled layers (protocol messages, data binding, component catalog) that later surfaces (guard inquiry, next-task picker, morning/evening cards) can reuse. Build commit `940c2c3` · [compare v2.2.0...v2.3.0](https://github.com/gty3310/knowdo/compare/v2.2.0...v2.3.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
@@ -150,16 +162,6 @@ Not verified on a real device: that scrolling back really edits the same card, t
 - **Faster model route, client-ready.** Chat requests carry model/provider routing fields (default openai/gpt-oss-120b with provider order Cerebras then Groq and data_collection=deny; task-parsing turns use qwen/qwen3-32b). The legacy send path is byte-identical for its existing callers.
 
 Not verified on a real device: overlay focus toggling, touch pass-through, resize dragging, and the stacking order between the chat window and the 99% inquiry window all need a device pass. The model route is not live server-side yet — whether chat-proxy forwards the fields is unverified (its source is outside this repo and deployment waits on a PAT); until then chat behaves exactly as before. If anything is wrong, roll back to v2.1.0. Data changes: none beyond the tasks you create or edit yourself.
-
-### v2.1.0 — 2026-11-28
-
-**Why:** The in-app Help was still, in its body, the manual of over a year ago: most features from the hundred-plus releases since were missing from it, its page structure predated the five tabs, and it still carried claims already retired (a focus-rule blacklist mode, gone since v1.94.0). The README's feature list had kept up, but its Vision was still the earliest framing — without the two ledgers and three layers that later became the product's core — its Roadmap still promised monetary fines and phone calls, and the health release had never entered the feature list. Under the author's 2026-11-28 ruling, both documents are rewritten for a reader who has never seen the app: the opening must say what it is, who it is for, what it solves and how to start, in the shortest possible space; the writing is layered — plain language for everyday users, expert material in its own labelled sections (for programmers, for behaviour-change experts, for Confucian/Buddhist/Daoist practitioners); and what's next keeps only one short directional paragraph in public documents. No app behaviour changes. Build commit `e3f3681` · [compare v2.0.2...v2.1.0](https://github.com/gty3310/knowdo/compare/v2.0.2...v2.1.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**Improved**
-- **Help page rewritten (30 sections, layered).** Sections 1–26 are for everyday users: section 1 explains in the plainest words what KnowDo is, with a five-step first day; the rest follows the five tabs and current v2.0.2 behaviour (five tabs and Today, the Know tab's six groups and principle companionship, the guard in its current form — difficulty tiers and the breathing gate, the appeal system, the guard during pauses, the activity stream with real/false drift and leniency tiers, with the pending server-side deployment stated plainly — health and the recovery score, AI tasks and the motive gate, batch-adding in Chat, and a short not-yet-built What's next). Sections 27–30 are labelled expert sections: the behaviour-change design, the Yangming mapping, the design principles, and a for-programmers section on architecture and data design. Retired claims are removed throughout, and the stale promise that every release's features are written into the Help is replaced with an honest description.
-- **README rewritten.** New plain-language opening with the four-depth audience and a quick start; Vision reframed as two ledgers + three layers with the app's four identity changes; new How it works (five mechanism groups), Design principles (all 11), Built with multiple AI agents, two For experts sections, and a short not-yet-built What's next; Features gains Health unity, the activity stream / leniency tiers and Chat batch-adding; the Roadmap now lists current priorities (server-side judging deployment, the conscience layer, the Today dashboard), and the old fines / phone-call / Mac-guard items are gone.
-
-Documentation only: no functional code changed, the six red-line files are untouched. Built and package-verified (versionCode 144 / versionName 2.1.0); not verified on a real device — the new Help's on-device layout is to be eyeballed after release. If anything is wrong, roll back to v2.0.2. Data changes: none.
 
 ## Build
 
