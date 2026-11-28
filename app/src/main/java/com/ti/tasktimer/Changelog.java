@@ -36,6 +36,18 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e2700 = new Entry("v2.7.0", "2026-11-29");
+        e2700.add(new Group(s("新功能", "New"),
+                s("聊天里新建任务后，小王阳明会紧接着说一句：有特别贴切的原则，就把那条原则关联到任务上并提醒你；没有时，就按他对你的了解给一句朋友式的提醒或做这件事的小建议。一次建好几件只说一条总评，不刷屏",
+                  "After you create a task in chat, your assistant now adds one short line right away: when a principle of yours fits the task strikingly well, it links that principle to the task and reminds you of it; otherwise it gives a friend-like nudge or a small tip based on what it knows about you. Several tasks created at once get one overall line, never a flood"),
+                s("评价只在聊天里建任务时出现；手动建任务本版不带评价；没网或模型没应答时这句会静默跳过，建任务本身不受影响",
+                  "The line appears only for tasks created in chat — tasks created by hand do not get one in this version; offline or with no AI answer it is skipped silently and creating the task itself is never affected")));
+        e2700.why = s("建任务只是把「知」记下来，他在旁边搭一句话，才更像一个陪着你知行合一的朋友，而不是一个录入工具",
+                "Creating a task only writes down what you know; a word from him beside it makes him feel like a friend walking the knowing-doing path with you, not a data-entry tool");
+        e2700.tryIt = s("在聊聊里说一件要做的事，提案卡点「都加上」（或单件点应用）；任务卡下方稍等片刻，紧跟着会出现他的一句评价；若带了原则，去任务的编辑页或「知」页能看到这条任务已关联那条原则",
+                "In Chat, say something you need to do and tap Add all on the proposal card; a moment later his line appears under the task card. If it names a principle, the task is linked to it (see the task's edit sheet or the Zhi tab)");
+        out.add(e2700);
+
         Entry e2600 = new Entry("v2.6.0", "2026-11-29");
         e2600.add(new Group(s("新功能", "New"),
                 s("「聊聊」页签右上角多了「聊天记录」，点开是场次列表——置顶三段带 ★ 的演示对话（给今天排好安排、被判分神来解释、晚间收束），下面还有两段日常对话示例；点开任意一段能完整回看，演示对话只能看、发不出消息；长按演示对话可以删掉，删了不会再自己回来",
