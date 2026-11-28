@@ -47,9 +47,9 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.4.0)
+## Features (Android, v2.5.0)
 
-Current version: **v2.4.0**.
+Current version: **v2.5.0**.
 
 - **Excel-like task table** — columns you can show or hide, resize, and edit in place: task name, context tags (multi-select, custom tags allowed), deadline (date picker, or daily repeat), planned duration, priority, planned start time, time used / remaining. Tap a row to expand it in place and act on it; a checkbox marks it done; the row currently being timed is highlighted.
 - **Focus timer with full-screen check-ins** — a countdown per task, driven by a foreground service that stores an absolute end time, so the countdown does not drift if the process is killed; exact alarms back up the half-time and end points. At half-time and at the deadline, a full-screen page takes over — via full-screen intent from the lock screen, or an overlay path on an unlocked screen — asking whether you can still finish and whether you did. Not done? Add +50% / +5 / +10 / +15 minutes or a custom extension, or write down your plan for finishing.
@@ -66,6 +66,7 @@ Current version: **v2.4.0**.
 - **Health unity (v2.0.0)** — KnowDo reads health data itself, with no relay in between: authorize once under Settings → Health and it reads sleep (with stages), resting heart rate, steps and active calories straight from Health Connect. Sleep goals (bedtime 23:00, wake-up 06:00, nap 60 minutes by default) live in one setting for the whole app; changing them never re-scores recorded days. The morning page is reordered — meaning first (aspiration + a self-written line for tonight), then last night's numbers, tonight's bedtime confirmation, one hand-filled HRV field. The Today page gains a health overview and a recovery score (six weighted parts; tap the ring for the full formula and each part's points; missing parts are redistributed and named). Raw records and sleep stages never leave the phone; only a one-line daily summary syncs to your own account. v2.0.1–v2.0.2 fixed the Health Connect authorization path until the grant page genuinely opens and KnowDo appears in the system's app-permissions list.
 - **Bilingual UI and themes** — Chinese / English interface and light / dark themes, switchable from the drawer or settings. Since v1.86.0 the ☰ drawer button (account, language, theme, help, settings) sits at the top-left of each of the first four tabs, and the Act header is a single row: the page name, two compact figures (Must-do · Free), and icon-only Plan / Calendar buttons at the right.
 - **Today tab (v1.85.0)** — the bottom bar has five tabs (Today / Act / Know / Oneness / Chat) and the app opens on Today: a morning check-in card (tap to fill today's morning record), one AI advice card for the day (a main task to start first, anything that should not wait, important unanswered mail; the cited task can be started from the card, and a reply can be composed and handed to your AI app with the text filled in — never sent for you), today's diary in full, this morning's recommended principle, and the entry to the day planner.
+- **Inner Rules demo (v2.5.0)** — Settings gains an Inner Rules page preloading three demo rules for the assistant (a distraction reminder, a before-class resolve, an evening wind-down): each rule's words and trigger text can be edited (stored on this device only) and previewed in a dark overlay styled like the inquiry window. This is a demo of the shape only — real timed triggers, distraction pop-ups and bedtime app locking land in later versions.
 - **The Know tab — 致良知 (v1.82.0)** — one page in six groups: Aspiration （志： your aspiration and values), Insight （明： thinking principles), Precepts （戒： the habits, plus conduct principles), Reflection （察： diaries, motive tallies, a read-only list of slips), Questions （问） and People （人）, all cross-linked with {{ }} references while you write. A task can carry a main principle (shown on its row and while it runs); the completion page then quietly asks whether you lived it — answering is optional and never blocks finishing (v1.75.0).
 - **AI tasks and the motive gate** — a task can be assigned to "my AI" instead of yourself (v1.74.0): it never enters auto-scheduling, the time accounts or roll-over, and the author's assistant works it in the background, always stopping before the final irreversible step for the author's confirmation. And every timer extension, on any task, first passes a one-question gate (v1.72.0): is the motive pure — "wholly for good, with no selfish intent"? Any answer lets you through; the answer is recorded honestly for the Oneness tab's tallies.
 - **Batch-adding tasks in Chat (v1.99.0)** — name several things in one chat message and the built-in AI lays them out on one numbered summary card (title, length, priority, deadline, repeat for each; fields you left out are filled with defaults and marked as such; AI-bound tasks are marked). One tap on “Create all” builds the whole batch, and quoting a card's number later in chat edits that single item.
@@ -127,6 +128,17 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.5.0 — 2026-11-29
+
+**Why:** Settle the shape first and make it tangible; real triggers land in later versions. Build commit `702eaa6` · [compare v2.4.0...v2.5.0](https://github.com/gty3310/knowdo/compare/v2.4.0...v2.5.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
+
+**New**
+- **Inner Rules page.** Settings gains an entry under the Aspiration section opening a list → edit → preview page for rules you give the built-in assistant; a note at the top states plainly that this is a demo and real triggers come later.
+- **Three starter rules, in the author's own words.** A distraction reminder ("whenever I drift" — "have you kept your motive wholly good, with no selfish intent in your heart"), a before-class resolve (including "the same self cannot reach a different future" and learning today the way Teacher Zhang did at forty), and an evening wind-down (around 22:00 — talk through tonight's bedtime, "morning beats evening", and blacklist shopping/chat/video/browser apps at the agreed bedtime).
+- **Edit and preview.** Rule text and trigger text are editable and saved on this device only (a local preferences file — nothing syncs); the bedtime lock toggle is illustrative only and locks nothing in this demo. Preview shows the rule in a dark overlay styled like the 99% inquiry window, using the currently saved words.
+
+Not verified on a real device: the Settings entry's layout, the list/edit/preview flow's look, whether edits survive a process restart, and the preview overlay (an in-activity layer, not yet on the BigOverlay service pipeline) all need a device pass. Out of scope this release: real cron/timed triggers, real app locking, real distraction linkage, cloud sync and installing rules from a marketplace. If anything is wrong, roll back to v2.4.0. Data changes: none beyond the rule words you edit yourself, stored locally.
+
 ### v2.4.0 — 2026-11-29
 
 **Why:** See at a glance whether today fits, and edit tasks without opening the table cell by cell. Build commit `eeb70e0` · [compare v2.3.0...v2.4.0](https://github.com/gty3310/knowdo/compare/v2.3.0...v2.4.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
@@ -150,18 +162,6 @@ Not verified on a real device: that the view choice survives a process restart, 
 - **A reusable dynamic-UI foundation.** The new dynui package implements the A2UI message shapes (createSurface / updateComponents / updateDataModel / deleteSurface), path-based two-way data binding that refreshes only the bound subtree, and a whitelisted component catalog (TaskCard, TaskEditForm, Text; unknown types degrade to Text). Zero new runtime dependencies.
 
 Not verified on a real device: that scrolling back really edits the same card, that list and card edits land on the same task, that cards restore editable after a chat session is reopened, and card scrolling/tapping inside the chat overlay all need a device pass. The Image catalog component is not implemented yet — it heads the catalog extension list for the future custom-reminder-page scenario. If anything is wrong, roll back to v2.2.0. Data changes: none beyond the tasks you create or edit yourself.
-
-### v2.2.0 — 2026-11-28
-
-**Why:** Under the author's 2026-11-28 ruling, the main pages stay exactly as they are and chat moves into the floating window: a freely resizable large window for plain chat that never blocks the app underneath, while the 99% locked windows stay reserved for doing business (guard inquiry, choosing the next task). Chat is really needed in just two moments — creating tasks and explaining a false distraction verdict — so it now lives one tap away on the small floating window instead of behind a trip back into the app's tabs. Build commit `15405b6` · [compare v2.1.0...v2.2.0](https://github.com/gty3310/knowdo/compare/v2.1.0...v2.2.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**New**
-- **Chat in the floating window.** The small floating window gains a vermilion Chat pill opening ChatOverlay, a standalone overlay window (default 85% × 60% of the screen): drag its corner to resize and its title bar to move it — size and place persist locally. It is NOT_TOUCH_MODAL, so touches outside pass through to the app below, and it takes keyboard focus only when the input is tapped (the same flag pattern as the mini window's note editing). It hosts the existing ChatPanel — same MAIN thread, same proposal cards — and opens with the currently running or paused task as context.
-- **Change the running task from chat.** Update proposal cards are now before → after comparisons (title, duration, priority, deadline, start time); nothing is written until you confirm, and applying goes through the existing field-level update path.
-- **Batch create, item by item.** Batch-create cards let you drop single items before applying (dropped items keep their numbered row and are skipped, not counted as failures); the apply button now reads Add all.
-- **Faster model route, client-ready.** Chat requests carry model/provider routing fields (default openai/gpt-oss-120b with provider order Cerebras then Groq and data_collection=deny; task-parsing turns use qwen/qwen3-32b). The legacy send path is byte-identical for its existing callers.
-
-Not verified on a real device: overlay focus toggling, touch pass-through, resize dragging, and the stacking order between the chat window and the 99% inquiry window all need a device pass. The model route is not live server-side yet — whether chat-proxy forwards the fields is unverified (its source is outside this repo and deployment waits on a PAT); until then chat behaves exactly as before. If anything is wrong, roll back to v2.1.0. Data changes: none beyond the tasks you create or edit yourself.
 
 ## Build
 
