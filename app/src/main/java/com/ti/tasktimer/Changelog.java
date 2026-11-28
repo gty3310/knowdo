@@ -36,6 +36,16 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e2600 = new Entry("v2.6.0", "2026-11-29");
+        e2600.add(new Group(s("新功能", "New"),
+                s("「聊聊」页签右上角多了「聊天记录」，点开是场次列表——置顶三段带 ★ 的演示对话（给今天排好安排、被判分神来解释、晚间收束），下面还有两段日常对话示例；点开任意一段能完整回看，演示对话只能看、发不出消息；长按演示对话可以删掉，删了不会再自己回来",
+                  "A Chat history entry now sits at the top right of the Chat tab — a session list with three starred demo chats pinned on top (planning the day, explaining a distraction flag, evening wind-down) plus two everyday examples; tap any demo to replay it read-only, and long-press to delete a demo for good")));
+        e2600.why = s("让第一次打开知行的人（和来请教的学长）不用真聊一轮，就能一眼看懂这软件平时是怎么陪人做事的",
+                "So a first-time viewer can grasp how KnowDo works day to day in a minute, without having to run a real conversation first");
+        e2600.tryIt = s("切到「聊聊」页签，点右上角「聊天记录 ›」；点带 ★ 的第一段，看一句话排出三件任务的样子；再点第二段，看被判分神时怎么解释放行",
+                "Open the Chat tab, tap Chat history at the top right; open the first starred chat to see a day planned from one sentence, then the second to see a distraction flag explained and cleared");
+        out.add(e2600);
+
         Entry e2500 = new Entry("v2.5.0", "2026-11-29");
         e2500.add(new Group(s("新功能", "New"),
                 s("多了「心法」页：给知行里的助理预装了三条法则的样子——分神提醒、课前自勉、晚间收束；每条能点开改文字，也能先演示一遍到点时会怎么出现",
