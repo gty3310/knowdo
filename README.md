@@ -47,9 +47,9 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.7.0)
+## Features (Android, v2.8.0)
 
-Current version: **v2.7.0**.
+Current version: **v2.8.0**.
 
 - **Excel-like task table** — columns you can show or hide, resize, and edit in place: task name, context tags (multi-select, custom tags allowed), deadline (date picker, or daily repeat), planned duration, priority, planned start time, time used / remaining. Tap a row to expand it in place and act on it; a checkbox marks it done; the row currently being timed is highlighted.
 - **Focus timer with full-screen check-ins** — a countdown per task, driven by a foreground service that stores an absolute end time, so the countdown does not drift if the process is killed; exact alarms back up the half-time and end points. At half-time and at the deadline, a full-screen page takes over — via full-screen intent from the lock screen, or an overlay path on an unlocked screen — asking whether you can still finish and whether you did. Not done? Add +50% / +5 / +10 / +15 minutes or a custom extension, or write down your plan for finishing.
@@ -69,6 +69,7 @@ Current version: **v2.7.0**.
 - **Inner Rules demo (v2.5.0)** — Settings gains an Inner Rules page preloading three demo rules for the assistant (a distraction reminder, a before-class resolve, an evening wind-down): each rule's words and trigger text can be edited (stored on this device only) and previewed in a dark overlay styled like the inquiry window. This is a demo of the shape only — real timed triggers, distraction pop-ups and bedtime app locking land in later versions.
 - **Chat history with demo sessions (v2.6.0)** — the Chat tab gains a Chat history entry at its top right: a session list with three starred demo chats pinned on top (planning the day from one sentence, explaining a distraction flag, the evening wind-down) plus two everyday examples. Demos replay read-only through the same chat rendering path as the real conversation (they cannot send), can be long-pressed away for good, and are seeded once on this device only — nothing syncs. The one task card inside the first demo is a static display card and never touches the real task store.
 - **A word after you create a task in chat (v2.7.0)** — right after a task is created in chat (single or batch), the assistant adds one short line: when one of your principles fits the task strikingly well it links that principle to the task for real and reminds you of it; otherwise it offers a friend-like nudge or a small tip drawn from your aspiration and what it knows of you. A batch gets one overall line, never a flood. The line appears only for chat-created tasks — hand-created tasks do not get one yet — and if the model is unreachable it is skipped silently, never blocking the creation itself.
+- **Unread badge on the floating Chat pill (v2.8.0)** — the Chat pill on the small floating window now carries an unread badge in the same style and count as the Chat tab badge (vermilion, white bold count, capped at 99+, plus a thin white ring so it stays visible on the vermilion pill). It lights the moment a new assistant message lands on the main conversation — no polling — and opening the big chat window marks the main line seen and clears it, exactly like entering the Chat tab; while the big window is open the badge stays hidden, and after it closes a new message lights it again.
 - **The Know tab — 致良知 (v1.82.0)** — one page in six groups: Aspiration （志： your aspiration and values), Insight （明： thinking principles), Precepts （戒： the habits, plus conduct principles), Reflection （察： diaries, motive tallies, a read-only list of slips), Questions （问） and People （人）, all cross-linked with {{ }} references while you write. A task can carry a main principle (shown on its row and while it runs); the completion page then quietly asks whether you lived it — answering is optional and never blocks finishing (v1.75.0).
 - **AI tasks and the motive gate** — a task can be assigned to "my AI" instead of yourself (v1.74.0): it never enters auto-scheduling, the time accounts or roll-over, and the author's assistant works it in the background, always stopping before the final irreversible step for the author's confirmation. And every timer extension, on any task, first passes a one-question gate (v1.72.0): is the motive pure — "wholly for good, with no selfish intent"? Any answer lets you through; the answer is recorded honestly for the Oneness tab's tallies.
 - **Batch-adding tasks in Chat (v1.99.0)** — name several things in one chat message and the built-in AI lays them out on one numbered summary card (title, length, priority, deadline, repeat for each; fields you left out are filled with defaults and marked as such; AI-bound tasks are marked). One tap on “Create all” builds the whole batch, and quoting a card's number later in chat edits that single item.
@@ -130,6 +131,16 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.8.0 — 2026-11-29
+
+**Why:** New messages used to be visible only on the in-app chat tab, so they were easy to miss while using other apps; now the floating window lights up and one tap opens that very conversation. Build commit `9a3c2f6` · [compare v2.7.0...v2.8.0](https://github.com/gty3310/knowdo/compare/v2.7.0...v2.8.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
+
+**New**
+- **Unread badge on the floating Chat pill.** The Chat pill on the small floating window is wrapped in a small container so a badge can straddle its top-right corner — half on the pill, half on the window's dark base. The badge matches the Chat tab badge exactly (vermilion fill, white bold count from the same ChatStore unread counter, capped at 99+), with one deliberate difference: a thin white ring, because the pill itself is vermilion and a red dot on a red button would be invisible.
+- **Live updates, no polling.** A static ChatStore change listener refreshes the badge the moment a main-line message is stored. Opening the big chat window marks the main line seen (the same rule as entering the Chat tab) and the badge clears; while the window is open it stays hidden, and closing the window restores the unread view so the next message lights it again.
+
+Not verified on a real device: whether the badge lights instantly with the right count when a message lands, whether opening the big window clears it at once, the badge's look straddling the pill, and its layering when the 99% inquiry window fires all need a device pass. Out of scope this release: one-sentence screenshot summaries, real Inner-Rule triggers, comments after hand-creating tasks, and notification-bar pushes. If anything is wrong, roll back to v2.7.0. Data changes: none.
+
 ### v2.7.0 — 2026-11-29
 
 **Why:** Creating a task only writes down what you know; a word from him beside it makes him feel like a friend walking the knowing–doing path with you, not a data-entry tool. Build commit `eaf572b` · [compare v2.6.0...v2.7.0](https://github.com/gty3310/knowdo/compare/v2.6.0...v2.7.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
@@ -153,17 +164,6 @@ Not verified on a real device: whether the comment actually appears, its positio
 - **The demo task card is a display card.** It renders through the existing static branch for applied batch proposals without created task ids, so it never points at — or pollutes — the real task store; its face does not change with the conversation text.
 
 Not verified on a real device: the entry chip's position over the Chat tab, the session list's and replay page's rendering, the read-only greying and notice, long-press deletion, seed idempotence across restarts, and the main-line chat's three hosts after the panel parameterisation all need a device pass. Out of scope this release: automatic comment after task creation, unread dots, one-sentence screenshot summaries and real per-task chat archiving. If anything is wrong, roll back to v2.5.0. Data changes: none beyond the demo histories seeded on this device.
-
-### v2.5.0 — 2026-11-29
-
-**Why:** Settle the shape first and make it tangible; real triggers land in later versions. Build commit `702eaa6` · [compare v2.4.0...v2.5.0](https://github.com/gty3310/knowdo/compare/v2.4.0...v2.5.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**New**
-- **Inner Rules page.** Settings gains an entry under the Aspiration section opening a list → edit → preview page for rules you give the built-in assistant; a note at the top states plainly that this is a demo and real triggers come later.
-- **Three starter rules, in the author's own words.** A distraction reminder ("whenever I drift" — "have you kept your motive wholly good, with no selfish intent in your heart"), a before-class resolve (including "the same self cannot reach a different future" and learning today the way Teacher Zhang did at forty), and an evening wind-down (around 22:00 — talk through tonight's bedtime, "morning beats evening", and blacklist shopping/chat/video/browser apps at the agreed bedtime).
-- **Edit and preview.** Rule text and trigger text are editable and saved on this device only (a local preferences file — nothing syncs); the bedtime lock toggle is illustrative only and locks nothing in this demo. Preview shows the rule in a dark overlay styled like the 99% inquiry window, using the currently saved words.
-
-Not verified on a real device: the Settings entry's layout, the list/edit/preview flow's look, whether edits survive a process restart, and the preview overlay (an in-activity layer, not yet on the BigOverlay service pipeline) all need a device pass. Out of scope this release: real cron/timed triggers, real app locking, real distraction linkage, cloud sync and installing rules from a marketplace. If anything is wrong, roll back to v2.4.0. Data changes: none beyond the rule words you edit yourself, stored locally.
 
 ## Build
 
