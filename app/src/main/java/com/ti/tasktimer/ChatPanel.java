@@ -61,6 +61,8 @@ public class ChatPanel {
     private boolean streaming = false;
     private boolean pendingReload = false;
     private boolean commentInFlight = false; // 建任务后评价在飞标记（v2.7.0）：防连点重复出评
+    private Runnable onSendListener;       // v2.9.0：用户消息落账后回调（底部聊天 bar 据此涨高）
+    private java.util.function.Consumer<String> draftListener; // v2.9.0：草稿变更回调（bar 收起态镜像草稿）
 
     private final ChatStore.ChangeListener mainListener = () -> {
         if (streaming) { pendingReload = true; return; }
@@ -107,6 +109,77 @@ public class ChatPanel {
     public void refresh() {
         reloadIfChanged();
         refreshCtxLine();
+    }
+
+    // ---------------- v2.9.0：底部聊天 bar 的小口 ----------------
+
+    /** 用户消息落账后回调（发送涨高用）；只在真发送时触发，流式回复不算。 */
+    public void setOnSendListener(Runnable r) { onSendListener = r; }
+
+    /** 草稿（输入框现文字）变更回调：bar 收起态镜像显示同一份草稿。 */
+    public void setDraftListener(java.util.function.Consumer<String> l) { draftListener = l; }
+
+    public String draftText() { return input == null ? "" : input.getText().toString(); }
+
+    public void setDraft(String s) {
+        if (input == null) return;
+        input.setText(s == null ? "" : s);
+        input.setSelection(input.getText().length());
+    }
+
+    public void focusInput() {
+        if (input == null) return;
+        input.requestFocus();
+        android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod.InputMethodManager)
+                        act.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showSoftInput(input,
+                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+    }
+
+    public void defocusInput() {
+        if (input == null) return;
+        input.clearFocus();
+        android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod.InputMethodManager)
+                        act.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+    }
+
+    /** 往本面板历史尾部追加一条纯文字助手消息（本地拼装的摘要等用），落账＋重画。 */
+    public void appendAssistantText(String text) {
+        if (readOnly || text == null || text.isEmpty()) return;
+        msgs.add(new ChatStore.Msg("assistant", text));
+        trimHistory();
+        saveHistory();
+        renderAll();
+    }
+
+    /**
+     * 把某件任务的活卡片亮进对话（v2.9.0「改现在的任务」快捷钮）：追加一条
+     * 带 update 提案、状态已应用的助手消息——渲染层走既有活卡片路径
+     * （ChatDynUi 绑定真实任务、点改写回），本方法不改任务数据本身。
+     */
+    public boolean presentTaskCard(String taskId, String leadText) {
+        if (readOnly || taskId == null) return false;
+        TaskItem t = store.byId(taskId);
+        if (t == null || t.deleted) return false;
+        try {
+            JSONObject p = new JSONObject();
+            p.put("action", "update");
+            p.put("taskId", taskId);
+            ChatStore.Msg m = new ChatStore.Msg("assistant", leadText == null ? "" : leadText);
+            m.proposal = p.toString();
+            m.propKind = "task";
+            m.propState = ChatStore.PROP_APPLIED;
+            msgs.add(m);
+            trimHistory();
+            saveHistory();
+            renderAll();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private void reloadIfChanged() {
@@ -206,6 +279,13 @@ public class ChatPanel {
         input.setOnEditorActionListener((v, actionId, ev) -> {
             if (actionId == EditorInfo.IME_ACTION_SEND) { onSend(); return true; }
             return false;
+        });
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                if (draftListener != null) draftListener.accept(s.toString());
+            }
         });
         inputRow.addView(input);
         if (readOnly) {
@@ -1235,6 +1315,7 @@ public class ChatPanel {
         trimHistory();
         saveHistory();
         renderAll();
+        if (onSendListener != null) onSendListener.run();
 
         // 流式占位：先放一个空的回复视图，增量到了整段替换
         final TextView live = new TextView(act);

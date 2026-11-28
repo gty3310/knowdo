@@ -141,6 +141,7 @@ public class MainActivity extends Activity {
     private ZhiPage zhiPage;
     private ZhixingPage zhixingPage;
     private ChatPanel chatPanel;
+    private BottomChatBar bottomChatBar; // v2.9.0：底部聊天 bar（罩在所有页面之上的同一层）
     private android.widget.TextView chatSessionsChip;
     /** onCreate 本轮是否刚呈现了建议设置页：onResume 第一轮给它让行，之后再补弹更新日志（v1.26.3）。 */
     private boolean suggestedJustShown;
@@ -231,6 +232,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         ChatStore.removeChangeListener(chatListener);
         if (chatPanel != null) chatPanel.detach();
+        if (bottomChatBar != null) bottomChatBar.detach();
         super.onDestroy();
     }
 
@@ -478,6 +480,9 @@ public class MainActivity extends Activity {
         pages.addView(chatContainer, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         buildTabBar(mainCol);
+        // v2.9.0：底部聊天 bar——装在 root 里、mainCol 之上、抽屉（buildDrawer 在
+        // buildUi 末尾才加）之下；切页签不重建，草稿/高度/场次保持不变
+        bottomChatBar = new BottomChatBar(this, root, pages, mainCol);
         // v1.85.0：默认落「今天」页——它不是懒建页，buildUi 时就建好首屏
         todayPage = new TodayPage(this, todayContainer);
 

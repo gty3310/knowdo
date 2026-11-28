@@ -473,6 +473,17 @@ public final class Strings {
     public static String chatMainRow() { return s("现在的对话", "Current chat"); }
     public static String chatMainRowSub() { return s("和助理正在聊的这一条", "The live conversation with your assistant"); }
     public static String chatDemoReadonlyHint() { return s("这是演示对话，只能看", "This is a demo chat — view only"); }
+
+    // ---------- v2.9.0 底部聊天 bar ----------
+    public static String chatBarHint() { return s("我想…", "I want to…"); }
+    public static String chatBarQuickCreate() { return s("创建一个任务", "Create a task"); }
+    public static String chatBarQuickPlan() { return s("改今天的安排", "Change today's plan"); }
+    public static String chatBarQuickCurrent() { return s("改现在的任务", "Change current task"); }
+    public static String chatBarCreateDraft() { return s("帮我新建一个任务：", "Create a new task for me: "); }
+    public static String chatBarSummaryLead() { return s("今天还没做完的安排是这些：", "Here is what is still open today:"); }
+    public static String chatBarSummaryEmpty() { return s("今天没有未做完的任务，难得清闲", "Nothing left open today — a rare quiet day"); }
+    public static String chatBarCurrentLead() { return s("现在这件在这儿，点卡片就能改", "Here is the current one — tap the card to change it"); }
+    public static String chatBarNoCurrent() { return s("现在没有正在做的任务", "No task is running right now"); }
     public static String chatDemoDeleteAsk() { return s("删掉这段演示对话？删了不会再自己回来", "Delete this demo chat? It will not come back on its own"); }
 
     // ---------------- 心法（v2.5.0 demo） ----------------
