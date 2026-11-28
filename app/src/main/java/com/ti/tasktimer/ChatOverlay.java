@@ -166,7 +166,11 @@ public final class ChatOverlay {
             panel = null;
             root = null;
             chatInput = null;
+            return;
         }
+        // 未读红点（v2.8.0）：大窗打开＝正在看主线，按页签同一口径清零并
+        // 收起 pill 上的红点（refreshChatBadge 内部处理 markMainSeen）
+        FloatingWindow.refreshChatBadge();
     }
 
     public static void hide() {
@@ -180,6 +184,9 @@ public final class ChatOverlay {
         root = null;
         chatInput = null;
         focusable = false;
+        // 未读红点（v2.8.0）：大窗收起后 pill 红点回到未读口径（其后有新
+        // 消息落账时由 ChatStore 监听实时亮起，这里先对齐一次现行状态）
+        FloatingWindow.refreshChatBadge();
     }
 
     // ---------------- 焦点（沿用 FloatingWindow.beginEditFocus 口径） ----------------

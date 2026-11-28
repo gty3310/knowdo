@@ -109,7 +109,10 @@ public class FloatingWindow {
     private static String boundTitleText = null;
     private static String displayTaskId = null;
     private static TaskStore.ChangeListener storeListener = null; // 数据一变就重渲染（v1.6.2）
+    private static TextView chatBadge; // 「聊一聊」pill 未读角标（v2.8.0）
     private static final Handler ui = new Handler(Looper.getMainLooper());
+    private static final ChatStore.ChangeListener chatListener =
+            () -> ui.post(FloatingWindow::refreshChatBadge); // 主线一落账就刷新红点（v2.8.0）
     private static Runnable pendingSave;
 
     // ---------- 显示对象：当前第一要务 ----------
@@ -543,6 +546,8 @@ public class FloatingWindow {
             TaskStore.removeChangeListener(storeListener);
             storeListener = null;
         }
+        ChatStore.removeChangeListener(chatListener);
+        chatBadge = null;
         lockShowing = false;
         overlayShowing = false;
         overlayBox = null;
@@ -636,6 +641,15 @@ public class FloatingWindow {
         miniRow.addView(bang);
         // 「聊一聊」钮（v2.2.0）：朱砂红小 pill，在小窗上一眼找得到；点它开/收
         // 悬浮窗聊天（ChatOverlay），聊天窗是独立窗口，不占小窗自己的形态
+        // v2.8.0：pill 外包一层 FrameLayout，右上角挂未读角标（样式同聊聊
+        // 页签角标：朱砂红圆角标＋白字数字、封顶 99+；pill 本体同为朱砂红，
+        // 角标多一道白圈描边才看得见）。pill 右上各让 5dp，角标半压 pill、
+        // 半压小窗深色底，跨在角上
+        FrameLayout chatWrap = new FrameLayout(c);
+        LinearLayout.LayoutParams wrapLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        wrapLp.leftMargin = dp(c, 6);
+        chatWrap.setLayoutParams(wrapLp);
         TextView chatBtn = new TextView(c);
         chatBtn.setText(Strings.chatTalkBtn());
         chatBtn.setTextColor(Color.WHITE);
@@ -645,12 +659,33 @@ public class FloatingWindow {
         chatBg.setCornerRadius(dp(c, 9));
         chatBtn.setBackground(chatBg);
         chatBtn.setPadding(dp(c, 8), dp(c, 3), dp(c, 8), dp(c, 3));
-        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        chatLp.leftMargin = dp(c, 6);
+        FrameLayout.LayoutParams chatLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        chatLp.topMargin = dp(c, 5);
+        chatLp.rightMargin = dp(c, 5);
         chatBtn.setLayoutParams(chatLp);
         chatBtn.setOnClickListener(v -> ChatOverlay.toggle(c));
-        miniRow.addView(chatBtn);
+        chatWrap.addView(chatBtn);
+        chatBadge = new TextView(c);
+        chatBadge.setTextSize(9.5f);
+        chatBadge.setTextColor(Color.WHITE);
+        chatBadge.setTypeface(chatBadge.getTypeface(), android.graphics.Typeface.BOLD);
+        chatBadge.setGravity(Gravity.CENTER);
+        chatBadge.setMinWidth(dp(c, 17));
+        chatBadge.setMinHeight(dp(c, 17));
+        chatBadge.setPadding(dp(c, 4), 0, dp(c, 4), 0);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setColor(Color.rgb(217, 75, 58)); // 朱砂红 #D94B3A（Ui.accent 同值）
+        badgeBg.setCornerRadius(dp(c, 9));
+        badgeBg.setStroke(Math.max(1, dp(c, 1)), Color.WHITE);
+        chatBadge.setBackground(badgeBg);
+        chatBadge.setVisibility(View.GONE);
+        FrameLayout.LayoutParams badgeLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        badgeLp.gravity = Gravity.TOP | Gravity.END;
+        chatBadge.setLayoutParams(badgeLp);
+        chatWrap.addView(chatBadge);
+        miniRow.addView(chatWrap);
         // 次行小字：计时中＝任务名（主行让给当前子任务时）；暂停时＝目的＋还剩；平时隐藏
         miniSub = new TextView(c);
         miniSub.setTextColor(Color.rgb(190, 200, 195));
@@ -999,6 +1034,34 @@ public class FloatingWindow {
         buildOverlayBox(c);
         applyMode(c);
         refresh(c);
+        // 未读红点（v2.8.0）：主线落账即刷新角标；先按现行未读数亮一次
+        ChatStore.addChangeListener(chatListener);
+        refreshChatBadge();
+    }
+
+    /**
+     * 「聊一聊」pill 未读角标刷新（v2.8.0）：与聊聊页签角标同一口径——
+     * 计数走 ChatStore.unreadMainCount，不新造；聊天大窗打开着＝正在看
+     * 主线，先 markMainSeen 清零且不显示红点（同 MainActivity 页签在
+     * 聊聊页时的口径）；大窗没开时按未读数显示/隐藏，数字封顶 99+。
+     * ChatOverlay 开/收大窗时也会调这里，两处显示共用一套清零时机。
+     */
+    public static void refreshChatBadge() {
+        if (chatBadge == null) return;
+        Context c = chatBadge.getContext();
+        if (c == null) return;
+        if (ChatOverlay.isShowing()) {
+            ChatStore.markMainSeen(c);
+            chatBadge.setVisibility(View.GONE);
+            return;
+        }
+        int n = ChatStore.unreadMainCount(c);
+        if (n <= 0) {
+            chatBadge.setVisibility(View.GONE);
+        } else {
+            chatBadge.setText(n > 99 ? "99+" : String.valueOf(n));
+            chatBadge.setVisibility(View.VISIBLE);
+        }
     }
 
     /** 通用大窗内容盒（BigOverlay 用）：与 lockBox 并列，同一时刻只显一个。 */
