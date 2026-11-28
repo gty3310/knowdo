@@ -36,6 +36,18 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e2800 = new Entry("v2.8.0", "2026-11-29");
+        e2800.add(new Group(s("新功能", "New"),
+                s("小悬浮窗的「聊一聊」钮右上角多了一个未读角标——小王阳明发来新消息、你还没看时，角标亮起并写着没看的条数；没有未读时不显示",
+                  "The Chat pill on the small floating window now carries an unread badge — when the assistant sends a new message you have not seen, the badge shows with the count; nothing shows when there is no unread message"),
+                s("点开聊天大窗看过主线，角标就清零消失；收起大窗后来了新消息，角标会自己重新亮起；角标带一道白圈，压在朱砂红的钮上也看得清",
+                  "Open the big chat window and read the main conversation and the badge clears to zero; after you close the window, a new message lights the badge again on its own. The badge carries a thin white ring so it stays visible on the vermilion pill")));
+        e2800.why = s("新消息以前只有进 App 看聊聊页签才知道，人在别的 App 里就错过了；现在悬浮窗上直接亮点，点开就是那段对话",
+                "New messages used to be visible only on the in-app chat tab, so they were easy to miss while using other apps; now the floating window lights up and one tap opens that very conversation");
+        e2800.tryIt = s("让 AI 给你发一条消息（比如等一次分神提醒或建任务后的评价），别点开聊天，先看小悬浮窗「聊一聊」钮右上角有没有红点；再点开聊天窗看完，收起后红点应当已经消失",
+                "Let the AI send you a message (a distraction reminder or a post-create comment, for example), check the red badge on the Chat pill before opening the chat window, then open the window, read, and close it — the badge should be gone");
+        out.add(e2800);
+
         Entry e2700 = new Entry("v2.7.0", "2026-11-29");
         e2700.add(new Group(s("新功能", "New"),
                 s("聊天里新建任务后，小王阳明会紧接着说一句：有特别贴切的原则，就把那条原则关联到任务上并提醒你；没有时，就按他对你的了解给一句朋友式的提醒或做这件事的小建议。一次建好几件只说一条总评，不刷屏",
