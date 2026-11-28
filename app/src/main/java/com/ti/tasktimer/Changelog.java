@@ -36,6 +36,18 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e2900 = new Entry("v2.9.0", "2026-11-29");
+        e2900.add(new Group(s("新功能", "New"),
+                s("主界面最底部多了一条常驻的聊天 bar，左侧朱砂点会轻轻呼吸，点它升起聊天层，上方有「创建一个任务／改今天的安排／改现在的任务」三个快捷钮",
+                  "A persistent chat bar now sits at the bottom of the main screen, with a gently breathing vermilion dot. Tap it to raise the chat layer with three quick actions: Create a task / Change today's plan / Change current task"),
+                s("聊天层能拖高拖低，发消息后涨到全屏，拉到最低收起；它和聊聊页签、悬浮窗是同一个聊天，在哪聊的另一处都能接着看；打一半的字切到别的页签再回来，字还在",
+                  "Drag the chat layer taller or shorter; sending a message expands it to full height, and pulling it all the way down tucks it away. It is the same conversation as the Chat tab and the floating window — start in one place, continue in another — and a half-typed draft survives switching tabs")));
+        e2900.why = s("聊天是知行的主入口，不该只住在一个页签里；让它成为罩在所有页面上的一层，人在哪儿，它就在哪儿",
+                "Chat is KnowDo's front door and should not live inside a single tab; as a layer over every page, it is wherever you are");
+        e2900.tryIt = s("随便在哪个页签点一下底部「我想…」；点「改今天的安排」，它会先把今天还没做完的事列给你；正在做任务时点「改现在的任务」，那件任务的卡片会直接出现在对话里，点卡就能改",
+                "Tap \"I want to…\" on any tab; tap \"Change today's plan\" and it first lists what is still open today; while a task is running, tap \"Change current task\" and that task's card appears right in the conversation, editable in place");
+        out.add(e2900);
+
         Entry e2800 = new Entry("v2.8.0", "2026-11-29");
         e2800.add(new Group(s("新功能", "New"),
                 s("小悬浮窗的「聊一聊」钮右上角多了一个未读角标——小王阳明发来新消息、你还没看时，角标亮起并写着没看的条数；没有未读时不显示",
