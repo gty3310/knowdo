@@ -1,0 +1,109 @@
+package com.ti.tasktimer;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/**
+ * 心法（v2.5.0 demo）：给知行里的 AI 助理预装的行为法则。
+ *
+ * 本版只做 demo：条目可看、可改文字、可演示弹出样子；真触发（定时、
+ * 分神联动）、真锁软件、云端同步都不在本版。编辑只存本地
+ * SharedPreferences（xinfa_prefs），不上云。
+ *
+ * 正文是用户 2026-11-28 逐字给定的话，语音转写存疑处照录不改。
+ */
+public final class Xinfa {
+
+    public static final class Item {
+        public final String id;
+        public final String nameZh, nameEn;
+        public final String descZh, descEn;      // 一句话说明（默认值）
+        public final String triggerZh, triggerEn; // 触发时机（默认值）
+        public final String bodyZh;               // 正文（用户原文，中英同文）
+        public final boolean lockDefault;         // 是否锁软件（默认）
+
+        Item(String id, String nameZh, String nameEn, String descZh, String descEn,
+             String triggerZh, String triggerEn, String bodyZh, boolean lockDefault) {
+            this.id = id;
+            this.nameZh = nameZh; this.nameEn = nameEn;
+            this.descZh = descZh; this.descEn = descEn;
+            this.triggerZh = triggerZh; this.triggerEn = triggerEn;
+            this.bodyZh = bodyZh;
+            this.lockDefault = lockDefault;
+        }
+    }
+
+    public static final Item[] STARTERS = {
+        new Item("distract",
+            "分神提醒", "Distraction reminder",
+            "分神时，提醒我回到动机至善", "When I drift, call me back to a pure motive",
+            "每当我分神的时候", "Whenever I get distracted",
+            "你有没有做到动机至善，自心了无",
+            false),
+        new Item("preclass",
+            "课前自勉", "Before class",
+            "上张老师的课之前，先自勉一段", "A few words to myself before Teacher Zhang's class",
+            "每次上张老师的课之前", "Before each of Teacher Zhang's classes",
+            "相同的自己得不到不同的未来\n"
+                + "想一想张老师会如何安排我今天的学习\n"
+                + "我今天愿意像 40 岁的张老师一样去学习\n"
+                + "发乎人情，了无私心，与课堂不符的一切，敢然放下",
+            false),
+        new Item("night",
+            "晚间收束", "Evening wind-down",
+            "晚上下课后，先商量今晚怎么收束", "After evening class, plan the wind-down together",
+            "每天晚上下课（约 22:00）", "Every evening after class (about 22:00)",
+            "先问我今晚打算几点睡、睡觉之前打算完成什么事，提醒我「早上比晚上要好」，"
+                + "一起商量哪些事必须晚上干完；到了我设的睡觉点，购物、聊天、视频、"
+                + "浏览器这类软件全部列入 blacklist、打开就被 block",
+            true),
+    };
+
+    private static final String PREF = "xinfa_prefs";
+
+    private static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+    }
+
+    public static Item byId(String id) {
+        for (Item it : STARTERS) if (it.id.equals(id)) return it;
+        return null;
+    }
+
+    /** 当前正文：用户改过的用改过的，没改过用预装原文。 */
+    public static String body(Context c, Item it) {
+        String v = prefs(c).getString("body_" + it.id, null);
+        return v == null ? it.bodyZh : v;
+    }
+
+    /** 当前触发时机文字：用户改过的用改过的。 */
+    public static String trigger(Context c, Item it) {
+        String v = prefs(c).getString("trigger_" + it.id, null);
+        if (v != null) return v;
+        return Strings.en() ? it.triggerEn : it.triggerZh;
+    }
+
+    /** 列表上的一句话说明：正文被改过时取正文首行，没改过用预装说明。 */
+    public static String desc(Context c, Item it) {
+        String v = prefs(c).getString("body_" + it.id, null);
+        if (v == null) return Strings.en() ? it.descEn : it.descZh;
+        String t = v.trim();
+        int nl = t.indexOf('\n');
+        if (nl >= 0) t = t.substring(0, nl);
+        return t;
+    }
+
+    public static boolean lockApps(Context c, Item it) {
+        return prefs(c).getBoolean("lock_" + it.id, it.lockDefault);
+    }
+
+    public static void save(Context c, Item it, String body, String trigger, boolean lock) {
+        prefs(c).edit()
+            .putString("body_" + it.id, body)
+            .putString("trigger_" + it.id, trigger)
+            .putBoolean("lock_" + it.id, lock)
+            .apply();
+    }
+
+    private Xinfa() {}
+}

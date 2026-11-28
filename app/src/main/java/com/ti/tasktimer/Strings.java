@@ -465,6 +465,22 @@ public final class Strings {
     /** 弹框标题与设置页入口行共用；内容数据在 Changelog（最近 5 版）。 */
     public static String whatsNewEntry() { return s("更新日志", "What's new"); }
 
+    // ---------------- 心法（v2.5.0 demo） ----------------
+    public static String xinfaTitle() { return s("心法", "Inner rules"); }
+    public static String xinfaRowSub() { return s("给助理预装的法则 · 先看样子", "Rules preloaded for the assistant · demo"); }
+    public static String xinfaDemoNote() { return s("这是 demo：先看样子、改文字，真触发在后续版本", "Demo only: preview and edit the words — real triggers come later"); }
+    public static String xinfaDemo() { return s("演示", "Preview"); }
+    public static String xinfaEdit() { return s("改一改", "Edit"); }
+    public static String xinfaBodyLabel() { return s("心法文字", "Words"); }
+    public static String xinfaTriggerLabel() { return s("触发时机", "When it fires"); }
+    public static String xinfaLockLabel() { return s("到点锁软件", "Lock apps when it fires"); }
+    public static String xinfaLockNote() { return s("只是示意开关，demo 不真锁", "Just a demo switch — nothing is really locked yet"); }
+    public static String xinfaSave() { return s("保存", "Save"); }
+    public static String xinfaSaved() { return s("已存到本机", "Saved on this device"); }
+    public static String xinfaDemoTag() { return s("演示 · 到点时它会这样出现", "Preview · this is how it will appear"); }
+    public static String xinfaDemoLockLine() { return s("到点后，名单里的软件会被拦住", "When it fires, listed apps will be blocked"); }
+    public static String xinfaDemoClose() { return s("知道了", "Got it"); }
+
     // ---------------- 底部三 Tab + 习惯/知行/晨间（v1.16.0） ----------------
     public static String tabToday() { return s("今天", "Today"); }
     public static String tabSchedule() { return s("行", "Act"); }

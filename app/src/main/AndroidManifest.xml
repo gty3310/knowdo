@@ -66,6 +66,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".XinfaActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".HelpActivity"
             android:exported="false" />
 

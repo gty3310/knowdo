@@ -155,6 +155,8 @@ public class SettingsActivity extends Activity {
     private void buildTopPage() {
         String asp = Aspiration.get(this);
         catRow(Strings.grpAspiration(), asp.isEmpty() ? Strings.aspEmpty() : trunc(asp), PAGE_ASP);
+        row(Strings.xinfaTitle(), Strings.xinfaRowSub(), arrowBtn("›"),
+                v -> startActivity(new Intent(this, XinfaActivity.class)));
         catRow(Strings.grpGuards(), difficultyName(ScreenGuardPrefs.guardDifficulty(this)), PAGE_GUARD);
         catRow(Strings.setGrpJudge(), null, PAGE_JUDGE);
         catRow(Strings.setGrpRemind(), onOff(HabitData.morningEnabled(HabitData.load(this))), PAGE_REMIND);
