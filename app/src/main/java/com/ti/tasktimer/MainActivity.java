@@ -81,6 +81,17 @@ public class MainActivity extends Activity {
     // ---- v1.74.0 行页「做任务的人」筛选：0 全部 / 1 我本人 / 2 我的 AI（只作用于本页呈现，不持久化） ----
     private int assigneeFilter = 0;
     private final TextView[] asgFilterChips = new TextView[3];
+    // ---- v2.4.0 行页卡片式：卡片/列表一键切换（默认卡片，选择持久化） ----
+    private static final String PREF_ACT_CARD_MODE = "act_card_mode";
+    private boolean actCardMode = true;
+    private final TextView[] actModeChips = new TextView[2];
+    private LinearLayout tableColView;      // 列表式整套（表头＋表格体），卡片式时隐藏
+    private ScrollView cardScrollView;      // 卡片式滚动区，与 tableColView 同位互斥
+    private LinearLayout cardInner;
+    private TextView actSummaryView;        // 卡片式页头汇总（未完成还剩／今天还剩／排超警告）
+    private String actSummaryShown = "";
+    private View colGearBtn;                // 列设置齿轮（卡片式时隐藏）
+    private final java.util.Map<String, String> todayBlockRange = new java.util.HashMap<>(); // 今日已排时段：taskId → "HH:mm–HH:mm"（最早一块）
     // ---- v1.57.0 行页：日期主轴排序＋「未排期」小标 ----
     private String listLogicToday; // 本轮渲染用的逻辑今天（Rollover 口径），renderTable 每轮刷新
     private final java.util.Set<String> todayBlockIds = new java.util.HashSet<>(); // 今日日程里有块的 taskId（不限分屏形态，只读 schedule）
@@ -430,6 +441,8 @@ public class MainActivity extends Activity {
 
     private void buildUi() {
         adapter = new TaskAdapter();
+        actCardMode = getSharedPreferences("ui_prefs", MODE_PRIVATE)
+                .getBoolean(PREF_ACT_CARD_MODE, true);
         FrameLayout root = new FrameLayout(this);
         rootFrame = root;
         root.setBackgroundColor(Ui.bg(this));
@@ -562,6 +575,33 @@ public class MainActivity extends Activity {
         }
         content.addView(asgFilterRow);
 
+        // 视图切换（v2.4.0）：卡片／列表一键切换，与筛选行同款 chip；选择持久化。
+        LinearLayout actModeRow = new LinearLayout(this);
+        actModeRow.setOrientation(LinearLayout.HORIZONTAL);
+        actModeRow.setGravity(Gravity.CENTER_VERTICAL);
+        actModeRow.setPadding(dp(16), 0, dp(16), dp(8));
+        final String[] actModeNames = {Strings.actCardMode(), Strings.actListMode()};
+        for (int i = 0; i < 2; i++) {
+            final boolean card = i == 0;
+            actModeChips[i] = chip(actModeNames[i], actCardMode == card, v -> {
+                if (actCardMode == card) return;
+                actCardMode = card;
+                getSharedPreferences("ui_prefs", MODE_PRIVATE).edit()
+                        .putBoolean(PREF_ACT_CARD_MODE, card).apply();
+                paintActModeChips();
+                renderTable();
+            });
+            actModeRow.addView(actModeChips[i]);
+        }
+        content.addView(actModeRow);
+        // 卡片式页头汇总（v2.4.0）：未完成还剩／今天还剩，排超了红字警告；列表式不显示
+        actSummaryView = new TextView(this);
+        actSummaryView.setTextSize(14);
+        actSummaryView.setTextColor(Ui.text(this));
+        actSummaryView.setPadding(dp(16), 0, dp(16), dp(8));
+        actSummaryView.setVisibility(actCardMode ? View.VISIBLE : View.GONE);
+        content.addView(actSummaryView);
+
         // 内容区分屏行（v1.18.0）：左＝表格区（权重 1），右＝日历容器（默认藏）。
         // 日历不再盖在 root 上：它只占日程页内容区、永远在底部三 Tab 之上；
         // 展开时左边就是这张任务表本体，任务行可以直接拖进右侧日历。
@@ -582,6 +622,19 @@ public class MainActivity extends Activity {
         LinearLayout tableCol = new LinearLayout(this);
         tableCol.setOrientation(LinearLayout.VERTICAL);
         tableArea.addView(tableCol, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        tableColView = tableCol;
+        // 卡片式滚动区（v2.4.0）：与列表整套同位互斥，显隐由 renderTable 按模式切换
+        cardScrollView = new ScrollView(this);
+        cardScrollView.setFillViewport(true);
+        cardInner = new LinearLayout(this);
+        cardInner.setOrientation(LinearLayout.VERTICAL);
+        cardInner.setPadding(dp(12), dp(4), dp(12), dp(12));
+        cardScrollView.addView(cardInner, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        cardScrollView.setVisibility(actCardMode ? View.VISIBLE : View.GONE);
+        tableCol.setVisibility(actCardMode ? View.GONE : View.VISIBLE);
+        tableArea.addView(cardScrollView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         headerScroll = new HorizontalScrollView(this);
         headerScroll.setHorizontalScrollBarEnabled(false);
@@ -626,6 +679,8 @@ public class MainActivity extends Activity {
         });
         // 齿轮：sticky 在表格区右上角（盖在表头滚动区之上，不随横向滚动跑）
         Button gear = new Button(this);
+        colGearBtn = gear;
+        if (actCardMode) gear.setVisibility(View.GONE);
         gear.setBackground(new Ui.GearDrawable(Ui.sub(this), Ui.surface(this)));
         gear.setOnClickListener(v -> dialogColumns());
         FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(34), dp(38));
@@ -1248,6 +1303,7 @@ public class MainActivity extends Activity {
         updateNowPrinciple();
         updateDrawerAccount();
         refreshHeadStats();
+        if (actCardMode) updateActSummary();
     }
 
     /** 页头两数（v1.86.0；v1.92.0 换口径，用户 2026-11-21 亲定）：必做＝未完成
@@ -1433,6 +1489,10 @@ public class MainActivity extends Activity {
         if (listDragging) return; // 行正被拖向日历：整表重建会把手里的行销毁，拖完再画
         rebuildSplitScheduled();
         rebuildListMeta();
+        if (actCardMode) { renderCards(); return; }
+        if (tableColView != null) tableColView.setVisibility(View.VISIBLE);
+        if (cardScrollView != null) cardScrollView.setVisibility(View.GONE);
+        if (colGearBtn != null) colGearBtn.setVisibility(View.VISIBLE);
         colViews.clear();
         fullViews.clear();
         liveLeftView = null;
@@ -1446,6 +1506,313 @@ public class MainActivity extends Activity {
         }
         setW(headerInner, curTableW);
         setW(bodyInner, curTableW);
+    }
+
+    // ---------------- 卡片式渲染（v2.4.0） ----------------
+    // 与列表式共用同一份行数据（buildRows/listPageSorted）与同一条任务库：
+    // 卡上所有改动都走 freshCopyOf → 改字段 → touch → store.save 的既有写回路径，
+    // 列表与卡片改的是同一条任务，没有第二份账。
+
+    private void renderCards() {
+        if (tableColView != null) tableColView.setVisibility(View.GONE);
+        if (colGearBtn != null) colGearBtn.setVisibility(View.GONE);
+        if (cardScrollView != null) cardScrollView.setVisibility(View.VISIBLE);
+        if (cardInner == null) return;
+        liveLeftView = null;
+        cardInner.removeAllViews();
+        for (Row r : buildRows()) {
+            if (r.kind == 1) {
+                View h = dateHeaderView(r);
+                ViewGroup.LayoutParams lp = h.getLayoutParams();
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                h.setLayoutParams(lp);
+                cardInner.addView(h);
+            } else if (r.kind == 2) {
+                View h = historyRowView(r);
+                ViewGroup.LayoutParams lp = h.getLayoutParams();
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                h.setLayoutParams(lp);
+                cardInner.addView(h);
+            } else {
+                cardInner.addView(taskCardView(r.t));
+            }
+        }
+        updateActSummary();
+    }
+
+    /** 卡片式页头汇总：未完成还剩（原时长、不 ×1.5）／今天还剩（DayAccount 口径，
+     *  现在到 22:30）；未完成还剩 ×1.5 缓冲后超过今天还剩 → 朱砂红「排超了」。
+     *  签名没变不重设文本，防每秒闪。 */
+    private void updateActSummary() {
+        if (actSummaryView == null || !actCardMode) return;
+        String lt = listLogicToday != null ? listLogicToday : Rollover.logicalToday(this);
+        int unfinished = 0;
+        for (TaskItem t : store.tasks) {
+            if (t.deleted || t.isAi() || t.isDoneToday() || t.isSkippedOn(lt)) continue;
+            if (!assigneeFilterMatch(t)) continue;
+            int usedToday = (int) (SessionLog.todayMsForTask(this, t.id) / 60000);
+            unfinished += Math.max(0, t.durationMinutes - usedToday);
+        }
+        DayAccount.Result a = DayAccount.compute(this, store, lt);
+        int buffered = DayAccount.buffered(unfinished);
+        boolean over = buffered > a.remainMin;
+        boolean en = Strings.en();
+        String sig = unfinished + "|" + a.remainMin + "|" + over + "|" + en;
+        if (sig.equals(actSummaryShown)) return;
+        actSummaryShown = sig;
+        String txt = Strings.actUnfinished() + Strings.fmtMin(unfinished)
+                + " · " + Strings.actTodayLeft() + Strings.fmtMin(a.remainMin);
+        if (over) txt += " · " + Strings.actOverPlan();
+        actSummaryView.setText(txt);
+        actSummaryView.setTextColor(over ? Ui.accent(this) : Ui.text(this));
+    }
+
+    private View taskCardView(final TaskItem t) {
+        final boolean done = t.isDoneToday();
+        final boolean isRunningThis = TimerState.isRunning(this) && t.id.equals(TimerState.taskId(this));
+        final boolean isPausedThis = !TimerState.isRunning(this) && t.id.equals(TimerState.pausedTaskId(this));
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(done ? Ui.doneBg(this) : isRunningThis ? Ui.runningBg(this) : skinCard());
+        bg.setCornerRadius(dp(10));
+        bg.setStroke(dp(1), isRunningThis ? Ui.accent(this) : skinLine());
+        card.setBackground(bg);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(0, 0, 0, dp(10));
+        card.setLayoutParams(clp);
+        card.setTag(t.id);
+
+        // 任务名：点开现有编辑层（与列表同一个入口、同一个宿主）
+        TextView title = new TextView(this);
+        title.setText(t.title + (isPausedThis ? Strings.pausedTag() : "") + (done ? " ✓" : ""));
+        title.setTextSize(16);
+        title.setTypeface(android.graphics.Typeface.SERIF,
+                isRunningThis ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        title.setTextColor(done ? skinSub() : Ui.text(this));
+        if (done) title.setPaintFlags(title.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+        title.setOnClickListener(v -> TaskEditSheet.showEdit(this, store, t, taskEditHost()));
+        card.addView(title);
+        String linkLine = ZhiPage.taskLinkLine(this, t.id);
+        if (linkLine != null) {
+            TextView lv = new TextView(this);
+            lv.setText(linkLine);
+            lv.setTextSize(11);
+            lv.setTextColor(Ui.sub(this));
+            lv.setMaxLines(1);
+            lv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            lv.setPadding(0, dp(1), 0, 0);
+            card.addView(lv);
+        }
+        if (t.isAi()) {
+            String st = TaskItem.aiStateLabel(t.aiState, Strings.en());
+            TextView av = new TextView(this);
+            av.setText(st == null ? "AI" : "AI · " + st);
+            av.setTextSize(11);
+            av.setTextColor(Ui.accent(this));
+            av.setPadding(0, dp(1), 0, 0);
+            card.addView(av);
+        }
+
+        // 信息行：已用／还剩（与列表 used/left 列同口径）＋时长＋截止＋已排时段
+        LinearLayout meta = new LinearLayout(this);
+        meta.setOrientation(LinearLayout.HORIZONTAL);
+        meta.setGravity(Gravity.CENTER_VERTICAL);
+        meta.setPadding(0, dp(6), 0, 0);
+        int usedMin = (int) ((t.isRecurring()
+                ? SessionLog.todayMsForTask(this, t.id)
+                : SessionLog.totalMsForTask(this, t.id)) / 60000);
+        TextView usedV = new TextView(this);
+        usedV.setTextSize(12.5f);
+        usedV.setTextColor(skinSub());
+        usedV.setText(Strings.actUsed() + Strings.fmtMin(usedMin) + " · ");
+        meta.addView(usedV);
+        TextView leftV = new TextView(this);
+        leftV.setTextSize(12.5f);
+        if (isRunningThis) {
+            leftV.setText(mmss(Math.max(0, TimerState.endAt(this) - System.currentTimeMillis())));
+            leftV.setTextColor(Ui.accent(this));
+            leftV.setTypeface(leftV.getTypeface(), android.graphics.Typeface.BOLD);
+            liveLeftView = leftV;
+        } else if (isPausedThis) {
+            leftV.setText(Strings.actLeft() + mmss(TimerState.pausedRemainMs(this)));
+            leftV.setTextColor(Ui.accent(this));
+        } else if (done) {
+            leftV.setText(Strings.actLeft() + "—");
+            leftV.setTextColor(skinSub());
+        } else {
+            int usedToday = (int) (SessionLog.todayMsForTask(this, t.id) / 60000);
+            leftV.setText(Strings.actLeft() + Strings.fmtMin(Math.max(0, t.durationMinutes - usedToday)));
+            leftV.setTextColor(skinSub());
+        }
+        meta.addView(leftV);
+        TextView restV = new TextView(this);
+        restV.setTextSize(12.5f);
+        restV.setTextColor(skinSub());
+        StringBuilder rb = new StringBuilder();
+        rb.append(" · ").append(Strings.fmtDur(t.durationMinutes));
+        if (t.actualMinutes > 0) rb.append(" · ").append(Strings.en() ? "act " : "实").append(t.actualMinutes);
+        rb.append(" · ").append(deadlineOnlyText(t).replace("\n", " "));
+        if (isUnscheduledToday(t)) rb.append(" · ").append(Strings.en() ? "unscheduled" : "未排期");
+        String range = todayBlockRange.get(t.id);
+        if (range != null) rb.append(" · ").append(Strings.actScheduled()).append(range);
+        restV.setText(rb.toString());
+        meta.addView(restV);
+        card.addView(meta);
+
+        // 截止 chips（重复任务不显示：其截止是虚拟口径，改期走编辑层）
+        if (!t.isRecurring()) card.addView(cardDeadlineChips(t));
+        // 重要性 chips
+        card.addView(cardPriorityChips(t));
+
+        // 完成／删除按钮（行为与列表勾选框、长按菜单删除逐字一致）
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnRow.setPadding(0, dp(10), 0, 0);
+        TextView doneBtn = new TextView(this);
+        doneBtn.setText(done ? Strings.actUndoneBtn() : Strings.actDoneBtn());
+        doneBtn.setTextSize(13);
+        doneBtn.setGravity(Gravity.CENTER);
+        doneBtn.setPadding(dp(16), dp(7), dp(16), dp(7));
+        android.graphics.drawable.GradientDrawable dbg = new android.graphics.drawable.GradientDrawable();
+        dbg.setCornerRadius(dp(17));
+        dbg.setColor(Ui.surface(this));
+        dbg.setStroke(1, Ui.line(this));
+        doneBtn.setBackground(dbg);
+        doneBtn.setTextColor(Ui.text(this));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        blp.setMargins(0, 0, dp(8), 0);
+        doneBtn.setLayoutParams(blp);
+        doneBtn.setOnClickListener(v -> {
+            TaskItem cur = freshCopyOf(t);
+            boolean nowDone = !cur.isDoneToday();
+            if (nowDone) { cur.markDone(); StartBaseline.markCompleted(this, cur.id); }
+            else { cur.markUndone(); StartBaseline.clearCompleted(this, cur.id); }
+            store.save();
+            SbSync.pushDoneAsync(this, cur.id);
+            adapter.notifyDataSetChanged();
+            refreshStatus();
+            if (nowDone) fireGuardAfterManualDone();
+        });
+        btnRow.addView(doneBtn);
+        TextView delBtn = new TextView(this);
+        delBtn.setText(Strings.actDeleteBtn());
+        delBtn.setTextSize(13);
+        delBtn.setGravity(Gravity.CENTER);
+        delBtn.setPadding(dp(16), dp(7), dp(16), dp(7));
+        android.graphics.drawable.GradientDrawable gbg = new android.graphics.drawable.GradientDrawable();
+        gbg.setCornerRadius(dp(17));
+        gbg.setColor(Ui.surface(this));
+        gbg.setStroke(1, Ui.line(this));
+        delBtn.setBackground(gbg);
+        delBtn.setTextColor(Ui.accent(this));
+        delBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        delBtn.setOnClickListener(v -> {
+            TaskItem cur = freshCopyOf(t);
+            new AlertDialog.Builder(this)
+                    .setTitle(Strings.actDeleteBtn())
+                    .setMessage((Strings.en() ? "Delete \"" : "确定删除「") + cur.title
+                            + (Strings.en() ? "\"?" : "」吗？"))
+                    .setPositiveButton(Strings.actDeleteBtn(), (d2, w2) -> {
+                        store.remove(freshCopyOf(t));
+                        adapter.notifyDataSetChanged();
+                        refreshStatus();
+                    })
+                    .setNegativeButton(Strings.dynCancel(), null)
+                    .show();
+        });
+        btnRow.addView(delBtn);
+        card.addView(btnRow);
+        return card;
+    }
+
+    /** 截止 chips 一行（横向滚动防溢出）：今天/明天/周六/下周一/挑选日期/取消截止。 */
+    private View cardDeadlineChips(final TaskItem t) {
+        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false);
+        hsv.setPadding(0, dp(8), 0, 0);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        String lt = listLogicToday != null ? listLogicToday : Rollover.logicalToday(this);
+        final String[] labels = {Strings.dynToday(), Strings.dynTomorrow(), Strings.dynSat(),
+                Strings.dynNextMon(), Strings.actPickDate(), Strings.actClearDeadline()};
+        final String[] values = {lt, DayUtil.addDays(lt, 1), nextWeekdayFrom(lt, Calendar.SATURDAY),
+                nextWeekdayFrom(lt, Calendar.MONDAY), null, ""};
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            boolean on = values[i] != null && !values[i].isEmpty() && values[i].equals(t.deadline);
+            row.addView(chip(labels[i], on, v -> {
+                if (idx == 4) { // 挑选日期
+                    Calendar cal = Calendar.getInstance();
+                    if (t.deadline != null) {
+                        try {
+                            String[] p = t.deadline.split("-");
+                            cal.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]));
+                        } catch (Exception ignored) { }
+                    }
+                    new android.app.DatePickerDialog(this, (dv, y, mo, da) ->
+                            setCardDeadline(t, String.format(java.util.Locale.US, "%04d-%02d-%02d", y, mo + 1, da)),
+                            cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show();
+                } else if (idx == 5) { // 取消截止：日期与完成时间一并清，不动下次开始时间
+                    TaskItem cur = freshCopyOf(t);
+                    cur.deadline = null;
+                    cur.deadlineTime = null;
+                    cur.touch(); store.save(); adapter.notifyDataSetChanged();
+                    StartReminder.reschedule(this, store);
+                } else {
+                    setCardDeadline(t, values[idx]);
+                }
+            }));
+        }
+        hsv.addView(row, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return hsv;
+    }
+
+    /** 卡上改截止的写回：与 dialogDeadline 保存路径同语义（保留 deadlineTime）。 */
+    private void setCardDeadline(TaskItem t, String date) {
+        TaskItem cur = freshCopyOf(t);
+        cur.repeat = TaskItem.REPEAT_NONE;
+        cur.deadline = date;
+        cur.touch(); store.save(); adapter.notifyDataSetChanged();
+        StartReminder.reschedule(this, store);
+    }
+
+    /** 以逻辑今天为锚的最近该星期几（今天就是则取下周同一天，与 ChatDynUi.nextWeekday 同口径）。 */
+    private static String nextWeekdayFrom(String baseDate, int dow) {
+        Calendar cal = DayUtil.parse(baseDate);
+        if (cal == null) cal = Calendar.getInstance();
+        int add = (dow - cal.get(Calendar.DAY_OF_WEEK) + 7) % 7;
+        if (add == 0) add = 7;
+        cal.add(Calendar.DAY_OF_YEAR, add);
+        return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.getTime());
+    }
+
+    /** 重要性 chips 一行：必做/重要/次要/休息，点选即写回（priority 为空按次要论）。 */
+    private View cardPriorityChips(final TaskItem t) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(8), 0, 0);
+        final String[] labels = {Strings.priMust(), Strings.priImportant(), Strings.priSecondary(), Strings.priLeisure()};
+        final String[] values = {"must", "important", "secondary", "leisure"};
+        String cur = t.priority;
+        int curRank = TaskItem.priorityRank(cur);
+        for (int i = 0; i < labels.length; i++) {
+            final String val = values[i];
+            boolean on = TaskItem.priorityRank(val) == curRank;
+            row.addView(chip(labels[i], on, v -> {
+                TaskItem c2 = freshCopyOf(t);
+                c2.priority = val;
+                c2.touch(); store.save(); adapter.notifyDataSetChanged();
+                refreshStatus();
+            }));
+        }
+        return row;
     }
 
     /** 行数据：可见任务在前（v1.57.0 起走 listPageSorted 的日期主轴口径），其后按完成日期倒序的历史分组。 */
@@ -1523,16 +1890,27 @@ public class MainActivity extends Activity {
     private void rebuildListMeta() {
         listLogicToday = Rollover.logicalToday(this);
         todayBlockIds.clear();
+        todayBlockRange.clear();
         try {
             org.json.JSONObject sch = SyncManager.latestSchedule(this);
             if (sch == null || !TaskItem.today().equals(sch.optString("date", ""))) return;
             org.json.JSONArray arr = sch.optJSONArray("blocks");
             if (arr == null) return;
+            java.util.Map<String, Integer> bestByTask = new java.util.HashMap<>();
             for (int i = 0; i < arr.length(); i++) {
                 org.json.JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
                 String tid = o.optString("taskId", "");
                 if (!tid.isEmpty()) todayBlockIds.add(tid);
+                // 卡片时段（v2.4.0）：每件任务取当天最早一块的起止
+                String s = o.optString("start", ""), e = o.optString("end", "");
+                int sm = parseHhmm(s);
+                if (tid.isEmpty() || sm < 0 || s.isEmpty() || e.isEmpty()) continue;
+                Integer cur = bestByTask.get(tid);
+                if (cur == null || sm < cur) {
+                    bestByTask.put(tid, sm);
+                    todayBlockRange.put(tid, s + "–" + e);
+                }
             }
         } catch (Exception ignored) { }
     }
@@ -2174,6 +2552,29 @@ public class MainActivity extends Activity {
                 c.setTextColor(Ui.text(this));
             }
             c.setBackground(g);
+        }
+    }
+
+    /** 卡片/列表切换 chips 的选中态重画（与 paintAsgFilter 同款）。 */
+    private void paintActModeChips() {
+        for (int i = 0; i < actModeChips.length; i++) {
+            TextView c = actModeChips[i];
+            if (c == null) continue;
+            boolean on = (i == 0) == actCardMode;
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setCornerRadius(dp(17));
+            if (on) {
+                g.setColor(Ui.accent(this));
+                c.setTextColor(Ui.onAccent(this));
+            } else {
+                g.setColor(Ui.surface(this));
+                g.setStroke(1, Ui.line(this));
+                c.setTextColor(Ui.text(this));
+            }
+            c.setBackground(g);
+        }
+        if (actSummaryView != null) {
+            actSummaryView.setVisibility(actCardMode ? View.VISIBLE : View.GONE);
         }
     }
 

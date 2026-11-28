@@ -220,6 +220,21 @@ public final class Strings {
     }
     public static String chatResizeHint() { return s("拖动右下角可以改大小", "Drag the corner to resize"); }
 
+    // ---------- v2.4.0 行页卡片式 ----------
+    public static String actCardMode() { return s("卡片", "Cards"); }
+    public static String actListMode() { return s("列表", "List"); }
+    public static String actPickDate() { return s("挑选日期", "Pick date"); }
+    public static String actClearDeadline() { return s("取消截止", "Clear"); }
+    public static String actUnfinished() { return s("未完成还剩 ", "Unfinished "); }
+    public static String actTodayLeft() { return s("今天还剩 ", "Left today "); }
+    public static String actOverPlan() { return s("排超了", "Over-planned"); }
+    public static String actUsed() { return s("已用 ", "Used "); }
+    public static String actLeft() { return s("还剩 ", "Left "); }
+    public static String actScheduled() { return s("已排 ", "At "); }
+    public static String actDoneBtn() { return s("完成", "Done"); }
+    public static String actUndoneBtn() { return s("取消完成", "Undo done"); }
+    public static String actDeleteBtn() { return s("删除", "Delete"); }
+
     // ---------- 暂停 30 秒无下一步遮罩 ----------
     public static String pauseLockBanner() {
         return s("已暂停，请选下一步", "Still paused — choose a next step");
