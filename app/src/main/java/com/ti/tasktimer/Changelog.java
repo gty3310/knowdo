@@ -36,6 +36,18 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e2500 = new Entry("v2.5.0", "2026-11-29");
+        e2500.add(new Group(s("新功能", "New"),
+                s("多了「心法」页：给知行里的助理预装了三条法则的样子——分神提醒、课前自勉、晚间收束；每条能点开改文字，也能先演示一遍到点时会怎么出现",
+                  "A new Inner Rules page preloads three demo rules for the assistant — distraction reminder, before-class resolve, evening wind-down; each can be edited and previewed the way it will appear when it fires"),
+                s("这是 demo：先把样子定下来、能上手改，真触发（定时提醒、分神时弹出、到点锁软件）在后续版本再接；改动只存本机",
+                  "This is a demo: the shape comes first and stays tangible; real triggers (timed reminders, distraction pop-ups, app locking at bedtime) land in later versions, and edits stay on this device")));
+        e2500.why = s("先把样子定下来、能上手改，真触发在后续版本再接",
+                "Settle the shape first and make it tangible; real triggers land in later versions");
+        e2500.tryIt = s("打开设置，点「心法」；点任意一条改一改文字、存下来，再点「演示」看它到点时的样子",
+                "Open Settings and tap Inner Rules; edit a rule's words, save, then tap Preview to see how it will show up");
+        out.add(e2500);
+
         Entry e2400 = new Entry("v2.4.0", "2026-11-29");
         e2400.add(new Group(s("新功能", "New"),
                 s("「行」页多了卡片式：每件任务一张卡，页头一眼看到未完成还剩与今天还剩，排超了会有红字提醒",
