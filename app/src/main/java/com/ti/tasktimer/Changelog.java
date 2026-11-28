@@ -36,6 +36,20 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e2400 = new Entry("v2.4.0", "2026-11-29");
+        e2400.add(new Group(s("新功能", "New"),
+                s("「行」页多了卡片式：每件任务一张卡，页头一眼看到未完成还剩与今天还剩，排超了会有红字提醒",
+                  "The Act page gains a card view — one card per task, with unfinished-left and left-today at the top and a red warning when the day is over-planned"),
+                s("在卡上直接点小片改截止（今天／明天／周六／下周一／挑选日期／取消截止）和重要性（必做／重要／次要／休息），或点完成、删除；点任务名打开与列表同一个编辑页",
+                  "Change due dates (today / tomorrow / Saturday / next Monday / pick a date / clear) and priority (must / important / secondary / leisure) right on the card, or tap Done or Delete; tapping the task name opens the same editor as the list"),
+                s("点「列表」随时切回原来的表格，App 会记住你的选择",
+                  "Tap List anytime to switch back to the original table — the app remembers your choice")));
+        e2400.why = s("今天装不装得下，先一眼看清；改任务不用再展开表格逐格点",
+                "See at a glance whether today fits, and edit tasks without opening the table cell by cell");
+        e2400.tryIt = s("打开「行」页，点顶部的「卡片」；在卡上改一次截止和重要性，再点「列表」切回表格，看同一件任务是不是新值",
+                "Open the Act tab and tap Cards; change a due date and a priority on a card, then tap List and check the same task in the table carries the new values");
+        out.add(e2400);
+
         Entry e2300 = new Entry("v2.3.0", "2026-11-29");
         e2300.add(new Group(s("新功能", "New"),
                 s("聊天里建好的任务变成活卡片：每件任务一张卡，嵌在对话里，不再只剩一张静态的「已建好」清单",
