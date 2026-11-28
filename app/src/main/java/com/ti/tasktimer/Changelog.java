@@ -36,6 +36,21 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21000 = new Entry("v2.10.0", "2026-11-29");
+        e21000.add(new Group(s("新功能", "New"),
+                s("左上角多了小王阳明的头像，点它直接进设置",
+                  "A small Wang Yangming avatar now sits at the top-left — tap it to open Settings"),
+                s("五个页签（今天／行／知／合一／聊聊）从屏幕底部搬到顶部，做成一排悬浮胶囊，点胶囊切换页面，聊聊有新消息时胶囊右上角照样有红点角标",
+                  "The five tabs (Today / Act / Know / Unity / Chat) moved from the bottom to a floating capsule group at the top; tap a capsule to switch pages, and the Chat capsule still carries its unread badge")));
+        e21000.add(new Group(s("改进", "Improved"),
+                s("底部聊天条改为贴在屏幕最下方，位置更顺手",
+                  "The bottom chat bar now rests flush at the very bottom of the screen, easier to reach")));
+        e21000.why = s("页签和头像放上面，底部只留聊天一层，界面更清爽，也给小王阳明留了一个常驻的位置",
+                "Tabs and the avatar live at the top so the bottom holds only the chat layer — a cleaner layout, and a permanent place for your assistant");
+        e21000.tryIt = s("打开 App 看顶部——点胶囊切换页面；点头像直接进设置；底部「我想…」聊天条位置不变低、更好按",
+                "Open the app and look at the top — switch pages with the capsules, tap the avatar to open Settings, and try the \"I want to…\" chat bar resting at the very bottom");
+        out.add(e21000);
+
         Entry e2900 = new Entry("v2.9.0", "2026-11-29");
         e2900.add(new Group(s("新功能", "New"),
                 s("主界面最底部多了一条常驻的聊天 bar，左侧朱砂点会轻轻呼吸，点它升起聊天层，上方有「创建一个任务／改今天的安排／改现在的任务」三个快捷钮",
