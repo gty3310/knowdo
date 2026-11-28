@@ -60,6 +60,7 @@ public class ChatPanel {
     private TextView hintView;
     private boolean streaming = false;
     private boolean pendingReload = false;
+    private boolean commentInFlight = false; // 建任务后评价在飞标记（v2.7.0）：防连点重复出评
 
     private final ChatStore.ChangeListener mainListener = () -> {
         if (streaming) { pendingReload = true; return; }
@@ -752,6 +753,7 @@ public class ChatPanel {
         if (arr == null || arr.length() == 0) return false;
         store.load();
         int made = 0;
+        final List<TaskItem> created = new ArrayList<>();
         for (int i = 0; i < arr.length(); i++) {
             JSONObject o = arr.optJSONObject(i);
             if (o == null) continue;
@@ -767,6 +769,7 @@ public class ChatPanel {
                 t.touch();
                 store.add(t);
                 o.put("createdId", t.id);
+                created.add(t);
                 made++;
             } catch (Exception e) {
                 try { o.put("failed", true); } catch (Exception ignored) { }
@@ -777,6 +780,7 @@ public class ChatPanel {
             StartReminder.reschedule(act, store);
             toast((en() ? "Created " : "已建好 ") + made
                     + (en() ? " — find them in the task list" : " 件，回任务列表就能看到"));
+            maybePostCreateComment(created);
         }
         return made > 0;
     }
@@ -929,6 +933,9 @@ public class ChatPanel {
             } catch (Exception ignored) { }
             StartReminder.reschedule(act, store);
             toast(en() ? "Created — find it in the task list" : "已建好，回任务列表就能看到");
+            List<TaskItem> one = new ArrayList<>();
+            one.add(t);
+            maybePostCreateComment(one);
             return true;
         }
         TaskItem t = proposalTarget(m.proposal);
@@ -948,6 +955,35 @@ public class ChatPanel {
         StartReminder.reschedule(act, store);
         toast(en() ? "Applied" : "已应用，回任务列表就能看到");
         return true;
+    }
+
+    /**
+     * 建任务后评价（v2.7.0）：聊天里新建任务真落库后，请小王阳明在同一场
+     * 对话里追加一句评价——模型给了特别贴切的原则时，先按现行路径写一条
+     * 任务↔原则关联（ZhiPage.addLinkExternal），短评随后落账。异步、不阻塞
+     * 建任务；失败/没网静默跳过，不留痕。只读回看面板不触发。
+     */
+    private void maybePostCreateComment(final List<TaskItem> created) {
+        if (readOnly || commentInFlight || created == null || created.isEmpty()) return;
+        commentInFlight = true;
+        PostCreateComment.request(act, created, new PostCreateComment.Done() {
+            @Override public void onComment(String text, String principleId, int taskIndex) {
+                commentInFlight = false;
+                if (principleId != null && !principleId.isEmpty()) {
+                    TaskItem target = created.get(taskIndex - 1);
+                    try {
+                        ZhiPage.addLinkExternal(act, ZhiPage.T_PRINCIPLE, principleId,
+                                ZhiPage.T_TASK, target.id);
+                    } catch (Exception ignored) { }
+                }
+                ChatStore.Msg am = new ChatStore.Msg("assistant", text);
+                msgs.add(am);
+                trimHistory();
+                saveHistory();
+                renderAll();
+            }
+            @Override public void onSkip() { commentInFlight = false; }
+        });
     }
 
     /** 提案字段往任务上落（create 与 update 共用；与 v1.22.0 的字段口径一致）。
