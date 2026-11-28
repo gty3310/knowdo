@@ -137,6 +137,8 @@ public class MainActivity extends Activity {
     private final View[] tabCells = new View[5];
     private final TextView[] tabLabels = new TextView[5];
     private final ImageView[] tabIcons = new ImageView[5];
+    // v2.10.0：顶部胶囊组里选中签的高亮底（buildTopBar 建好，paintTabs 切换）
+    private android.graphics.drawable.GradientDrawable tabSelBg;
     private TodayPage todayPage;
     private ZhiPage zhiPage;
     private ZhixingPage zhixingPage;
@@ -451,12 +453,14 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(Ui.bg(this));
         setContentView(root);
 
-        // v1.16.0：根改为「页面区（权重 1）＋底部 Tab」纵列；日程页＝原主页内容整套，
+        // v1.16.0：根改为纵列；v2.10.0 起页签行在最顶（原底部 Tab 移顶＋左上角
+        // 小王阳明头像），其下是页面区（权重 1）；日程页＝原主页内容整套，
         // 习惯/知行/聊聊（v1.24.0 加）是同级的页面容器（懒构建、切过去时刷新），日历与抽屉仍盖在最上层。
         LinearLayout mainCol = new LinearLayout(this);
         mainCol.setOrientation(LinearLayout.VERTICAL);
         root.addView(mainCol, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        buildTopBar(mainCol);
         FrameLayout pages = new FrameLayout(this);
         mainCol.addView(pages, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -479,7 +483,6 @@ public class MainActivity extends Activity {
         chatContainer.setVisibility(View.GONE);
         pages.addView(chatContainer, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        buildTabBar(mainCol);
         // v2.9.0：底部聊天 bar——装在 root 里、mainCol 之上、抽屉（buildDrawer 在
         // buildUi 末尾才加）之下；切页签不重建，草稿/高度/场次保持不变
         bottomChatBar = new BottomChatBar(this, root, pages, mainCol);
@@ -729,50 +732,82 @@ public class MainActivity extends Activity {
         refreshStatus();
     }
 
-    // ---------------- 底部 Tab（v1.16.0 三签；v1.24.0 加第四签「聊聊」） ----------------
-    // 日程＝原主页内容整套（顶栏/细条/任务表/FAB 都在 scheduleWrap 里），习惯与知行是
-    // 懒构建的同级页面；切换只改可见性，不销毁任何页面，状态不丢。抽屉仍是 root 层
-    // 覆盖物；日历自 v1.18.0 起在日程页内容区里与任务表分屏，不再盖住 Tab 栏，
-    // 切走再回来保持展开状态（切走时只停掉面板的周期刷新，回来再续上）。
+    // ---------------- 顶部页签（v2.10.0 移顶；前身是 v1.16.0 的底部 Tab） ----------------
+    // 顶部一行：左上角小王阳明头像（点头像进设置）＋Notion 式悬浮胶囊组五签
+    // （今天/行/知/合一/聊聊）。日程＝原主页内容整套（顶栏/细条/任务表/FAB 都在
+    // scheduleWrap 里），习惯与知行是懒构建的同级页面；切换只改可见性，不销毁
+    // 任何页面，状态不丢。抽屉仍是 root 层覆盖物；日历自 v1.18.0 起在日程页
+    // 内容区里与任务表分屏，切走再回来保持展开状态（切走时只停掉面板的周期
+    // 刷新，回来再续上）。
 
-    private void buildTabBar(LinearLayout mainCol) {
-        View line = new View(this);
-        line.setBackgroundColor(skinLine());
-        mainCol.addView(line, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 1));
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setBackgroundColor(Ui.dark(this) ? Ui.surface(this) : Ui.bg(this));
-        bar.setPadding(dp(6), dp(4), dp(6), dp(6));
-        mainCol.addView(bar);
+    private void buildTopBar(LinearLayout mainCol) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(8), dp(12), dp(6));
+        mainCol.addView(row, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        // 左上角小王阳明头像：3D 年轻版静态图（资源 avatar_yangming），圆形＋细圈，点进设置
+        ImageView avatar = new ImageView(this);
+        avatar.setImageBitmap(circleAvatarBitmap());
+        android.graphics.drawable.GradientDrawable ring =
+                new android.graphics.drawable.GradientDrawable();
+        ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        ring.setStroke(Math.max(1, dp(1)), skinLine());
+        avatar.setBackground(ring);
+        avatar.setPadding(dp(2), dp(2), dp(2), dp(2));
+        avatar.setContentDescription(Strings.settings());
+        avatar.setOnClickListener(v ->
+                startActivity(new Intent(this, SettingsActivity.class)));
+        LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        avLp.rightMargin = dp(10);
+        row.addView(avatar, avLp);
+
+        // 悬浮胶囊组：浅底大胶囊容器，选中签由 paintTabs 垫浅底小胶囊＋微抬
+        LinearLayout capsule = new LinearLayout(this);
+        capsule.setOrientation(LinearLayout.HORIZONTAL);
+        capsule.setGravity(Gravity.CENTER_VERTICAL);
+        android.graphics.drawable.GradientDrawable capBg =
+                new android.graphics.drawable.GradientDrawable();
+        capBg.setColor(Ui.muted(this));
+        capBg.setCornerRadius(dp(24));
+        capsule.setBackground(capBg);
+        capsule.setPadding(dp(3), dp(3), dp(3), dp(3));
+        row.addView(capsule, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tabSelBg = new android.graphics.drawable.GradientDrawable();
+        tabSelBg.setColor(Ui.surface(this));
+        tabSelBg.setCornerRadius(dp(20));
+
         String[] labels = {Strings.tabToday(), Strings.tabSchedule(), Strings.tabZhi(),
                 Strings.tabZhixing(), Strings.tabChat()};
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
-            // 外层 FrameLayout 是为了给「聊聊」页签留一个右上角角标位（v1.27.0），
-            // 内层是竖排（图标在上、文字在下）。
-            FrameLayout cell = new FrameLayout(this);
-            LinearLayout inner = new LinearLayout(this);
-            inner.setOrientation(LinearLayout.VERTICAL);
-            inner.setGravity(Gravity.CENTER_HORIZONTAL);
-            inner.setPadding(0, dp(2), 0, 0);
-            // v1.63.0：换正式 VectorDrawable 图标（24dp），选中/未选中两态切换，
-            // 不再叠加朱砂小点等额外标记，选中区别只靠图标本身两态＋标签色。
+            // 外层 FrameLayout 是为了给「聊聊」胶囊留一个右上角角标位（v1.27.0 的
+            // 未读角标随签搬顶），内层是横排（图标在左、文字在右）的小胶囊本体，
+            // 选中态由 paintTabs 给它垫高亮底。
+            FrameLayout wrap = new FrameLayout(this);
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.HORIZONTAL);
+            cell.setGravity(Gravity.CENTER);
+            cell.setPadding(dp(4), dp(6), dp(4), dp(6));
+            // v1.63.0 正式 VectorDrawable 图标两态沿用，顶部胶囊里用 20dp
             ImageView ic = new ImageView(this);
             ic.setImageResource(TAB_ICON_UNSEL[i]);
-            inner.addView(ic, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            cell.addView(ic, new LinearLayout.LayoutParams(dp(20), dp(20)));
             TextView lab = new TextView(this);
             lab.setText(labels[i]);
-            lab.setTextSize(11.5f);
+            lab.setTextSize(13f);
             lab.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            llp.topMargin = dp(1);
-            inner.addView(lab, llp);
-            cell.addView(inner, new FrameLayout.LayoutParams(
+            llp.setMarginStart(dp(4));
+            cell.addView(lab, llp);
+            wrap.addView(cell, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
             if (i == TAB_CHAT) {
-                // 未读角标：朱砂红小圆角标＋白字数字，克制地挂在页签右上角
+                // 未读角标：朱砂红小圆角标＋白字数字，克制地挂在胶囊右上角
                 chatBadge = new TextView(this);
                 chatBadge.setTextSize(9.5f);
                 chatBadge.setTextColor(android.graphics.Color.WHITE);
@@ -790,17 +825,39 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
                 blp.gravity = Gravity.TOP | Gravity.END;
-                blp.topMargin = dp(1);
-                blp.rightMargin = dp(10);
-                cell.addView(chatBadge, blp);
+                blp.topMargin = 0;
+                blp.rightMargin = dp(1);
+                wrap.addView(chatBadge, blp);
             }
-            cell.setOnClickListener(v -> switchTab(idx));
-            bar.addView(cell, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            wrap.setOnClickListener(v -> switchTab(idx));
+            capsule.addView(wrap, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             tabCells[i] = cell;
             tabLabels[i] = lab;
             tabIcons[i] = ic;
         }
+        View line = new View(this);
+        line.setBackgroundColor(skinLine());
+        mainCol.addView(line, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 1));
         paintTabs();
+    }
+
+    /** 小王阳明头像圆形裁切：资源已是头部方形图，内切圆输出即可。 */
+    private android.graphics.Bitmap circleAvatarBitmap() {
+        android.graphics.Bitmap src = android.graphics.BitmapFactory.decodeResource(
+                getResources(), R.drawable.avatar_yangming);
+        int s = Math.min(src.getWidth(), src.getHeight());
+        android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(s, s,
+                android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(out);
+        android.graphics.Paint paint = new android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new android.graphics.BitmapShader(src,
+                android.graphics.Shader.TileMode.CLAMP,
+                android.graphics.Shader.TileMode.CLAMP));
+        canvas.drawCircle(s / 2f, s / 2f, s / 2f, paint);
+        return out;
     }
 
     // v1.63.0 底部签正式图标：顺序与 TAB_* 常量一致（v1.85.0 起五签：今天/行/知/知行/聊聊；
@@ -822,6 +879,13 @@ public class MainActivity extends Activity {
             tabLabels[i].setTypeface(tabLabels[i].getTypeface(),
                     on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             if (tabIcons[i] != null) tabIcons[i].setImageResource(on ? TAB_ICON_SEL[i] : TAB_ICON_UNSEL[i]);
+            // v2.10.0：顶部胶囊选中态——浅底小胶囊垫底＋微微抬起，未选中透明贴平
+            if (tabCells[i] != null) {
+                tabCells[i].setBackground(on ? tabSelBg : null);
+                if (android.os.Build.VERSION.SDK_INT >= 21) {
+                    tabCells[i].setElevation(on ? dp(2) : 0);
+                }
+            }
         }
     }
 

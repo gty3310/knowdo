@@ -20,15 +20,16 @@ import java.util.List;
  * 任何页签，切页签时草稿、层高度、当前场次全部保持不变，只换背后内容。
  *
  * 三态：
- * - BAR：58dp 常驻条，停在底部五签 tab bar 上方（pages 容器常设
- *   paddingBottom 让出这 58dp，页面底部操作不被遮）；左侧朱砂点呼吸，
- *   条面镜像面板输入框的草稿（空时是占位「我想…」）。
- * - HALF：根高 45%；FULL：根高 92%。升起态盖住 tab bar，顶部拖柄可
- *   连续拖动改高、松手就近吸附三态；发出消息后自动涨到 FULL。
+ * - BAR：58dp 常驻条，贴在屏幕最底部（v2.10.0 五签移顶后不再有底部
+ *   tab bar；pages 容器常设 paddingBottom 让出这 58dp，页面底部操作
+ *   不被遮）；左侧朱砂点呼吸，条面镜像面板输入框的草稿（空时是占位
+ *   「我想…」）。
+ * - HALF：根高 45%；FULL：根高 92%。顶部拖柄可连续拖动改高、松手
+ *   就近吸附三态；发出消息后自动涨到 FULL。
  *
  * 聊天本体复用 ChatPanel（主线 ChatStore.MAIN，与聊聊页签／悬浮窗
  * ChatOverlay 同一条历史），第一次升起才懒建、之后常驻不重建。
- * 本层挂在 rootFrame 里、抽屉之下：buildUi 在 buildTabBar 后、
+ * 本层挂在 rootFrame 里、抽屉之下：buildUi 在 buildTopBar 后、
  * buildDrawer 前装配。
  */
 public final class BottomChatBar {
@@ -39,7 +40,6 @@ public final class BottomChatBar {
 
     private final Activity act;
     private final FrameLayout rootFrame;
-    private final View tabBar;
     private final int barH;
 
     private final FrameLayout sheet;
@@ -52,7 +52,6 @@ public final class BottomChatBar {
 
     private ChatPanel panel;
     private int state = ST_BAR;
-    private int tabH = 0;
     private ValueAnimator breath;
     private ViewTreeObserver.OnGlobalLayoutListener layoutListener;
 
@@ -64,7 +63,9 @@ public final class BottomChatBar {
                          LinearLayout mainCol) {
         this.act = act;
         this.rootFrame = rootFrame;
-        this.tabBar = mainCol.getChildAt(mainCol.getChildCount() - 1);
+        // v2.10.0：五签已移顶，底部没有 tab bar 可量——BAR 态直接贴屏幕
+        // 最底部（applyGeometry 不再设 bottomMargin）；mainCol 参数保留
+        // 只是装配签名不变，本类不再从它取子 View
         this.barH = dp(58);
         // 页面内容让出 bar 的高度：五页容器常设底部 padding，BAR 态不遮任何页面
         pages.setPadding(0, 0, 0, barH);
@@ -149,9 +150,8 @@ public final class BottomChatBar {
         slp.gravity = Gravity.BOTTOM;
         rootFrame.addView(sheet, slp);
 
-        // tab bar 高度与根高变化（旋转/键盘 adjustResize）时同步几何
+        // 根高变化（旋转/键盘 adjustResize）时按当前态同步几何
         layoutListener = () -> {
-            tabH = tabBar.getHeight() + dp(1);
             if (state == ST_BAR) applyGeometry(barH);
             else applyGeometry(state == ST_HALF ? halfH() : fullH());
         };
@@ -203,7 +203,7 @@ public final class BottomChatBar {
     private void applyGeometry(int h) {
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) sheet.getLayoutParams();
         lp.height = h;
-        lp.bottomMargin = h <= barH ? tabH : 0;
+        lp.bottomMargin = 0; // v2.10.0：三态都贴屏幕最底部
         sheet.setLayoutParams(lp);
     }
 
