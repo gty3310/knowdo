@@ -36,6 +36,23 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21302 = new Entry("v2.13.2", "2026-11-29");
+        e21302.add(new Group(s("改进", "Improved"),
+                s("小王阳明回话前先分步想一遍：第一步判断你这句是在建任务、改安排还是聊天；判出是建任务，就直接出提案卡，不再先写一篇拆解长文陪你聊——子任务的拆解只写进卡里",
+                  "Before replying, Xiao Wang Yangming now thinks in steps: first it works out whether your line is creating tasks, changing a plan, or just chatting. If it is a task, the proposal card comes straight out — no long breakdown essay first; subtask splits live inside the card only"),
+                s("带子任务的复杂一句话也能成卡了：建一个任务、里面分四五步这种说法，现在会老老实实生成一张带子任务的卡；一次说好几件事，还是一张批量卡一次出完",
+                  "A complex one-liner with subtasks now becomes a card: ask for one task split into four or five steps and you get a single create card carrying those subtasks; name several things at once and they still arrive on one batch card")));
+        e21302.add(new Group(s("修复", "Fixed"),
+                s("万一卡没生成成功，不再悄无声息：消息下面会明说「这张卡没生成成功」，并给一个「重新生成」按钮，点一下就把你上一句原话重发一次",
+                  "If a card ever fails to generate, it no longer fails silently: the message says so — \u201cthis card did not come out\u201d — and offers a Regenerate button that resends your last line as-is"),
+                s("模型吐出的提案格式有点小毛病（多了逗号、混了杂字、藏了不可见字符）时，先自动修一遍再收卡，不再整张丢掉",
+                  "Small format slips in a proposal (a stray comma, extra text mixed in, invisible characters) are now repaired automatically before the card is accepted, instead of the whole proposal being thrown away")));
+        e21302.why = s("简单一句话能建任务、复杂一句话建不出来：模型一复杂就先写长文，提案块要么没吐出来、要么格式不合法被默默丢弃，你只看到长文、没有卡，还不知道它失败了——这一版把「先判意图、建任务直接出卡」写进他的思考步骤，再给失败留一条明路",
+                "A simple line created a task but a complex one could not: faced with complexity the model wrote an essay first, and the proposal block either never appeared or was silently discarded for a format slip — you saw a long reply, no card, and no sign anything had failed. This release writes \u201cjudge the intent first, card straight away for tasks\u201d into its thinking steps, and gives failure a visible way out");
+        e21302.tryIt = s("更新后在聊聊里说一句复杂的话：「建一个任务：整理下周的分享，包含准备提纲、做演示稿、约时间三个子任务」→ 看它直接出带子任务的卡、正文只有一句话 → 再试一次说好几件事，看是不是一张批量卡 → 要是碰上出卡失败，看消息下面有没有失败提示和「重新生成」，点它看能不能补出卡",
+                "After updating, say something complex in Chat: \u201ccreate a task: prepare next week's share, with subtasks outline, slides, and booking a time\u201d → the card with subtasks should appear directly, with just one line of text → name several things at once and check for a single batch card → if a card ever fails, look for the failure note and the Regenerate button under the message and tap it to retry");
+        out.add(e21302);
+
         Entry e21301 = new Entry("v2.13.1", "2026-11-29");
         e21301.add(new Group(s("修复", "Fixed"),
                 s("悬浮窗的未读角标改成只数你正在做的这个任务这一场的没看消息——其他任务的消息不再挂在悬浮窗上晃你，它们的未读留在「聊聊」页的场次列表里，你想看时自己去翻",
