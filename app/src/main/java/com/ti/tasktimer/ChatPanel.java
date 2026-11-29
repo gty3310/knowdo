@@ -861,6 +861,7 @@ public class ChatPanel {
             toast((en() ? "Created " : "已建好 ") + made
                     + (en() ? " — find them in the task list" : " 件，回任务列表就能看到"));
             maybePostCreateComment(created);
+            AvatarState.taskWritten(); // v2.11.0：真落库了，小王阳明埋头记一笔
         }
         return made > 0;
     }
@@ -1016,6 +1017,7 @@ public class ChatPanel {
             List<TaskItem> one = new ArrayList<>();
             one.add(t);
             maybePostCreateComment(one);
+            AvatarState.taskWritten(); // v2.11.0：真落库了，小王阳明埋头记一笔
             return true;
         }
         TaskItem t = proposalTarget(m.proposal);
@@ -1034,6 +1036,7 @@ public class ChatPanel {
         store.save();
         StartReminder.reschedule(act, store);
         toast(en() ? "Applied" : "已应用，回任务列表就能看到");
+        AvatarState.taskWritten(); // v2.11.0：真落库了，小王阳明埋头记一笔
         return true;
     }
 
@@ -1316,6 +1319,7 @@ public class ChatPanel {
         saveHistory();
         renderAll();
         if (onSendListener != null) onSendListener.run();
+        AvatarState.userSent(); // v2.11.0：小王阳明先点头、再思考等回复
 
         // 流式占位：先放一个空的回复视图，增量到了整段替换
         final TextView live = new TextView(act);
@@ -1355,6 +1359,7 @@ public class ChatPanel {
                 saveHistory();
                 renderAll();
                 afterStreamEnd();
+                AvatarState.replyArrived(); // v2.11.0：回复到了，小王阳明开口说话
             }
             @Override public void onError(String friendlyMsg) {
                 finishStreamError(live, friendlyMsg);
@@ -1385,6 +1390,7 @@ public class ChatPanel {
         msgCol.removeView(live);
         toast(friendlyMsg);
         afterStreamEnd();
+        AvatarState.replyFailed(); // v2.11.0：这轮没成，小王阳明回原态
     }
 
     /** 流结束后，若期间有主动消息落账（监听时推迟了），这时再跟上。 */

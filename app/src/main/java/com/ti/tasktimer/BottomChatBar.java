@@ -52,6 +52,8 @@ public final class BottomChatBar {
 
     private ChatPanel panel;
     private int state = ST_BAR;
+    private Runnable riseListener;     // v2.11.0：由收起态升起时回调（头像进聆听在场态）
+    private Runnable collapseListener; // v2.11.0：回到收起态时回调
     private ValueAnimator breath;
     private ViewTreeObserver.OnGlobalLayoutListener layoutListener;
 
@@ -160,6 +162,20 @@ public final class BottomChatBar {
         startBreathing();
     }
 
+    /** v2.11.0：在场监听——升起（点开/拖起/快捷钮涨起）与收起各回调一次。 */
+    public void setPresenceListener(Runnable onRise, Runnable onCollapse) {
+        riseListener = onRise;
+        collapseListener = onCollapse;
+    }
+
+    /** 当前是否处于升起态（HALF/FULL）。 */
+    public boolean isRaised() { return state != ST_BAR; }
+
+    private void firePresence(int oldState, int newState) {
+        if (oldState == ST_BAR && newState != ST_BAR && riseListener != null) riseListener.run();
+        if (oldState != ST_BAR && newState == ST_BAR && collapseListener != null) collapseListener.run();
+    }
+
     /** 宿主销毁时调：停动画、摘监听、摘面板主线监听。 */
     public void detach() {
         if (breath != null) breath.cancel();
@@ -208,7 +224,9 @@ public final class BottomChatBar {
     }
 
     private void setState(int s, boolean focus) {
+        int old = state;
         state = s;
+        firePresence(old, s);
         if (s != ST_BAR) {
             ensurePanel();
             ChatStore.markMainSeen(act); // 正在看主线，与打开聊天大窗同口径
@@ -239,6 +257,7 @@ public final class BottomChatBar {
                 if (h > barH && state == ST_BAR) {
                     // 从收起态被拖起：先把升起态内容亮出来再跟手
                     state = ST_HALF;
+                    firePresence(ST_BAR, ST_HALF);
                     handleZone.setVisibility(View.VISIBLE);
                     raisedBox.setVisibility(View.VISIBLE);
                     barRow.setVisibility(View.GONE);

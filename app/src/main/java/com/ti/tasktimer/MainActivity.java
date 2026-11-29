@@ -144,6 +144,7 @@ public class MainActivity extends Activity {
     private ZhixingPage zhixingPage;
     private ChatPanel chatPanel;
     private BottomChatBar bottomChatBar; // v2.9.0：底部聊天 bar（罩在所有页面之上的同一层）
+    private YangmingAvatar yangming; // v2.11.0：左上角小王阳明头像动画控制器
     private android.widget.TextView chatSessionsChip;
     /** onCreate 本轮是否刚呈现了建议设置页：onResume 第一轮给它让行，之后再补弹更新日志（v1.26.3）。 */
     private boolean suggestedJustShown;
@@ -232,6 +233,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (yangming != null) AvatarState.unregister(yangming);
         ChatStore.removeChangeListener(chatListener);
         if (chatPanel != null) chatPanel.detach();
         if (bottomChatBar != null) bottomChatBar.detach();
@@ -254,6 +256,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (yangming != null) yangming.start(); // v2.11.0：头像动画只在主界面可见时跑
         if (Ui.dark(this) != appliedDark || Ui.en(this) != appliedEn) { recreate(); return; }
         FloatingWindow.ensureShown(this); // 回前台补一次：系统卸掉 overlay 时立刻重建
         store.load();
@@ -331,6 +334,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (yangming != null) yangming.stop(); // v2.11.0：退后台停播省电
         handler.removeCallbacks(statusLoop);
         if (calOpen) closeCalendar();
         TaskStore.removeChangeListener(storeListener);
@@ -486,6 +490,10 @@ public class MainActivity extends Activity {
         // v2.9.0：底部聊天 bar——装在 root 里、mainCol 之上、抽屉（buildDrawer 在
         // buildUi 末尾才加）之下；切页签不重建，草稿/高度/场次保持不变
         bottomChatBar = new BottomChatBar(this, root, pages, mainCol);
+        // v2.11.0：聊天 bar 升起/收起 → 小王阳明进出「聆听」在场态
+        bottomChatBar.setPresenceListener(
+                () -> { if (yangming != null) yangming.setChatPresent(true); },
+                () -> { if (yangming != null) yangming.setChatPresent(currentTab == TAB_CHAT); });
         // v1.85.0：默认落「今天」页——它不是懒建页，buildUi 时就建好首屏
         todayPage = new TodayPage(this, todayContainer);
 
@@ -748,9 +756,11 @@ public class MainActivity extends Activity {
         mainCol.addView(row, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        // 左上角小王阳明头像：3D 年轻版静态图（资源 avatar_yangming），圆形＋细圈，点进设置
+        // 左上角小王阳明头像：v2.11.0 起由 YangmingAvatar 驱动状态动画
+        // （静态图垫底，圆形裁剪在控制器里），圆形＋细圈，点进设置
         ImageView avatar = new ImageView(this);
-        avatar.setImageBitmap(circleAvatarBitmap());
+        yangming = new YangmingAvatar(this, avatar);
+        AvatarState.register(yangming);
         android.graphics.drawable.GradientDrawable ring =
                 new android.graphics.drawable.GradientDrawable();
         ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
@@ -843,23 +853,6 @@ public class MainActivity extends Activity {
         paintTabs();
     }
 
-    /** 小王阳明头像圆形裁切：资源已是头部方形图，内切圆输出即可。 */
-    private android.graphics.Bitmap circleAvatarBitmap() {
-        android.graphics.Bitmap src = android.graphics.BitmapFactory.decodeResource(
-                getResources(), R.drawable.avatar_yangming);
-        int s = Math.min(src.getWidth(), src.getHeight());
-        android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(s, s,
-                android.graphics.Bitmap.Config.ARGB_8888);
-        android.graphics.Canvas canvas = new android.graphics.Canvas(out);
-        android.graphics.Paint paint = new android.graphics.Paint(
-                android.graphics.Paint.ANTI_ALIAS_FLAG);
-        paint.setShader(new android.graphics.BitmapShader(src,
-                android.graphics.Shader.TileMode.CLAMP,
-                android.graphics.Shader.TileMode.CLAMP));
-        canvas.drawCircle(s / 2f, s / 2f, s / 2f, paint);
-        return out;
-    }
-
     // v1.63.0 底部签正式图标：顺序与 TAB_* 常量一致（v1.85.0 起五签：今天/行/知/知行/聊聊；
     // 「今天」图标新作 ic_00：圆中一点，未选中态圆心点朱砂、圆环浅灰，选中态圆环墨色）
     private static final int[] TAB_ICON_SEL = {
@@ -892,6 +885,9 @@ public class MainActivity extends Activity {
     public void switchTab(int tab) {
         if (tab < TAB_TODAY || tab > TAB_CHAT) tab = TAB_TODAY;
         currentTab = tab;
+        // v2.11.0：进出聊聊页签 → 小王阳明在场态（底部 bar 还升着也算在场）
+        if (yangming != null) yangming.setChatPresent(
+                tab == TAB_CHAT || (bottomChatBar != null && bottomChatBar.isRaised()));
         // 进入聊聊页签＝主线看过了，红点清零（v1.27.0）
         if (tab == TAB_CHAT) {
             ChatStore.markMainSeen(this);
@@ -1779,7 +1775,7 @@ public class MainActivity extends Activity {
         doneBtn.setOnClickListener(v -> {
             TaskItem cur = freshCopyOf(t);
             boolean nowDone = !cur.isDoneToday();
-            if (nowDone) { cur.markDone(); StartBaseline.markCompleted(this, cur.id); }
+            if (nowDone) { cur.markDone(); StartBaseline.markCompleted(this, cur.id); AvatarState.taskCompleted(); }
             else { cur.markUndone(); StartBaseline.clearCompleted(this, cur.id); }
             store.save();
             SbSync.pushDoneAsync(this, cur.id);
@@ -2209,7 +2205,7 @@ public class MainActivity extends Activity {
         doneBox.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(44)));
         doneBox.setOnClickListener(v -> {
             boolean nowDone = doneBox.isChecked();
-            if (nowDone) { t.markDone(); StartBaseline.markCompleted(this, t.id); }
+            if (nowDone) { t.markDone(); StartBaseline.markCompleted(this, t.id); AvatarState.taskCompleted(); }
             else { t.markUndone(); StartBaseline.clearCompleted(this, t.id); }
             store.save();
             SbSync.pushDoneAsync(this, t.id); // 完成状态立刻定向写上云并回读确认（v1.14.0 防弹回）
@@ -2500,7 +2496,7 @@ public class MainActivity extends Activity {
         }
         chips.addView(chip(done ? Strings.chipUndone() : Strings.chipDone(), false, v -> {
             if (done) { t.markUndone(); StartBaseline.clearCompleted(MainActivity.this, t.id); }
-            else { t.markDone(); StartBaseline.markCompleted(MainActivity.this, t.id); }
+            else { t.markDone(); StartBaseline.markCompleted(MainActivity.this, t.id); AvatarState.taskCompleted(); }
             store.save();
             SbSync.pushDoneAsync(this, t.id);
             expandedTaskId = null;
@@ -3392,7 +3388,7 @@ public class MainActivity extends Activity {
                     TaskItem cur = freshCopyOf(t);
                     if (which == 0) {
                         boolean toDone = !cur.isDoneToday();
-                        if (toDone) { cur.markDone(); StartBaseline.markCompleted(this, cur.id); }
+                        if (toDone) { cur.markDone(); StartBaseline.markCompleted(this, cur.id); AvatarState.taskCompleted(); }
                         else { cur.markUndone(); StartBaseline.clearCompleted(this, cur.id); }
                         store.save();
                         SbSync.pushDoneAsync(this, cur.id);
