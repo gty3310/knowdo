@@ -36,6 +36,22 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21500 = new Entry("v2.15.0", "2026-11-29");
+        e21500.add(new Group(s("改进", "Improved"),
+                s("「行」页顶部统计合成一行：必做还剩 · 全部还剩 · 今天还剩，一眼看全；排超了行尾挂一个朱砂小标。以前顶上和卡片页头各有一套统计、口径不同数字对不上，现在只剩这一行",
+                  "The Act page's header stats are one line now — must-do remaining · all remaining · today remaining — with a small vermilion overbooked tag at the end of the line when the plan overflows the day. The header and the card summary used to keep two sets of numbers that never agreed; now there is exactly one line"),
+                s("筛选和卡片/列表切换并成一行，页面少占一行；卡片整体小了一号，按钮只剩两排：第一排是日期，第二排是重要性（一个下拉钮，只显当前档）、时长、完成、删除和开始；任务进行中开始钮变暂停、暂停中变继续，不再有占地方的大圆钮",
+                  "The filter and the card/list switch share one row, and cards shrank a size: two button rows only — dates on the first; on the second, priority as a single dropdown showing just the current level, plus duration, done, delete and start. Start turns into pause while timing and resume while paused; the big round play button is gone"),
+                s("点一张卡就地展开，任务的全部内容都在卡里直接改：标题、备注、说明、子任务增删改、截止日期、开始时间、提醒、提醒方式、情景、专注、重要性和重复，不用再跳去单独的编辑页来回跑",
+                  "Tap a card and it expands in place into the full editor: title, note, description, subtasks (add, edit, delete), deadline, start time, reminder, reminder mode, contexts, focus settings, priority and repeat — everything edits right on the card, no more trips to a separate edit page"),
+                s("昨天以前已完成的任务收进页面底部一条折叠条，平时根本不渲染，点开才逐日加载；行页打开和滑动都快了。今天已完成的任务照旧留在列表里",
+                  "Tasks finished before today collapse into a single fold strip at the bottom of the Act page — not rendered at all until you tap it open, then loaded day by day. The page opens and scrolls faster; today's finished tasks stay in the list as before")));
+        e21500.why = s("行页是每天打开最多的页，毛病攒了四处：两套统计数字打架、卡片按钮挤成一团、改任何一个字段都要跳编辑页、历史完成任务全量渲染让打开就卡。这一版把统计收口到一处计算、把编辑收口到卡片本身、把历史收进折叠条——行页一页之内把看数和改事都办完",
+                "The Act page is the most-opened page of the day and had four accumulated aches: two sets of statistics that disagreed, cards crowded with buttons, a separate edit page for changing any field, and every long-finished task rendered up front so the page opened with a stutter. This release computes the stats in one place, moves all editing onto the card itself, and folds history away — the Act page now shows the numbers and takes the edits without sending you anywhere else");
+        e21500.tryIt = s("打开「行」页，点任意一张卡：卡片就地展开，试着改一个时长或加一条子任务，改完收起，数字应当已经落盘；再滑到页面最底下，点开「更早已完成的任务」折叠条，看看昨天以前完成的历史是不是点开才出现",
+                "Open the Act page and tap any card: it expands in place — change a duration or add a subtask, collapse it, and the change should already be saved. Then scroll to the very bottom and tap the earlier-finished fold strip: history from before today should appear only after that tap");
+        out.add(e21500);
+
         Entry e21401 = new Entry("v2.14.1", "2026-11-29");
         e21401.add(new Group(s("修复", "Fixed"),
                 s("修好「计时中改时长不生效」：以前计时一开始就把当时的时长抄下来定死，之后不管在聊天里说再加 15 分钟、还是在任务里直接改时长，悬浮窗的总时长和结束时刻都还是旧的，到点了结束提醒还会一轮轮反复催；现在改成时长以任务为准——计时中或暂停中改了任务时长，悬浮窗分母、剩余时间和结束时刻立刻跟着变",
