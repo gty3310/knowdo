@@ -47,10 +47,11 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.10.0)
+## Features (Android, v2.11.0)
 
-Current version: **v2.10.0**.
+Current version: **v2.11.0**.
 
+- **The assistant avatar is alive (v2.11.0)** — the top-left Wang Yangming is no longer a still picture: ten animated states (idle, listening, thinking, talking, opening the notebook, nodding, writing, on the laptop, the big book, closing the book) follow what is really happening — he opens his notebook when you start a chat, nods when you send a message, thinks while he works on the reply, speaks when it arrives, writes when a task is created or changed in chat, and closes the notebook when you finish a task. Playback pauses in the background to save power.
 - **Top capsule tabs + assistant avatar (v2.10.0)** — the five tabs (Today / Act / Know / Unity / Chat) now live in a floating capsule group at the top of the screen instead of a bottom tab bar, with the Chat capsule keeping its unread badge; a small round Wang Yangming avatar (the settled young 3D portrait) sits at the top-left and opens Settings on tap. With the tab bar gone, the bottom chat bar rests flush at the very bottom of the screen and page content reclaims the old tab bar's height.
 - **Bottom chat bar (v2.9.0)** — a persistent chat bar now sits at the bottom of the main screen above the tab bar, with a gently breathing vermilion dot and an “I want to…” hint that mirrors your draft. Tap it to raise the chat layer with three quick actions (Create a task / Change today's plan / Change current task); drag it taller or shorter between its bar, half and full resting heights, sending a message expands it to full, and pulling it all the way down tucks it away. It is the same conversation as the Chat tab and the floating window, and because the layer lives above the tab pages, your draft, its height and the current session survive switching tabs.
 - **Excel-like task table** — columns you can show or hide, resize, and edit in place: task name, context tags (multi-select, custom tags allowed), deadline (date picker, or daily repeat), planned duration, priority, planned start time, time used / remaining. Tap a row to expand it in place and act on it; a checkbox marks it done; the row currently being timed is highlighted.
@@ -133,6 +134,17 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.11.0 — 2026-11-29
+
+**Why:** He is your coach and companion, not a static picture — what he is doing is written in his movements, readable at a glance. Build commit `34a02e4` · [compare v2.10.0...v2.11.0](https://github.com/gty3310/knowdo/compare/v2.10.0...v2.11.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
+
+**New**
+- **Ten animated states for the top-left avatar.** Idle by default; opening the bottom chat bar or the Chat tab plays the notebook opening, then settles into listening (notebook in hand, pen ready, facing you); sending a message plays a nod, then thinking while the reply is being worked on; an arriving reply speaks for a few seconds, a failed one quietly returns to base; a task created or changed in chat plays writing; marking a task done on the Act page plays closing the notebook. The artwork is the user's settled young 3D portrait series, converted from GIF to animated WebP (256×256, 41–60 frames, ≤390KB each, ~2.7MB total) and played with the platform's native AnimatedImageDrawable inside the same 40dp circle.
+- **A small state bus behind it.** Five real event points (message sent, reply arrived, reply failed, task written from chat, task completed) drive the state machine; playback stops when the app leaves the foreground and resumes on return, and one-shot states fired while invisible are dropped rather than queued.
+- **Honest gaps.** The laptop and big-book states ship in the package with an internal API ready, but no trigger is wired this release — there is no natural event for them yet, and none was faked. Schedule-proposal applies, task deletions, live-card edit saves and the check-page completion points are likewise not wired.
+
+Not verified on a real device: animation smoothness and first-frame delay for these WebPs, state-switch timing and fallbacks, how readable the motions are at 40dp, whether the top row jitters, the background pause's power effect, dark-mode look, and the API 26/27 fallback (static avatar, state machine still runs) all need a device pass. The package grows by ~2.7MB over v2.10.0, matching the artwork total. If anything is wrong, roll back to v2.10.0. Data changes: none.
+
 ### v2.10.0 — 2026-11-29
 
 **Why:** Tabs and the avatar live at the top so the bottom holds only the chat layer — a cleaner layout, and a permanent place for your assistant. Build commit `a090ca4` · [compare v2.9.0...v2.10.0](https://github.com/gty3310/knowdo/compare/v2.9.0...v2.10.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
@@ -155,16 +167,6 @@ Not verified on a real device: the capsule row's layout at real widths, how page
 - **The same conversation, another home.** The layer reuses the main-line chat panel, sharing one history with the Chat tab and the floating window; the Chat tab itself stays as the session-list entry.
 
 Not verified on a real device: drag feel and snapping, keyboard-up geometry, how each tab's bottom content looks with the reserved space, the breathing animation, and layering against the floating window and the 99% inquiry window all need a device pass; the chat panel's new hooks are compile- and code-reviewed only for its other three hosts. Out of scope this release: the top-left assistant avatar (planned as v2.10.0), the left-edge calendar drawer, top capsule tabs and real Inner-Rule triggers. If anything is wrong, roll back to v2.8.0. Data changes: none (the plan summary and current-task card are ordinary main-line messages).
-
-### v2.8.0 — 2026-11-29
-
-**Why:** New messages used to be visible only on the in-app chat tab, so they were easy to miss while using other apps; now the floating window lights up and one tap opens that very conversation. Build commit `9a3c2f6` · [compare v2.7.0...v2.8.0](https://github.com/gty3310/knowdo/compare/v2.7.0...v2.8.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**New**
-- **Unread badge on the floating Chat pill.** The Chat pill on the small floating window is wrapped in a small container so a badge can straddle its top-right corner — half on the pill, half on the window's dark base. The badge matches the Chat tab badge exactly (vermilion fill, white bold count from the same ChatStore unread counter, capped at 99+), with one deliberate difference: a thin white ring, because the pill itself is vermilion and a red dot on a red button would be invisible.
-- **Live updates, no polling.** A static ChatStore change listener refreshes the badge the moment a main-line message is stored. Opening the big chat window marks the main line seen (the same rule as entering the Chat tab) and the badge clears; while the window is open it stays hidden, and closing the window restores the unread view so the next message lights it again.
-
-Not verified on a real device: whether the badge lights instantly with the right count when a message lands, whether opening the big window clears it at once, the badge's look straddling the pill, and its layering when the 99% inquiry window fires all need a device pass. Out of scope this release: one-sentence screenshot summaries, real Inner-Rule triggers, comments after hand-creating tasks, and notification-bar pushes. If anything is wrong, roll back to v2.7.0. Data changes: none.
 
 ## Build
 
