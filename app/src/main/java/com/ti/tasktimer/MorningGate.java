@@ -251,9 +251,11 @@ public final class MorningGate {
     /** 倒计时总长：10 分钟（2026-11-14 定案时在 10/15 之间未最终选定，先按 10）。 */
     public static final long COUNTDOWN_MS = 10 * 60_000L;
 
-    /** 晨间页以门模式展示时调用：本 session 第一次展示才起表，重复展示续用原截止时刻。 */
+    /** 晨间页以门模式展示时调用：本 session 第一次展示才起表，重复展示续用原截止时刻。
+     *  陪修签暂停了「晨间打卡」时不起表：晨间页照常能填，只是不再自动倒计时催。 */
     public static void engageCountdown(Context c, String session) {
         if (session == null || session.isEmpty()) return;
+        if (Peixiu.isPaused(c, Peixiu.KEY_MORNING)) return;
         SharedPreferences p = sp(c);
         if (!session.equals(p.getString(KEY_CD_SESSION, ""))) {
             p.edit().putString(KEY_CD_SESSION, session)

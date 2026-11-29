@@ -23,6 +23,9 @@ import android.widget.Toast;
  */
 public class XinfaActivity extends Activity {
 
+    /** 助理页档案签的心法行直达某条的编辑页（传 Xinfa.Item.id）。 */
+    public static final String EXTRA_ITEM = "xinfa_item";
+
     private FrameLayout rootFrame;
     private LinearLayout col;
 
@@ -66,13 +69,18 @@ public class XinfaActivity extends Activity {
         rootFrame.addView(scroll);
         setContentView(rootFrame);
         showList();
+        String itemId = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_ITEM);
+        if (itemId != null) {
+            Xinfa.Item it = Xinfa.byId(itemId);
+            if (it != null) showDetail(it);
+        }
     }
 
     // ---------------- 列表 ----------------
 
     private void showList() {
         col.removeAllViews();
-        TextView back = tv("‹ " + s("设置", "Settings"), 15, Ui.sub(this));
+        TextView back = tv("‹ " + s("返回", "Back"), 15, Ui.sub(this));
         back.setPadding(0, 0, 0, dp(8));
         back.setOnClickListener(v -> finish());
         col.addView(back);

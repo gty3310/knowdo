@@ -1801,13 +1801,44 @@ public class ChatPanel {
         return b.toString();
     }
 
+    /**
+     * 人格段（点头像页 · 档案四格）：来历／他眼里的用户／说话的规矩／提醒句，
+     * 由用户在档案页亲手定（ProfileCells），每次发送现取——改格子即改他。
+     * 此前写死在开场白里的语气口径（平静简短、不说教、先听他说卡在哪里、
+     * 必要时只追问一句）自此收口进「说话的规矩」一格，不再两处打架。
+     */
+    private String personaSection() {
+        StringBuilder b = new StringBuilder("\n\n这是你这个人（用户在档案页替你定的，照此立身、照此说话）：\n");
+        b.append("你的来历：").append(ProfileCells.get(act, ProfileCells.KEY_ORIGIN)).append("\n");
+        b.append("你眼里的用户：").append(ProfileCells.get(act, ProfileCells.KEY_ABOUT_USER)).append("\n");
+        b.append("说话的规矩：").append(ProfileCells.get(act, ProfileCells.KEY_SPEAKING_RULES)).append("\n");
+        b.append("你最常提醒他的一句话：").append(ProfileCells.get(act, ProfileCells.KEY_REMINDER_LINE)).append("\n\n");
+        return b.toString();
+    }
+
+    /**
+     * 档案页「查看原文」用：以只读示例面板（不带任务、空历史）走同一条
+     * buildSystemPrompt 组装路径，生成当下完整的 system 原文——不另写假原文。
+     * 面板不落账、不发消息，生成后立即 detach 摘掉监听。
+     */
+    public static String previewSystemPrompt(Context ctx) {
+        ChatPanel p = new ChatPanel(ctx, new android.widget.FrameLayout(ctx), true,
+                "profile_prompt_preview", true);
+        try {
+            return p.buildSystemPrompt();
+        } finally {
+            p.detach();
+        }
+    }
+
     /** 每次发送都现拼 system：任务字段与今日已用取当下最新值，多轮聊着数据不旧。 */
     private String buildSystemPrompt() {
         store.load();
         StringBuilder sb = new StringBuilder();
         sb.append("你是知行 KnowDo 里的 AI 伙伴，陪用户把没想清楚的任务聊清楚。")
-          .append("用用户说话的语言回复；语气平静、简短、具体，不说教，不用夸张的鼓励，先听他说卡在哪里，必要时只追问一句。")
-          .append("用户没做好的任务，多半不是不想做，是任务本身没想清楚：太大、太糊、或者时机不对。你的活是陪他想清楚，而不是替他做。");
+          .append("用用户说话的语言回复。");
+        sb.append(personaSection());
+        sb.append("用户没做好的任务，多半不是不想做，是任务本身没想清楚：太大、太糊、或者时机不对。你的活是陪他想清楚，而不是替他做。");
         sb.append("\n\n").append(en() ? MANUAL_EN : MANUAL_ZH);
         sb.append(baseToneSection());
         if (taskId == null) {

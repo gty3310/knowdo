@@ -798,8 +798,9 @@ public class MainActivity extends Activity {
         avatar.setBackground(ring);
         avatar.setPadding(dp(3), dp(3), dp(3), dp(3));
         avatar.setContentDescription(Strings.settings());
+        // 点头像改开助理页（档案／陪修／设置三签）；设置本体仍在助理页设置签里
         avatar.setOnClickListener(v ->
-                startActivity(new Intent(this, SettingsActivity.class)));
+                startActivity(new Intent(this, AssistantActivity.class)));
         LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(dp(56), dp(56));
         avLp.rightMargin = dp(12);
         row.addView(avatar, avLp);

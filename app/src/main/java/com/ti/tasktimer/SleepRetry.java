@@ -147,6 +147,11 @@ public final class SleepRetry {
             alignTarget(app);
             SharedPreferences p = prefs(app);
             if (p.getInt("state", ST_PENDING) != ST_PENDING) return;
+            // 陪修签暂停了「睡眠补读」：不排新的重试；恢复后任意一次刷新重新武装
+            if (Peixiu.isPaused(app, Peixiu.KEY_SLEEP)) {
+                p.edit().putLong("next_at", 0).apply();
+                return;
+            }
             if (!HealthStore.CONN_OK.equals(HealthStore.connState(app))) {
                 p.edit().putLong("next_at", 0).apply();
                 return;
@@ -198,6 +203,7 @@ public final class SleepRetry {
             alignTarget(app);
             SharedPreferences p = prefs(app);
             if (p.getInt("state", ST_PENDING) != ST_PENDING) return;
+            if (Peixiu.isPaused(app, Peixiu.KEY_SLEEP)) return; // 陪修签暂停中：不触发补读
             long nextAt = p.getLong("next_at", 0);
             if (nextAt == 0) return;
             long now = System.currentTimeMillis();

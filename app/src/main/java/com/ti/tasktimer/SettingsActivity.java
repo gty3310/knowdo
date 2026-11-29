@@ -58,6 +58,10 @@ public class SettingsActivity extends Activity {
      *  Android 13 及以下仍走契约 Intent 路径（真实指向健康数据共享应用）。 */
     public static final String EXTRA_PAGE = "settings_page";
     public static final String PAGE_NAME_HEALTH = "health";
+    /** 助理页设置签深链：直达「我的志」二级页。 */
+    public static final String PAGE_NAME_ASP = "asp";
+    /** 助理页设置签深链：直达「守卫」二级页（难度与名单入口都在这一页）。 */
+    public static final String PAGE_NAME_GUARD = "guard";
     private static final int REQ_HEALTH_PERM = 4201;
 
     // 软件更新状态回调（v1.27.0）：下载进度/状态变化时重画本页，让更新行的小字跟上
@@ -70,9 +74,10 @@ public class SettingsActivity extends Activity {
         Strings.init(this);
         store = new TaskStore(this);
         AppUpdate.setListener(updateListener);
-        if (getIntent() != null && PAGE_NAME_HEALTH.equals(getIntent().getStringExtra(EXTRA_PAGE))) {
-            page = PAGE_HEALTH;
-        }
+        String ep = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_PAGE);
+        if (PAGE_NAME_HEALTH.equals(ep)) page = PAGE_HEALTH;
+        else if (PAGE_NAME_ASP.equals(ep)) page = PAGE_ASP;
+        else if (PAGE_NAME_GUARD.equals(ep)) page = PAGE_GUARD;
         buildUi();
     }
 
@@ -176,8 +181,7 @@ public class SettingsActivity extends Activity {
     private void buildTopPage() {
         String asp = Aspiration.get(this);
         catRow(Strings.grpAspiration(), asp.isEmpty() ? Strings.aspEmpty() : trunc(asp), PAGE_ASP);
-        row(Strings.xinfaTitle(), Strings.xinfaRowSub(), arrowBtn("›"),
-                v -> startActivity(new Intent(this, XinfaActivity.class)));
+        // 心法入口已随点头像页改版搬到助理页档案签（与四格同页），此处不再留第二入口
         catRow(Strings.grpGuards(), difficultyName(ScreenGuardPrefs.guardDifficulty(this)), PAGE_GUARD);
         catRow(Strings.setGrpJudge(), null, PAGE_JUDGE);
         catRow(Strings.setGrpRemind(), onOff(HabitData.morningEnabled(HabitData.load(this))), PAGE_REMIND);

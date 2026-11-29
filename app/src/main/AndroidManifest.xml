@@ -70,6 +70,14 @@
             android:exported="false" />
 
         <activity
+            android:name=".AssistantActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".PromptPreviewActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".ChatSessionsActivity"
             android:exported="false" />
 

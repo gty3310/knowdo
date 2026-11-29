@@ -537,6 +537,35 @@ public final class Strings {
     public static String xinfaDemoLockLine() { return s("到点后，名单里的软件会被拦住", "When it fires, listed apps will be blocked"); }
     public static String xinfaDemoClose() { return s("知道了", "Got it"); }
 
+    // ---------------- 助理页（点头像页改版） ----------------
+    public static String assistantName() { return s("小王阳明", "Young Yangming"); }
+    public static String assistantStatus() { return s("正在陪修 · 你的教练、助理、伙伴", "Walking with you · coach, assistant, companion"); }
+    public static String tabProfile() { return s("档案", "Profile"); }
+    public static String tabPeixiu() { return s("陪修", "Companion"); }
+    public static String cellTitleOrigin() { return s("他的来历", "Where he comes from"); }
+    public static String cellTitleAboutUser() { return s("他眼里的你", "How he sees you"); }
+    public static String cellTitleSpeakingRules() { return s("说话的规矩", "How he speaks"); }
+    public static String cellTitleReminderLine() { return s("他最常提醒你的一句话", "The line he reminds you with"); }
+    public static String profileNote() { return s("这四格拼起来就是他跟你说话的规矩，改格子即改他", "These four cells are the rules he speaks by — edit a cell, and you edit him"); }
+    public static String viewPromptOriginal() { return s("查看原文", "View the full text"); }
+    public static String promptPreviewTitle() { return s("他跟你说话的规矩 · 原文", "The rules he speaks by · full text"); }
+    public static String cellEditTitle() { return s("改这一格", "Edit this cell"); }
+    public static String xinfaAddRow() { return s("＋ 新添一条心法", "＋ Add an inner rule"); }
+    public static String xinfaAddToast() { return s("心法先用这三条，新添在后续版本", "Three rules for now — adding more comes in a later version"); }
+    public static String peixiuHead() { return s("你立的规矩，他陪你一起守", "Rules you set — he keeps them with you"); }
+    public static String peixiuItemEvening() { return s("每晚 22:00，一起对一下今晚几点睡", "Every evening at 22:00, settle tonight's bedtime together"); }
+    public static String peixiuItemMorning() { return s("每天晨间打卡，十分钟一起填完", "Morning check-in every day, ten minutes together"); }
+    public static String peixiuItemSleep() { return s("睡眠没读全，他帮你补读到读全", "If sleep data comes in short, he keeps re-reading until it's whole"); }
+    public static String peixiuItemAudit() { return s("每周日，一起复盘这一周的守卫误判", "Every Sunday, review the week's guard misjudgements together"); }
+    public static String peixiuRunning() { return s("陪着", "On"); }
+    public static String peixiuPaused() { return s("已暂停", "Paused"); }
+    public static String peixiuAddRow() { return s("＋ 再添一条陪修", "＋ Add one more"); }
+    public static String peixiuAddToast() { return s("陪修条目以后在这里添，本版先看这四件", "More can be added here later — these four for now"); }
+    public static String setRowHealth() { return s("健康与睡眠目标", "Health & sleep goals"); }
+    public static String setRowGuard() { return s("守卫难度与名单", "Guard difficulty & app lists"); }
+    public static String setRowHelpAbout() { return s("帮助与关于", "Help & about"); }
+    public static String setRowAll() { return s("全部设置", "All settings"); }
+
     // ---------------- 底部三 Tab + 习惯/知行/晨间（v1.16.0） ----------------
     public static String tabToday() { return s("今天", "Today"); }
     public static String tabSchedule() { return s("行", "Act"); }
