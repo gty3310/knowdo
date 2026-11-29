@@ -773,84 +773,15 @@ public class TodayPlanActivity extends Activity {
     }
 
     private void refreshStrip() {
-        strip.removeAllViews();
+        // v2.13.0：分段组装＋渲染收进共享绘制器 DayStrip（行页同用一份），
+        // 本页只保留草稿视图复位、宽度未量出时的 post 重试与刻度文字；
+        // 拖拽建/移锁时段的触摸层仍挂在 strip 容器上，不受影响。
         draftView = null;
-        int w = strip.getWidth();
-        if (w <= 0) {
+        if (!DayStrip.draw(this, strip, logicToday)) {
             strip.post(this::refreshStrip);
             return;
         }
-        List<DayAvail.Seg> locks = DayAvail.locksFor(this, logicToday);
-        int sleepS = sleepAxisStart();
-        // 组装全轴分段：空闲 / 锁时 / 睡眠
-        List<int[]> spans = new ArrayList<>(); // {s, e, kind, lockIdx} kind 0 空闲 1 锁时 2 睡眠
-        int cur = 0;
-        List<DayAvail.Seg> sorted = new ArrayList<>(locks);
-        for (int i = 0; i < sorted.size(); i++) {
-            DayAvail.Seg g = sorted.get(i);
-            if (g.s > cur) spans.add(new int[]{cur, Math.min(g.s, sleepS), 0, -1});
-            spans.add(new int[]{g.s, g.e, 1, i});
-            cur = Math.max(cur, g.e);
-        }
-        if (cur < sleepS) spans.add(new int[]{cur, sleepS, 0, -1});
-        spans.add(new int[]{sleepS, 1440, 2, -1});
-        for (int[] sp : spans) {
-            if (sp[1] - sp[0] < 8) continue; // 太窄不画（拖拽命中仍走数据判定）
-            TextView seg = new TextView(this);
-            seg.setTextSize(9);
-            seg.setGravity(Gravity.CENTER);
-            seg.setSingleLine(true);
-            seg.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    Math.max(dp(6), (int) ((sp[1] - sp[0]) * (long) w / 1440)), dp(16));
-            lp.leftMargin = (int) (sp[0] * (long) w / 1440);
-            lp.topMargin = dp(3);
-            if (sp[2] == 2) {
-                seg.setText(s("睡觉", "Sleep"));
-                seg.setTextColor(Ui.bg(this));
-                seg.setBackground(round(Ui.text(this), 6));
-            } else if (sp[2] == 1) {
-                DayAvail.Seg g = sorted.get(sp[3]);
-                seg.setText(g.name.isEmpty() ? s("锁时", "Locked") : g.name);
-                seg.setTextColor(Ui.text(this));
-                seg.setBackground(round(Ui.dark(this) ? Color.rgb(70, 82, 74) : Color.rgb(223, 227, 218), 6));
-            } else {
-                seg.setText(s("空闲", "Free"));
-                seg.setTextColor(Ui.sub(this));
-                GradientDrawable d = round(Color.TRANSPARENT, 6);
-                d.setStroke(dp(1), Ui.dark(this) ? Color.rgb(96, 108, 100) : Color.rgb(201, 194, 176),
-                        dp(4), dp(3));
-                seg.setBackground(d);
-            }
-            strip.addView(seg, lp);
-        }
-        // 现在标记（v1.46.0，用户点选提案①）：整日轴保留，轴上现在之前压一层
-        // 半透明灰，现在位置画一条朱砂红竖线。两层都不可点击/不可聚焦——触摸
-        // 挂在 strip 容器上，既有锁时拖拽/点击命中不受影响。
-        int nowAxis = Math.max(0, Math.min(1440,
-                DayAccount.nowMinutes() - DayAvail.wakeMin(this)));
-        if (nowAxis > 0) {
-            View past = new View(this);
-            past.setBackgroundColor(Color.argb(150, 128, 128, 128));
-            past.setClickable(false);
-            past.setFocusable(false);
-            FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
-                    (int) (nowAxis * (long) w / 1440),
-                    ViewGroup.LayoutParams.MATCH_PARENT);
-            plp.leftMargin = 0;
-            strip.addView(past, plp);
-            View mark = new View(this);
-            mark.setBackgroundColor(Ui.accent(this));
-            mark.setClickable(false);
-            mark.setFocusable(false);
-            FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(
-                    dp(2), ViewGroup.LayoutParams.MATCH_PARENT);
-            mlp.leftMargin = Math.max(0, (int) (nowAxis * (long) w / 1440) - dp(1));
-            strip.addView(mark, mlp);
-        }
-        int wake = DayAvail.wakeMin(this);
-        scaleWake.setText(s("起床 ", "Up ") + LocalAutoScheduler.hhmm(wake));
-        scaleEnd.setText(s("明早 ", "Next ") + LocalAutoScheduler.hhmm(wake));
+        DayStrip.refreshScale(this, scaleWake, scaleEnd);
     }
 
     private int xToAxis(float x) {

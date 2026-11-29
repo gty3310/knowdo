@@ -86,6 +86,10 @@ public class MainActivity extends Activity {
     private LinearLayout cardInner;
     private TextView actSummaryView;        // 卡片式页头汇总（未完成还剩／今天还剩／排超警告）
     private String actSummaryShown = "";
+    // ---- v2.13.0 行页顶部今日时段条（与今天安排页共用 DayStrip 绘制器） ----
+    private FrameLayout dayStrip;
+    private TextView dayStripWake, dayStripEnd;
+    private int dayStripNowMin = -1;        // 上次画条时的分钟，分钟没变不重画
     private View colGearBtn;                // 列设置齿轮（卡片式时隐藏）
     private final java.util.Map<String, String> todayBlockRange = new java.util.HashMap<>(); // 今日已排时段：taskId → "HH:mm–HH:mm"（最早一块）
     // ---- v1.57.0 行页：日期主轴排序＋「未排期」小标 ----
@@ -563,6 +567,33 @@ public class MainActivity extends Activity {
         View stripLine = new View(this);
         stripLine.setBackgroundColor(skinLine());
         content.addView(stripLine, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1));
+
+        // 今日时段条（v2.13.0）：行页最上方，与今天安排页同一条（DayStrip 共用
+        // 绘制：锁时段/空闲/睡觉分段＋现在线＋正在进行任务的排程块描边）。
+        // 卡片/列表两形态都显示；本页只看，点条去今天安排页编辑锁时段。
+        dayStrip = new FrameLayout(this);
+        dayStrip.setBackground(DayStrip.background(this));
+        LinearLayout.LayoutParams dsLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(22));
+        dsLp.setMargins(dp(16), dp(6), dp(16), 0);
+        content.addView(dayStrip, dsLp);
+        dayStrip.setOnClickListener(v -> startActivity(new Intent(this, TodayPlanActivity.class)));
+        LinearLayout dayScale = new LinearLayout(this);
+        dayScale.setOrientation(LinearLayout.HORIZONTAL);
+        dayScale.setPadding(dp(16), dp(3), dp(16), 0);
+        dayStripWake = dayScaleLabel(Gravity.START);
+        dayScale.addView(dayStripWake, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView dsSc12 = dayScaleLabel(Gravity.CENTER);
+        dsSc12.setText("12:00");
+        dayScale.addView(dsSc12, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView dsSc18 = dayScaleLabel(Gravity.CENTER);
+        dsSc18.setText("18:00");
+        dayScale.addView(dsSc18, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        dayStripEnd = dayScaleLabel(Gravity.END);
+        dayScale.addView(dayStripEnd, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        content.addView(dayScale, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        refreshDayStrip();
 
 
 
@@ -1175,6 +1206,32 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** 时段条下的刻度小字（与今天安排页 scaleLabel 同规格：10sp、次色）。 */
+    private TextView dayScaleLabel(int gravity) {
+        TextView v = new TextView(this);
+        v.setTextSize(10);
+        v.setTextColor(Ui.sub(this));
+        v.setGravity(gravity);
+        return v;
+    }
+
+    /** 重画行页顶部时段条：宽度还没量出来时 post 重试（同 DayStrip 约定）。
+     *  刷新时机全走既有路径——renderTable（排程/完成/改时间/切形态）、
+     *  refreshStatus 的分钟变化（只补现在线位置）、建页首画；不新增轮询。 */
+    private void refreshDayStrip() {
+        if (dayStrip == null) return;
+        if (!DayStrip.draw(this, dayStrip, Rollover.logicalToday(this))) {
+            // 还没量出宽度：只在本页可见时 post 重试；藏着时等切回来由
+            // refreshStatus 的分钟检查补画，免得在不可见页面上空转重帖
+            if (scheduleWrap != null && scheduleWrap.getVisibility() == View.VISIBLE) {
+                dayStrip.post(this::refreshDayStrip);
+            }
+            return;
+        }
+        DayStrip.refreshScale(this, dayStripWake, dayStripEnd);
+        dayStripNowMin = DayAccount.nowMinutes();
+    }
+
     private void refreshStatus() {
         if (liveLeftView != null && TimerState.isRunning(this)) {
             liveLeftView.setText(mmss(Math.max(0, TimerState.endAt(this) - System.currentTimeMillis())));
@@ -1182,6 +1239,12 @@ public class MainActivity extends Activity {
         updateNowPrinciple();
         refreshHeadStats();
         if (actCardMode) updateActSummary();
+        // 时段条现在线随分钟走：只在本页可见且分钟变了时重画，不额外起定时器
+        if (dayStrip != null && scheduleWrap != null
+                && scheduleWrap.getVisibility() == View.VISIBLE
+                && DayAccount.nowMinutes() != dayStripNowMin) {
+            refreshDayStrip();
+        }
     }
 
     /** 页头两数（v1.86.0；v1.92.0 换口径，用户 2026-11-21 亲定）：必做＝未完成
@@ -1365,6 +1428,7 @@ public class MainActivity extends Activity {
     private void renderTable() {
         if (bodyInner == null) return;
         if (listDragging) return; // 行正被拖向日历：整表重建会把手里的行销毁，拖完再画
+        refreshDayStrip(); // v2.13.0：排程变化/完成/改时间都经这里，时段条顺手跟上
         rebuildSplitScheduled();
         rebuildListMeta();
         if (actCardMode) { renderCards(); return; }
