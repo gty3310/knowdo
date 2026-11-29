@@ -36,6 +36,20 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21400 = new Entry("v2.14.0", "2026-11-29");
+        e21400.add(new Group(s("新增", "New"),
+                s("聊天里的回复现在按 Markdown 排版：标题、粗体、列表、表格、代码块、引文都正常显示，不再是一堆竖线和星号符号；排版只在显示时做，存下来的原文一字不动，回复一边生成一边排版也不会乱",
+                  "Chat replies now render as Markdown: headings, bold, lists, tables, code blocks and quotes display properly instead of a pile of pipes and asterisks. Rendering happens at display time only — the stored text is untouched — and a reply still streaming in formats itself as it grows without breaking"),
+                s("轻点任何一条消息（自己发的、他回的都行），消息上方会浮出一个「复制」钮，点一下就把整条消息复制走；复制到的是原文，之后粘到哪里都行",
+                  "Tap any message — yours or his — and a small Copy button floats up above it; one tap copies the whole message. What lands on the clipboard is the original text, ready to paste anywhere"),
+                s("长按一条消息，可以像在别的软件里一样拖动两头的把手，选中其中一段再复制；提案卡和按钮不在这个手势里，不会互相误触",
+                  "Long-press a message and the system selection handles appear, so you can drag to select just a passage and copy that. Proposal cards and their buttons live outside this gesture, so nothing misfires")));
+        e21400.why = s("之前 AI 的回复是按纯文本显示的，模型爱用的表格、标题、加粗全都原样露着符号，一条带表格的回复根本没法看；要摘一句话出来也没办法，只能整屏截图——这一版把排版补上，再把复制做成轻点整条、长按选段两种，聊天里看到的东西从此能读、能拿走",
+                "Assistant replies used to display as raw text, so the tables, headings and bold the model loves showed their markup — a reply with a table was unreadable, and lifting one sentence out of it was impossible short of a screenshot. This release adds proper rendering, plus two ways to copy: tap for the whole message, long-press to select a passage — what you read in chat is now readable, and portable");
+        e21400.tryIt = s("去聊聊里问他一件需要列个表的事（比如「把我今天的任务按优先级列个表」）：回复里的表格应当对齐成形、标题加粗；然后轻点那条回复，点上方浮出的「复制」，去别处粘贴看看；再长按同一条，拖把手选中间一句复制试试。「今天安排」页里问 AI 的面板也是同一套",
+                "In Chat, ask him something that calls for a table (for example, list today's tasks by priority in a table): the reply's table should come out aligned, headings bold. Then tap that reply and use the Copy button that floats up, and paste it somewhere; long-press the same reply, drag the handles to select one sentence in the middle and copy that. The AI panel on the Today Plan page works the same way");
+        out.add(e21400);
+
         Entry e21303 = new Entry("v2.13.3", "2026-11-29");
         e21303.add(new Group(s("修复", "Fixed"),
                 s("睡眠没读全会自动补读：早上第一次没读到完整的昨晚睡眠（手表数据同步到手机有延迟，先到的常是没分期的半截）时，过半小时自动再读一次，还不全就过一小时再读，之后每小时读一次，直到读到带完整分期的那一晚为止；当天最晚到晚上十点收手，不会整夜折腾",
