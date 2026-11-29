@@ -9,6 +9,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
+import android.text.method.LinkMovementMethod;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -2230,6 +2231,7 @@ public class TodayPlanActivity extends Activity {
                     LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.leftMargin = dp(56);
             tv.setLayoutParams(lp);
+            MsgGestures.attach(this, tv, m.text); // 轻点复制浮层／长按选字（见 MsgGestures）
             wrap.addView(tv);
             wrap.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -2237,11 +2239,14 @@ public class TodayPlanActivity extends Activity {
             aiMsgCol.addView(wrap);
         } else {
             TextView tv = new TextView(this);
-            tv.setText(m.text);
+            // 与 ChatPanel 同口径：显示层渲染 Markdown（MdText），原文不动
+            tv.setText(MdText.render(this, m.text));
             tv.setTextSize(16);
             tv.setTextColor(Ui.text(this));
             tv.setLineSpacing(0, 1.35f);
             tv.setPadding(dp(2), dp(4), dp(24), dp(6));
+            tv.setMovementMethod(LinkMovementMethod.getInstance());
+            MsgGestures.attach(this, tv, m.text); // 轻点复制浮层／长按选字（见 MsgGestures）
             tv.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -2425,7 +2430,8 @@ public class TodayPlanActivity extends Activity {
         ChatClient.send(this, payload, new ChatClient.Callback() {
             @Override public void onModel(String modelId) { }
             @Override public void onDelta(String fullText) {
-                live.setText(aiDisplayPart(fullText));
+                // 流式同样过 MdText（容错，半截标记按字面显示）
+                live.setText(MdText.render(TodayPlanActivity.this, aiDisplayPart(fullText)));
                 aiScrollToBottom();
             }
             @Override public void onDone(String fullText) {

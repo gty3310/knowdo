@@ -486,6 +486,8 @@ public final class Strings {
     // v2.13.2 提案没生成时的明说与重发
     public static String chatPropFailedHint() { return s("这张卡没生成成功", "This card could not be generated"); }
     public static String chatRegenerate() { return s("重新生成", "Regenerate"); }
+    public static String chatCopy() { return s("复制", "Copy"); }
+    public static String chatCopied() { return s("已复制", "Copied"); }
 
     // ---------- v2.9.0 底部聊天 bar ----------
     public static String chatBarHint() { return s("我想…", "I want to…"); }

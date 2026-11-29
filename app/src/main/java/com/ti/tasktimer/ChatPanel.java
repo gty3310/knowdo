@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.method.LinkMovementMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -432,6 +433,7 @@ public class ChatPanel {
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.leftMargin = dp(56);
             tv.setLayoutParams(lp);
+            MsgGestures.attach(act, tv, m.text); // 轻点复制浮层／长按选字（见 MsgGestures）
             wrap.addView(tv);
             msgCol.addView(wrap);
         } else {
@@ -446,11 +448,14 @@ public class ChatPanel {
                 msgCol.addView(tag);
             }
             TextView tv = new TextView(act);
-            tv.setText(m.text);
+            // 显示层渲染 Markdown（MdText），落盘原文一字不动；复制仍取原文
+            tv.setText(MdText.render(act, m.text));
             tv.setTextSize(16);
             tv.setTextColor(Ui.text(act));
             tv.setLineSpacing(0, 1.35f);
             tv.setPadding(dp(2), dp(4), dp(24), dp(6));
+            tv.setMovementMethod(LinkMovementMethod.getInstance());
+            MsgGestures.attach(act, tv, m.text); // 轻点复制浮层／长按选字（见 MsgGestures）
             msgCol.addView(tv);
             if (m.proposal != null) {
                 if ("schedule".equals(m.propKind)) msgCol.addView(buildScheduleCard(m));
@@ -1440,7 +1445,8 @@ public class ChatPanel {
                 modelLine.setText((en() ? "Current model: " : "当前模型：") + modelId);
             }
             @Override public void onDelta(String fullText) {
-                live.setText(displayPart(fullText));
+                // 流式同样过 MdText：解析容错，半截标记按字面显示、不会崩
+                live.setText(MdText.render(act, displayPart(fullText)));
                 scrollToBottom();
             }
             @Override public void onDone(String fullText) {
