@@ -36,6 +36,23 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21301 = new Entry("v2.13.1", "2026-11-29");
+        e21301.add(new Group(s("修复", "Fixed"),
+                s("悬浮窗的未读角标改成只数你正在做的这个任务这一场的没看消息——其他任务的消息不再挂在悬浮窗上晃你，它们的未读留在「聊聊」页的场次列表里，你想看时自己去翻",
+                  "The floating window's unread badge now counts only the session of the task you are on — other tasks' messages no longer dangle on the floating window; their unread stays in the Chat tab's session list, there when you choose to look"),
+                s("打开一场看完，返回场次列表，那一行的未读数立刻清零——之前其实清了，只是列表没跟着刷新，数字还挂在那儿",
+                  "Open a session, read it, come back to the session list and its unread count now clears on the spot — it was being cleared before, but the list never refreshed, so the number stayed"),
+                s("亲手把一个任务标完成、或者取消完成，那个任务的未读一并清零——你都动手处理它了，它的提醒就不再挂着",
+                  "Mark a task done yourself, or un-mark it, and that task's unread clears along with it — you have handled the task, so its reminders stop hanging around")));
+        e21301.add(new Group(s("新功能", "New"),
+                s("缩小版悬浮窗的右上角多了小红点：这个任务有没看的消息就亮，读完就灭，只亮点、不写数字",
+                  "The docked mini floating window gains a small red dot at its top-right: it lights when this task has unread messages and goes out once you have read them — a dot only, no number")));
+        e21301.why = s("你在别的软件里专心做一个任务时，悬浮窗只该操心这一个任务的事；别的任务的消息看得见却点不开，只会添烦——通知的口径按「当前这一场」收干净",
+                "When you are heads-down on one task inside another app, the floating window should mind that one task only; other tasks' messages you could see but never open were pure annoyance — unread is now scoped to the session you are in");
+        e21301.tryIt = s("更新后在悬浮窗里做一个任务 → 让另一个任务攒一条主动消息，看角标不跟着涨 → 回「聊聊」页场次列表点进一场看完，返回看那一行数字消失 → 把一个有未读的任务标完成，看它的未读跟着清零 → 把悬浮窗收成缩小版，看右上角红点亮起与消失",
+                "After updating, work on one task in the floating window → let another task collect a proactive message and watch the badge not move → in the Chat tab's session list, open a session, read it and come back to see its count gone → mark a task with unread as done and watch its unread clear too → dock the floating window and check the red dot at its top-right lights and goes out");
+        out.add(e21301);
+
         Entry e21300 = new Entry("v2.13.0", "2026-11-29");
         e21300.add(new Group(s("新功能", "New"),
                 s("「行」页最上方多了今日时段条：从今晨起床到明晨的一整天，一条看全——锁时段、空闲、睡觉照旧，现在把今天排进日程的任务块也画在条上，块里写着任务名",
