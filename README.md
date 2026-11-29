@@ -47,13 +47,13 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.11.1)
+## Features (Android, v2.12.0)
 
-Current version: **v2.11.1**.
+Current version: **v2.12.0**.
 
+- **Chat kept by session (v2.12.0)** — the Chat tab opens on a session list: starred sessions pinned on top, the rest grouped by Today / Yesterday / Last week / Earlier, each row with its title, time, a preview of the last line, an unread dot and a star button. Every task has a session of its own — explaining a distraction flag and picking the next step after finishing land under that task's name — and chats that belong to no task live in the standing "Just chatting" session. The demo sessions are merged into the same list (badged, long-press to delete), any session can be starred, and opening one lets you read back and continue right there. The Chat tab and floating-pill unread badges now sum unread lines across all sessions, and opening a session clears only its own unread.
 - **Crash fix + a calmer, hand-tuned shell (v2.11.1)** — the crash on \"Change current task\" / \"Change today's plan\" is fixed at the root (a self-recursion in the main-line chat save path dating from v2.6.0, which also sat under sending messages and applying proposal cards). The avatar animations are much slower (idle about 4\u00d7), the top bar is about half again as tall with a bigger avatar and capsules, the bottom chat bar floats with margins, big corners and a shadow, the floating window's chat button is a cream bubble instead of the red pill, Settings has the same chat bar with drafts shared with the main page, the chat layer's three snap stops follow flicks and let you pin your own middle stop with a tap on the handle, and the top-left hamburger drawer is gone (everything it held lives in Settings).
 - **The assistant avatar is alive (v2.11.0)** — the top-left Wang Yangming is no longer a still picture: ten animated states (idle, listening, thinking, talking, opening the notebook, nodding, writing, on the laptop, the big book, closing the book) follow what is really happening — he opens his notebook when you start a chat, nods when you send a message, thinks while he works on the reply, speaks when it arrives, writes when a task is created or changed in chat, and closes the notebook when you finish a task. Playback pauses in the background to save power.
-- **Top capsule tabs + assistant avatar (v2.10.0)** — the five tabs (Today / Act / Know / Unity / Chat) now live in a floating capsule group at the top of the screen instead of a bottom tab bar, with the Chat capsule keeping its unread badge; a small round Wang Yangming avatar (the settled young 3D portrait) sits at the top-left and opens Settings on tap. With the tab bar gone, the bottom chat bar rests flush at the very bottom of the screen and page content reclaims the old tab bar's height.
 - **Excel-like task table** — columns you can show or hide, resize, and edit in place: task name, context tags (multi-select, custom tags allowed), deadline (date picker, or daily repeat), planned duration, priority, planned start time, time used / remaining. Tap a row to expand it in place and act on it; a checkbox marks it done; the row currently being timed is highlighted.
 - **Focus timer with full-screen check-ins** — a countdown per task, driven by a foreground service that stores an absolute end time, so the countdown does not drift if the process is killed; exact alarms back up the half-time and end points. At half-time and at the deadline, a full-screen page takes over — via full-screen intent from the lock screen, or an overlay path on an unlocked screen — asking whether you can still finish and whether you did. Not done? Add +50% / +5 / +10 / +15 minutes or a custom extension, or write down your plan for finishing.
 - **Always-on floating window** — a small overlay (docked tab / mini card / full edit card) that always shows your current task and its remaining time and follows you across apps. Pause from it (with a "remind me in N minutes" menu), jump back to your assistant, or edit the task note in place without opening the app.
@@ -134,6 +134,21 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.12.0 — 2026-11-29
+
+**Why:** Your organising rule: every task is one conversation, and scene-triggered chats file under that task too — to find an old conversation later, just recall which job it belonged to. Build commit `f1c8842` · [compare v2.11.1...v2.12.0](https://github.com/gty3310/knowdo/compare/v2.11.1...v2.12.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
+
+**New**
+- **A session list on the Chat tab.** Starred sessions pinned on top, the rest grouped by Today / Yesterday / Last week / Earlier on the 04:00 logical day; each row shows title, time, a preview of the last line, an unread dot and a star button. The old top-right "Chat history" chip and the embedded main-line panel are gone — the list is the Chat tab's first screen now.
+- **One session per task.** Distraction explanations and end-of-task next-step chats land in the session named after that task; the floating chat window and the end pages bind to the current task's session, and the bottom bar's "Change current task" opens that session before showing the card. Older per-task histories (the v1.22/1.23 keys) become sessions as they are, with no migration.
+- **A standing "Just chatting" session.** Chats that belong to no task live there under a fixed title, ready to continue at any time.
+- **Demo sessions merged in.** The demo chats join the same list with a demo badge; a long press deletes one for good, and a demo can be starred from its read-only page too.
+
+**Improved**
+- **Unread counts span sessions.** The Chat tab badge and the floating pill badge sum unread lines across all real sessions (demos excluded); entering the tab no longer marks the main line seen — opening a session clears only that session's unread.
+
+Not verified on a real device: whether session filing lands where it should, list grouping and starring, continuing a session and where its new lines are saved, the cross-session unread sum, and how demo deletion interacts with Settings' "Clear chat history" all need a device pass. Older sessions discovered without timestamps first appear under Today and settle into real activity order afterwards. If anything is wrong, roll back to v2.11.1. Data changes: none in the cloud; chat histories stay on-device as before, with a new local session index.
+
 ### v2.11.1 — 2026-11-29
 
 **Why:** This release comes from your hands-on pass over v2.11.0: first the crash, then the too-busy animation and several layout touches, tuned to stay out of your way. Build commit `2b6de04` · [compare v2.11.0...v2.11.1](https://github.com/gty3310/knowdo/compare/v2.11.0...v2.11.1) · full notes in [CHANGELOG.md](CHANGELOG.md).
@@ -164,17 +179,6 @@ Not verified on a real device: the crash fix is proven at code level (root cause
 - **Honest gaps.** The laptop and big-book states ship in the package with an internal API ready, but no trigger is wired this release — there is no natural event for them yet, and none was faked. Schedule-proposal applies, task deletions, live-card edit saves and the check-page completion points are likewise not wired.
 
 Not verified on a real device: animation smoothness and first-frame delay for these WebPs, state-switch timing and fallbacks, how readable the motions are at 40dp, whether the top row jitters, the background pause's power effect, dark-mode look, and the API 26/27 fallback (static avatar, state machine still runs) all need a device pass. The package grows by ~2.7MB over v2.10.0, matching the artwork total. If anything is wrong, roll back to v2.10.0. Data changes: none.
-
-### v2.10.0 — 2026-11-29
-
-**Why:** Tabs and the avatar live at the top so the bottom holds only the chat layer — a cleaner layout, and a permanent place for your assistant. Build commit `a090ca4` · [compare v2.9.0...v2.10.0](https://github.com/gty3310/knowdo/compare/v2.9.0...v2.10.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**New**
-- **Top capsule tabs.** The five tabs moved from the bottom into a floating capsule group at the top: equal-width mini capsules (icon + label) on a soft rounded tray, the selected one lifted on a light highlight. Everything the bottom tab bar did moved up with it — tab switching (including deep links and the drawer's chat redirect), the Chat unread badge (now at the chat capsule's top-right, capped at 99+, cleared on entering Chat), both icon states and label styling; the 1px divider now hangs under the top row. Nothing was silently dropped.
-- **A Wang Yangming avatar at the top-left.** The settled young 3D portrait, cropped to a head composition and shipped as a 6,714-byte WebP, shown as a 40dp circle with a fine ring; tapping it opens Settings through the existing path (the drawer entry stays).
-- **Chat bar flush at the bottom.** With the tab bar gone, the v2.9.0 chat bar now rests at the very bottom of the screen in all three resting states, and page content reclaims the old tab bar's ~57dp, keeping only the bar's own 58dp of clearance.
-
-Not verified on a real device: the capsule row's layout at real widths, how pages with their own top bars stack under the new top row, avatar sharpness and circle crop at 40dp, the chat bar's new bottom geometry with gesture navigation and keyboard, and capsule contrast in dark mode all need a device pass. Out of scope this release: avatar state animations, the assistant profile page, the duty-room page and the left-edge calendar drawer. If anything is wrong, roll back to v2.9.0. Data changes: none.
 
 ## Build
 
