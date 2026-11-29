@@ -47,10 +47,11 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.13.2)
+## Features (Android, v2.13.3)
 
-Current version: **v2.13.2**.
+Current version: **v2.13.3**.
 
+- **Incomplete sleep reads retry themselves (v2.13.3)** — watch data reaches the phone's health store with a sync delay, so the first morning read often catches only half a night, with no sleep stages. Now, when last night's sleep comes in incomplete, the app quietly re-reads after half an hour, then an hour, then hourly until a night with full staging lands — never past 22:00 — and the Today and morning pages update their sleep numbers on their own once it does.
 - **Chat builds tasks reliably now (v2.13.2)** — before replying, the assistant judges your line in steps: creating a task, changing a plan, or just chatting. Task intent goes straight to a proposal card — no breakdown essay first, and a complex one-liner with subtasks becomes one create card carrying them. Small format slips in a proposal are repaired before acceptance, and if a card still fails, the message says so and offers a Regenerate button instead of failing silently.
 - **Floating unread minds the current task only (v2.13.1)** — the floating window's badge now counts unread in the session of the task you are on, not every session summed: other tasks' messages stay in the Chat tab's session list instead of dangling where you can see but never open them. Opening a session and coming back clears its count in the list at once, marking a task done (or un-done) clears that task's unread too, and the docked mini window shows a plain red dot — no number — while the current task has anything unread.\n- **Today's time strip on the Act page (v2.13.0)** — the day strip from the Today Plan page now sits at the top of the Act page in both card and list layouts: locked segments, free time and sleep, plus today's scheduled task blocks drawn on the strip itself with their names — finished ones faded, the block of the task you are timing outlined in vermilion, past hours under a grey wash and a red line at now. Tap the strip to open the Today Plan page.
 - **Chat kept by session (v2.12.0)** — the Chat tab opens on a session list: starred sessions pinned on top, the rest grouped by Today / Yesterday / Last week / Earlier, each row with its title, time, a preview of the last line, an unread dot and a star button. Every task has a session of its own — explaining a distraction flag and picking the next step after finishing land under that task's name — and chats that belong to no task live in the standing "Just chatting" session. The demo sessions are merged into the same list (badged, long-press to delete), any session can be starred, and opening one lets you read back and continue right there. The Chat tab and floating-pill unread badges now sum unread lines across all sessions, and opening a session clears only its own unread.
@@ -136,6 +137,18 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.13.3 — 2026-11-29
+
+**Why:** Garmin data travels through Garmin Connect into the phone's health store with a sync delay, so the first read after waking often catches only half a night — and the old version read automatically just once, leaving the morning and Today pages with wrong sleep numbers all day (reported 2026-11-29: one read right after waking, never again). Build commit `055e289` · [compare v2.13.2...v2.13.3](https://github.com/gty3310/knowdo/compare/v2.13.2...v2.13.3) · full notes in [CHANGELOG.md](CHANGELOG.md).
+
+**Fixed**
+- **Sleep re-reads itself until the night is whole.** A small retry state machine now judges every health refresh — morning page, Today page, manual re-read in Settings, and its own retries — against one completeness check for last night (summary present, has sleep, has stage data, stage coverage at least 85% of the main segment; a hand-entered night always counts as complete). If the night is incomplete, the next read is scheduled half an hour out, then an hour, then hourly, driven by the always-on sync service and by a catch-up check when the app is reopened. It stops the moment a complete night lands, gives up for the day at 22:00, resets across the 04:00 logical-day boundary, never schedules while health access is unauthorized, and never shows any UI.
+- **Numbers follow on their own.** When a retry finally lands a complete night, the Today page and morning check-in refresh their sleep figures through the existing update path — no manual re-read needed.
+
+One honest boundary: if the watch first syncs a segment that carries stages but only the front half of the night's duration, the check may accept it — coverage is measured against the segment that arrived, and there is no trustworthy local baseline to compare against. Left as-is in this release, to be revisited if it shows up on a real device.
+
+Not verified on a real device, and not run in an emulator: this is a bug-fix release, so by the house rule it should have had an emulator pass — the VM has no KVM and the forced-TCG attempt never reached boot_completed (log kept with the release report), so nothing here is claimed as runtime-verified. Device checks needed: a partial first read completing itself about half an hour later with the numbers updating; no further retries once complete; no retries after 22:00. If anything is wrong, roll back to v2.13.2. Data changes: none (retry state lives in local preferences only).
+
 ### v2.13.2 — 2026-11-29
 
 **Why:** A simple line created a task but a complex one could not: faced with complexity the model wrote an essay first, and the proposal block either never appeared or was silently discarded for a format slip — you saw a long reply, no card, and no sign anything had failed. Build commit `bedc93a` · [compare v2.13.1...v2.13.2](https://github.com/gty3310/knowdo/compare/v2.13.1...v2.13.2) · full notes in [CHANGELOG.md](CHANGELOG.md).
@@ -162,16 +175,6 @@ Not verified on a real device, and not run in an emulator: this is a bug-fix rel
 - **A red dot on the docked mini window.** Top-right of the docked tab: lit while the current task's session has unread, out when read — a dot only, no number. The expanded pill keeps its numeric badge for the current session.
 
 Not verified on a real device, and not run in an emulator: this is a bug-fix release, so by the house rule it should have had an emulator pass — the VM has no KVM and both attempts failed to boot (logs kept with the release report), so nothing here is claimed as runtime-verified. Device checks needed: the badge staying put while another task collects messages, the list count vanishing on return, done-toggle clearing, and the dock dot's position. If anything is wrong, roll back to v2.13.0. Data changes: none.
-
-### v2.13.0 — 2026-11-29
-
-**Why:** You praised the Today Plan page's time strip — which slot each task sits in, visible at a glance — so the same strip now sits at the top of the Act page: open Act and the whole day is the first thing you see. Build commit `87fdee9` · [compare v2.12.0...v2.13.0](https://github.com/gty3310/knowdo/compare/v2.12.0...v2.13.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**New**
-- **Today's time strip on top of the Act page.** One shared renderer (DayStrip) draws the strip on both pages from the same data with the same rules: locked segments, free gaps and the sleep block as before — and now today's scheduled task blocks on the strip itself, each labelled with the task's name (names from 8 minutes of axis width up; shorter blocks still draw), laid over the locked segments. Finished blocks fade to 45% alpha; the block of the task currently being timed gets a 2dp vermilion outline on the top layer; past hours sit under a grey wash with a red now-line. The axis runs from this morning's wake-up across 1440 minutes, with a scale row (wake time / 12:00 / 18:00 / tomorrow's wake time). Tap the strip to jump to the Today Plan page. Both Act layouts (cards and list) show it; it adds about 43dp at the top.
-- **The Today Plan page upgraded in place.** It uses the identical renderer — task blocks and the running-task outline appear there too — while its drag-to-create/move locked-segment touch layer, draft view and the task card rows below the strip are untouched.
-
-Not verified on a real device: rendering in both Act layouts, whether the strip's blocks line up with the card rows' schedule, legibility where a task block overlaps a same-named locked segment, the finished-block fade stacked with the past-hours wash, the Today Plan drag regression, and first-draw timing when switching back to the Act tab all need a device pass. If anything is wrong, roll back to v2.12.0. Data changes: none.
 
 ## Build
 
