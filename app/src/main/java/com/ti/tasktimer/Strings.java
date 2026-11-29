@@ -483,6 +483,9 @@ public final class Strings {
     public static String chatMainRow() { return s("现在的对话", "Current chat"); }
     public static String chatMainRowSub() { return s("和助理正在聊的这一条", "The live conversation with your assistant"); }
     public static String chatDemoReadonlyHint() { return s("这是演示对话，只能看", "This is a demo chat — view only"); }
+    // v2.13.2 提案没生成时的明说与重发
+    public static String chatPropFailedHint() { return s("这张卡没生成成功", "This card could not be generated"); }
+    public static String chatRegenerate() { return s("重新生成", "Regenerate"); }
 
     // ---------- v2.9.0 底部聊天 bar ----------
     public static String chatBarHint() { return s("我想…", "I want to…"); }

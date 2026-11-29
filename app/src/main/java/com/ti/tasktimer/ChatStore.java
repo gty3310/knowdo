@@ -114,6 +114,7 @@ public final class ChatStore {
         public String propKind = "task"; // 提案类型：task / schedule / setting（v1.24.0 加 setting）
         public int propState = PROP_NONE;
         public String origin;          // 主动消息来源（v1.24.0）：distraction / overtime；普通消息为 null
+        public boolean propFailed;     // 围栏出现但没解析成提案（v2.13.2）：正文尾行明说＋渲染「重新生成」钮
 
         public Msg() { }
         public Msg(String role, String text) { this.role = role; this.text = text; }
@@ -126,6 +127,7 @@ public final class ChatStore {
             if (!"task".equals(propKind)) o.put("k", propKind);
             o.put("s", propState);
             if (origin != null) o.put("o", origin);
+            if (propFailed) o.put("f", true);
             return o;
         }
 
@@ -139,6 +141,7 @@ public final class ChatStore {
             m.propState = o.optInt("s", m.proposal == null ? PROP_NONE : PROP_PENDING);
             m.origin = o.isNull("o") ? null : o.optString("o", null);
             if (m.origin != null && m.origin.isEmpty()) m.origin = null;
+            m.propFailed = o.optBoolean("f", false);
             return m;
         }
     }

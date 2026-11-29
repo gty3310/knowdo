@@ -457,6 +457,18 @@ public class ChatPanel {
                 else if ("setting".equals(m.propKind)) msgCol.addView(buildSettingCard(m));
                 else msgCol.addView(buildProposalCard(m));
             }
+            // v2.13.2：围栏出现但卡没生成——正文尾行已明说，这里再给一个
+            // 「重新生成」钮，把上一条用户消息原样重发（只读面板不给，点了也没路可走）
+            if (m.propFailed && !readOnly) {
+                TextView regen = cardBtn(Strings.chatRegenerate(), false);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+                rlp.setMargins(0, dp(2), 0, dp(8));
+                regen.setLayoutParams(rlp);
+                regen.setOnClickListener(v -> regenerateFor(m));
+                msgCol.addView(regen);
+            }
         }
     }
 
@@ -1370,6 +1382,31 @@ public class ChatPanel {
         String text = input.getText().toString().trim();
         if (text.isEmpty()) return;
         input.setText("");
+        sendUserText(text);
+    }
+
+    /**
+     * 「重新生成」（v2.13.2）：提案没生成的那条回复之前、最近的一条用户消息
+     * 原样重发一遍，走与发送钮完全相同的路径，不另写第二套发送逻辑。
+     */
+    private void regenerateFor(ChatStore.Msg m) {
+        if (readOnly || streaming) return;
+        int idx = msgs.indexOf(m);
+        for (int i = idx - 1; i >= 0; i--) {
+            ChatStore.Msg u = msgs.get(i);
+            if ("user".equals(u.role) && u.text != null && !u.text.trim().isEmpty()) {
+                sendUserText(u.text);
+                return;
+            }
+        }
+        toast(en() ? "There is nothing to resend" : "找不到要重发的那句话");
+    }
+
+    /** 把一句话当作用户消息发出去：落账、渲染、走流式（onSend 与重新生成共用）。 */
+    private void sendUserText(String text) {
+        if (readOnly || streaming || text == null) return;
+        text = text.trim();
+        if (text.isEmpty()) return;
         ChatStore.Msg userMsg = new ChatStore.Msg("user", text);
         msgs.add(userMsg);
         trimHistory();
@@ -1488,15 +1525,20 @@ public class ChatPanel {
         if (ti >= 0) { start = ti; kind = "task"; }
         if (si >= 0 && (start < 0 || si < start)) { start = si; kind = "schedule"; }
         if (ki >= 0 && (start < 0 || ki < start)) { start = ki; kind = "setting"; }
+        // v2.13.2：围栏出现但最终没成提案，不再静默吞掉——打标＋正文尾行明说，
+        // 渲染层据此出「重新生成」钮（此前用户只看到一篇长文、无从知晓卡没出来）
+        boolean propFailed = false;
         if (start >= 0) {
             int jsonStart = text.indexOf('\n', start);
             int end = jsonStart < 0 ? -1 : text.indexOf(FENCE_MARK, jsonStart);
             if (jsonStart >= 0 && end > jsonStart) {
                 String json = text.substring(jsonStart + 1, end).trim();
                 proposal = normalizeProposal(kind, json);
+                if (proposal == null) propFailed = true;
                 text = text.substring(0, start) + text.substring(end + 3);
             } else {
                 text = text.substring(0, start);
+                propFailed = true; // 围栏没闭合：多半是长回复把输出额度耗完、块没轮到
             }
         }
         m.text = text.trim();
@@ -1504,6 +1546,10 @@ public class ChatPanel {
             m.text = proposal != null
                     ? (en() ? "Here is my suggestion:" : "我的建议在这张卡里：")
                     : (en() ? "(No reply came back — try again)" : "（这次没收到回复，再试一次）");
+        }
+        if (propFailed) {
+            m.propFailed = true;
+            m.text = m.text + "\n" + Strings.chatPropFailedHint();
         }
         if (proposal != null) {
             if ("schedule".equals(kind)) {
@@ -1523,10 +1569,75 @@ public class ChatPanel {
         return m;
     }
 
+    /**
+     * 围栏 JSON 解析（v2.13.2 加容错）：先按原文解；解不开先做一轮安全修复
+     * 再重试——模型常见的尾逗号、围栏里混正文、BOM/零宽字符此前都会让整张
+     * 卡被静默丢弃。修复只动结构字符，绝不改字符串内容（见 repairProposalJson）。
+     */
+    private JSONObject parseProposalJson(String json) {
+        try { return new JSONObject(json); } catch (Exception ignored) { }
+        String fixed = repairProposalJson(json);
+        if (fixed == null) return null;
+        try { return new JSONObject(fixed); } catch (Exception ignored) { return null; }
+    }
+
+    /**
+     * 安全修复三件：剥 BOM 与零宽字符；提取第一个大括号平衡的 {...} 对象
+     * （围栏内混有额外文字时靠它定位真 JSON）；去掉对象/数组末尾多余的逗号
+     * （扫字符串状态，字符串内的逗号与括号一律不动）。取不出平衡对象返回 null。
+     */
+    private static String repairProposalJson(String raw) {
+        if (raw == null) return null;
+        String s = raw.replace("\uFEFF", "").replace("\u200B", "")
+                .replace("\u200C", "").replace("\u200D", "").replace("\u2060", "");
+        int start = s.indexOf('{');
+        if (start < 0) return null;
+        int depth = 0;
+        int end = -1;
+        boolean inStr = false, esc = false;
+        for (int i = start; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (inStr) {
+                if (esc) esc = false;
+                else if (c == '\\') esc = true;
+                else if (c == '"') inStr = false;
+                continue;
+            }
+            if (c == '"') inStr = true;
+            else if (c == '{') depth++;
+            else if (c == '}') { depth--; if (depth == 0) { end = i; break; } }
+        }
+        if (end < 0) return null;
+        String obj = s.substring(start, end + 1);
+        StringBuilder out = new StringBuilder(obj.length());
+        inStr = false; esc = false;
+        for (int i = 0; i < obj.length(); i++) {
+            char c = obj.charAt(i);
+            if (inStr) {
+                out.append(c);
+                if (esc) esc = false;
+                else if (c == '\\') esc = true;
+                else if (c == '"') inStr = false;
+                continue;
+            }
+            if (c == '"') { inStr = true; out.append(c); continue; }
+            if (c == ',') {
+                int j = i + 1;
+                while (j < obj.length() && Character.isWhitespace(obj.charAt(j))) j++;
+                if (j < obj.length() && (obj.charAt(j) == '}' || obj.charAt(j) == ']')) {
+                    continue; // 尾逗号：丢掉这个逗号本身，空白照常输出
+                }
+            }
+            out.append(c);
+        }
+        return out.toString();
+    }
+
     /** 提案 JSON 校验＋规范化：不合法返回 null（当普通回复收，代码块原文也不展示）。 */
     private String normalizeProposal(String kind, String json) {
+        JSONObject p = parseProposalJson(json);
+        if (p == null) return null;
         try {
-            JSONObject p = new JSONObject(json);
             if ("setting".equals(kind)) {
                 String key = p.optString("key", "");
                 if (!SettingProposal.isAllowed(key)) return null;
@@ -1773,9 +1884,19 @@ public class ChatPanel {
     /** 任务增删改的出块格式（v1.24.0，两种对话都拼）。 */
     private String proposalSection() {
         StringBuilder sb = new StringBuilder();
+        // v2.13.2：先分步判意图再输出；建任务模式写死——立刻出卡、正文一句话、
+        // 拆解只进 subtasks（此前复杂一句只写长文不出卡，卡根本生成不出来）
+        sb.append("\n\n回答前先分三步想清楚，再开口：第一步，判断用户这句话的意图——是新建任务、修改或删除已有任务、排今天的日程，还是只是聊天、反思、问用法；")
+          .append("第二步，按意图选模式——要动任务走下面的任务提案，要排程走排程提案，只是聊天就专心聊，不要出任何代码块；第三步，才写回复。")
+          .append("特别地，判出他想新建任务（一个或多个）时，立刻进入建任务模式出提案卡：正文只许一句话交代你要建什么，不许在卡外写拆解长文或步骤分析；")
+          .append("要拆子任务，就拆进卡里的 subtasks，不要在正文里逐条展开。一件带子任务的事用 create＋subtasks；几件独立的事用下面说的 create_batch 一次出完。");
         sb.append("\n\n如果你想建议新建、修改或删除一个任务，在回复的最后另起一段，输出一个代码块，格式严格如下（正文里把理由讲清，不要再复述代码块内容）：\n")
           .append(FENCE).append("\n")
           .append("{\"action\":\"update\",\"taskId\":\"任务id\",\"title\":\"新标题\",\"durationMinutes\":25,\"deadline\":\"2026-10-26\",\"nextStartAt\":\"2026-10-26T09:00\",\"priority\":\"must\",\"subtasks\":[{\"title\":\"第一步\",\"minutes\":10}]}\n")
+          .append(FENCE_MARK).append("\n")
+          .append("新建带子任务的例子：\n")
+          .append(FENCE).append("\n")
+          .append("{\"action\":\"create\",\"title\":\"准备周六的分享会\",\"priority\":\"must\",\"subtasks\":[{\"title\":\"列提纲\",\"minutes\":10},{\"title\":\"做幻灯片\",\"minutes\":30},{\"title\":\"演练一遍\",\"minutes\":15}]}\n")
           .append(FENCE_MARK).append("\n")
           .append("action 三种：create＝新建（不要带 taskId）；update＝修改（带 taskId）；delete＝删除（带 taskId，除此之外不要放别的字段）。");
         if (taskId != null) {
