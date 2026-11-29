@@ -30,6 +30,8 @@ public class TimerService extends Service {
     public static final String ACTION_SUB_ADVANCE = "com.ti.tasktimer.SUB_ADVANCE";
     /** 子任务队列重建（v1.13.0）：计时/暂停中该任务的子任务被编辑，按最新列表重建队列并接管。 */
     public static final String ACTION_SUB_RESYNC = "com.ti.tasktimer.SUB_RESYNC";
+    /** 计划时长对账平移（2026-11-29）：计时/暂停中任务的计划时长被改，按与基线之差平移计时投影。 */
+    public static final String ACTION_DURATION_RESYNC = "com.ti.tasktimer.DURATION_RESYNC";
     /** 从暂停态打开结束检查页：先恢复再立刻到点，沿用既有 CheckActivity。 */
     public static final String ACTION_END_PAUSED = "com.ti.tasktimer.END_PAUSED";
     public static final String EXTRA_REASON = "pause_reason";
@@ -51,9 +53,10 @@ public class TimerService extends Service {
             handler.postDelayed(this, 250);
         }
     };
-    // 子任务接管对账（v1.13.0）：主页/悬浮窗的监听覆盖大多数情形，这里再注册一份，
-    // 兜住「悬浮窗关着、主页已销毁」时计时中编辑经同步合并进来的子任务变化
-    private final TaskStore.ChangeListener storeListener = () -> SubtaskResync.check(this);
+    // 计时对账（v1.13.0 子任务接管；2026-11-29 起含计划时长对账）：主页/悬浮窗的监听
+    // 覆盖大多数情形，这里再注册一份，兜住「悬浮窗关着、主页已销毁」时计时中编辑
+    // 经同步合并进来的子任务/时长变化
+    private final TaskStore.ChangeListener storeListener = () -> TimerResync.check(this);
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
@@ -145,13 +148,21 @@ public class TimerService extends Service {
     }
 
     /**
-     * 子任务队列重建请求（v1.13.0）：SubtaskResync 对账发现运行/暂停中任务的子任务变了才调。
+     * 子任务队列重建请求（v1.13.0）：TimerResync 对账发现运行/暂停中任务的子任务变了才调。
      * 服务活着（计时中）走 startService 直达；服务没活（暂停中）把它拉起来处理完暂停槽
      * 重建后，onStartCommand 末尾会因不在计时而自行 stopSelf。
      */
     public static void resyncSubtasks(Context c, String taskId) {
         Intent i = new Intent(c, TimerService.class);
         i.setAction(ACTION_SUB_RESYNC);
+        i.putExtra(EXTRA_TASK_ID, taskId);
+        c.startService(i);
+    }
+
+    /** 计划时长对账请求（2026-11-29）：TimerResync 对账发现计划总时长与基线不一致才调，落点同 resyncSubtasks 的串行纪律。 */
+    public static void resyncDuration(Context c, String taskId) {
+        Intent i = new Intent(c, TimerService.class);
+        i.setAction(ACTION_DURATION_RESYNC);
         i.putExtra(EXTRA_TASK_ID, taskId);
         c.startService(i);
     }
@@ -312,6 +323,9 @@ public class TimerService extends Service {
         } else if (ACTION_SUB_RESYNC.equals(action)) {
             // 计时/暂停中子任务被编辑：按最新列表重建队列（算法见 handleSubResync）
             handleSubResync();
+        } else if (ACTION_DURATION_RESYNC.equals(action)) {
+            // 计时/暂停中计划时长被改：按与基线之差平移计时投影（算法见 handleDurationResync）
+            handleDurationResync(intent.getStringExtra(EXTRA_TASK_ID));
         } else if (ACTION_RESUME.equals(action)) {
             IdleAlarm.onNotIdle(this);
             ResumeReminder.cancel(this);
@@ -442,7 +456,78 @@ public class TimerService extends Service {
                 ? rebuildRunningQueue(t, news, snap)
                 : rebuildPausedQueue(t, news, snap);
         TimerState.setSubSnapshot(this, news);
+        // 计划基线跟随队列重建对齐（2026-11-29）：子任务任务的计划总时长＝子任务之和，
+        // 队列按最新列表重建后基线即新列表之和，时长对账此后对该任务恒为无事可做；
+        // 无子任务时基线＝durationMinutes，与平移落点的口径一致
+        TimerState.setPlanBaseline(this, t.id, DurationResync.planSecOf(
+                t.durationMinutes, t.hasSubtasks(), t.subtasksTotalMinutes()));
         if (changed) SbTimerSync.onLocalTimerChanged(this);
+    }
+
+    // ---------- 计划时长对账平移（2026-11-29，DIAG-duration-desync 修法） ----------
+    //
+    // 任务行是计划时长的唯一事实源，TimerState 是运行投影：本落点拿任务行现行计划
+    // 与基线 planSnapSec 之差（数学在 DurationResync），把投影平移到现值并更新基线。
+    // 全部写入口（聊天提案/活卡片/TaskEditSheet/dialogDuration/悬浮窗编辑/同步合并）
+    // 都只写任务行、经 TaskStore 变更回调汇到 TimerResync.check，不用逐个入口补代码。
+    // 子任务任务的计划变化＝子任务列表变化，归队列重建（handleSubResync）处理并维护
+    // 基线，本落点对这类任务只校验不平移，防与队列重建双重平移。
+    private void handleDurationResync(String wantTid) {
+        boolean running = TimerState.isRunning(this);
+        boolean paused = !running && TimerState.isPaused(this);
+        if (!running && !paused) return;
+        String tid = running ? TimerState.taskId(this) : TimerState.pausedTaskId(this);
+        if (tid == null || tid.isEmpty()) return;
+        if (wantTid != null && !wantTid.isEmpty() && !wantTid.equals(tid)) return;
+        if (SbTimerSync.isRemoteOwned(this)) return; // 镜像端不抢对账（check 已拦，这里双保险）
+        TaskItem t = new TaskStore(this).byId(tid);
+        if (t == null) return;
+        int planSec = DurationResync.planSecOf(
+                t.durationMinutes, t.hasSubtasks(), t.subtasksTotalMinutes());
+        int snapSec = TimerState.planSnapSec(this);
+        if (snapSec <= 0 || !tid.equals(TimerState.planSnapTaskId(this))) {
+            TimerState.setPlanBaseline(this, tid, planSec); // 无基线/易主：采纳现值，不平移
+            return;
+        }
+        int delta = DurationResync.deltaSec(planSec, snapSec);
+        if (delta == 0) return;
+        if (t.hasSubtasks()) return; // 计划变化归队列重建，基线由 handleSubResync 维护
+        if (running) {
+            DurationResync.RunningResult r = DurationResync.running(
+                    System.currentTimeMillis(), TimerState.startedAt(this),
+                    TimerState.endAt(this), TimerState.totalSec(this),
+                    TimerState.halfFired(this), TimerState.endFired(this), delta);
+            if (r.action == DurationResync.ACT_NONE) return;
+            TimerState.applyDurationShift(this, r.newEndAt, r.newTotalSec,
+                    r.newHalfAt, r.clearEndFired);
+            TimerState.setPlanBaseline(this, tid, planSec);
+            if (r.action == DurationResync.ACT_REVIVE) {
+                // 已到点后改大、新结束点回到未来（用户 2026-11-29 拍板）：停催促链、
+                // 收起结束页回计时态——收页复用跨设备跟随广播，检查页收到「仍在计时
+                // 且检查点已被改动」即自行关闭（与远端加时同一条路）
+                EndNag.cancel(this);
+                Intent bi = new Intent(SbTimerSync.ACTION_TIMER_REMOTE).setPackage(getPackageName());
+                bi.putExtra("phase", "running");
+                bi.putExtra("task_id", tid);
+                sendBroadcast(bi);
+                TimerState.logEvent(this, "到点后改时长：「" + t.title + "」计划改为 "
+                        + (planSec / 60) + " 分钟，结束页已收起、继续计时");
+            } else {
+                TimerState.logEvent(this, "时长对账：「" + t.title + "」计划 "
+                        + (snapSec / 60) + "→" + (planSec / 60) + " 分钟，结束点已平移");
+            }
+            scheduleAlarms();
+            FloatingWindow.refresh(this);
+            SbTimerSync.onLocalTimerChanged(this);
+        } else {
+            long[] pr = DurationResync.paused(
+                    TimerState.pausedTotalSec(this), TimerState.pausedRemainMs(this), delta);
+            TimerState.applyPausedDurationShift(this, (int) pr[0], pr[1]);
+            TimerState.setPlanBaseline(this, tid, planSec);
+            TimerState.logEvent(this, "暂停中时长对账：「" + t.title + "」计划 "
+                    + (snapSec / 60) + "→" + (planSec / 60) + " 分钟，暂停槽已平移");
+            SbTimerSync.onLocalTimerChanged(this);
+        }
     }
 
     private boolean rebuildRunningQueue(TaskItem t, java.util.List<Subtask> news,

@@ -51,6 +51,11 @@ public final class SbTimerSync {
                 o.put("started_at", TimerState.startedAt(c));
                 o.put("accumulated_seconds", 0);
                 o.put("duration_seconds", TimerState.totalSec(c));
+                // 计划时长基线（2026-11-29）：拥有端对账平移后把基线一并推给镜像端，
+                // 镜像端落盘后将来本地接管（恢复计时）时基线不脱节；老端忽略未知字段
+                if (TimerState.planSnapSec(c) > 0) {
+                    o.put("plan_snap_seconds", TimerState.planSnapSec(c));
+                }
                 // 子任务进度（v1.11.0）：老端忽略未知字段
                 if (TimerState.subActive(c)) {
                     o.put("sub_index", TimerState.subIndex(c));
@@ -68,6 +73,9 @@ public final class SbTimerSync {
                 o.put("started_at", TimerState.startedAt(c));
                 o.put("accumulated_seconds", Math.max(0, total - (int) remainSec));
                 o.put("duration_seconds", total);
+                if (TimerState.planSnapSec(c) > 0) {
+                    o.put("plan_snap_seconds", TimerState.planSnapSec(c));
+                }
                 if (TimerState.pausedSubActive(c)) {
                     o.put("sub_index", TimerState.pausedSubIndex(c));
                     o.put("sub_title", TimerState.pausedSubTitle(c));
@@ -98,7 +106,7 @@ public final class SbTimerSync {
     }
 
     // 逻辑计时器的归属（v1.13.0）：最近一次应用的 timer_state 若来自另一台设备，本机只是
-    // 镜像端——此时本机编辑正在跑的任务的子任务，不做本地队列重建（SubtaskResync 会跳过），
+    // 镜像端——此时本机编辑正在跑的任务的子任务，不做本地队列重建（TimerResync 会跳过），
     // 由拥有端重建后经 timer_state 推过来，本机镜像跟随。本机任何计时动作都会夺回所有权。
     private static final String K_REMOTE_OWNED = "remote_owned";
 
@@ -194,6 +202,9 @@ public final class SbTimerSync {
             if (!same) {
                 TimerService.mirrorStart(c, duration, virtualStart, endAtR, taskId, title,
                         subIndex, subId, subTitle, subCount, subEndR);
+                // 远端带了计划基线就一并落盘（老端没带则不动，本机基线留待接管时采纳）
+                int planSnapR = ts.optInt("plan_snap_seconds", 0);
+                if (planSnapR > 0) TimerState.setPlanBaseline(c, taskId, planSnapR);
                 TimerState.logEvent(c, "跨设备同步：镜像远端计时[" + title + "]");
                 changed = true;
             }
@@ -214,6 +225,8 @@ public final class SbTimerSync {
                 ResumeReminder.cancel(c);
                 TimerState.setPausedRemote(c, taskId, title, duration, remainMs,
                         subIndex, subTitle, subCount, subRemainMs, reason, emoji, silent);
+                int planSnapR = ts.optInt("plan_snap_seconds", 0);
+                if (planSnapR > 0) TimerState.setPlanBaseline(c, taskId, planSnapR);
                 TimerState.logEvent(c, "跨设备同步：远端已暂停[" + title + "]");
                 changed = true;
             }

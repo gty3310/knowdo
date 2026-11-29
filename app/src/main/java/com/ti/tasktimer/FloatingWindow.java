@@ -1080,8 +1080,8 @@ public class FloatingWindow {
             final Context app = c.getApplicationContext();
             storeListener = () -> {
                 refresh(app);
-                // 在本窗里给正在计时的任务加/改子任务 → 对账接管（v1.13.0）
-                SubtaskResync.check(app);
+                // 在本窗里给正在计时的任务加/改子任务或改时长 → 对账接管（v1.13.0；2026-11-29 起含时长）
+                TimerResync.check(app);
             };
             TaskStore.addChangeListener(storeListener);
         }

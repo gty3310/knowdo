@@ -22,6 +22,8 @@ public final class TimerState {
             .putLong("halfAt", now + totalSec * 500L)
             .putLong("endAt", now + totalSec * 1000L)
             .putInt("totalSec", totalSec)
+            .putInt("planSnapSec", totalSec)
+            .putString("planSnapTask", taskId == null ? "" : taskId)
             .putString("taskId", taskId == null ? "" : taskId)
             .putString("taskTitle", taskTitle == null ? "" : taskTitle)
             .putBoolean("halfFired", false)
@@ -50,6 +52,8 @@ public final class TimerState {
             .putLong("halfAt", now - elapsedSec * 1000L + totalSec * 500L)
             .putLong("endAt", now + remainSec * 1000L)
             .putInt("totalSec", totalSec)
+            .putInt("planSnapSec", totalSec)
+            .putString("planSnapTask", taskId == null ? "" : taskId)
             .putString("taskId", taskId == null ? "" : taskId)
             .putString("taskTitle", taskTitle == null ? "" : taskTitle)
             .putBoolean("halfFired", elapsedSec * 2 >= totalSec)
@@ -100,6 +104,47 @@ public final class TimerState {
         e.apply();
     }
 
+    // ---------- 计划时长基线与时长对账落点（2026-11-29，DIAG-duration-desync 修法） ----------
+    // planSnapSec＝本轮计时所依据的计划总秒数（开始/抵扣开始时＝当时任务行计划；
+    // 子任务模式＝子任务之和，由 beginSubtasks 与队列重建维护）。它必须独立于
+    // totalSec：extend（临时加时）只改 totalSec/endAt、不动基线，于是「改计划」与
+    // 「临时加时」两个语义分开记账——TimerResync 拿任务行现值与基线之差对账平移，
+    // 加时不会被改计划冲掉，改计划也不会被旧基线覆盖回去。planSnapTask 记基线归属
+    // 的任务 id，防中途跑过别的任务后拿错基线。0/空＝无基线（旧版本遗留状态），
+    // 由 TimerResync 首次对账时按任务行现值采纳。
+    public static int planSnapSec(Context c) { return sp(c).getInt("planSnapSec", 0); }
+
+    public static String planSnapTaskId(Context c) {
+        String s = sp(c).getString("planSnapTask", "");
+        return s == null ? "" : s;
+    }
+
+    public static void setPlanBaseline(Context c, String taskId, int planSec) {
+        sp(c).edit().putInt("planSnapSec", planSec)
+            .putString("planSnapTask", taskId == null ? "" : taskId).apply();
+    }
+
+    /**
+     * 时长对账落点（计时中）：一次性写入平移后的 endAt/totalSec（halfAt 传 -1 表示
+     * 不动）；revive 时 clearEndFired=true 清到点标记回计时态。startedAt 不动——
+     * 「已用不变」是本对账与队列重建共用的口径。数学在 DurationResync 里算好。
+     */
+    public static void applyDurationShift(Context c, long newEndAt, int newTotalSec,
+                                          long newHalfAt, boolean clearEndFired) {
+        SharedPreferences.Editor e = sp(c).edit()
+            .putLong("endAt", newEndAt)
+            .putInt("totalSec", newTotalSec);
+        if (newHalfAt >= 0) e.putLong("halfAt", newHalfAt);
+        if (clearEndFired) e.putBoolean("endFired", false);
+        e.apply();
+    }
+
+    /** 时长对账落点（暂停中）：平移暂停槽的总时长与剩余（剩余下限 0 已在计算层处理）。 */
+    public static void applyPausedDurationShift(Context c, int newTotalSec, long newRemainMs) {
+        sp(c).edit().putInt("p_totalSec", newTotalSec)
+            .putLong("p_remainMs", Math.max(0, newRemainMs)).apply();
+    }
+
     public static void stop(Context c) {
         sp(c).edit().putBoolean("running", false)
             .remove("sub_active").remove("sub_index").remove("sub_count")
@@ -115,6 +160,8 @@ public final class TimerState {
         Subtask s = t.subtasks.get(0);
         long now = System.currentTimeMillis();
         sp(c).edit()
+            .putInt("planSnapSec", Math.max(1, t.subtasksTotalMinutes()) * 60)
+            .putString("planSnapTask", t.id == null ? "" : t.id)
             .putBoolean("sub_active", true)
             .putInt("sub_index", 0)
             .putInt("sub_count", t.subtasks.size())
@@ -177,7 +224,7 @@ public final class TimerState {
 
     // ---------- 子任务队列快照与运行中重建（v1.13.0） ----------
     // sub_snap 存「当前队列是按哪一版子任务列表建的」（[{id,title,minutes}] 的 JSON 串）：
-    // TaskStore 一有变更，SubtaskResync 拿最新列表与快照比对，不同才让 TimerService 重建队列，
+    // TaskStore 一有变更，TimerResync 拿最新列表与快照比对，不同才让 TimerService 重建队列，
     // 实现「计时中加/改子任务立即接管」。快照随新一轮计时（start）清掉；暂停走 stop() 不清——
     // 暂停期间编辑子任务同样要靠它对账，恢复时由 TimerService 按最新列表重写。
 
@@ -387,7 +434,17 @@ public final class TimerState {
         long now = System.currentTimeMillis();
         long elapsedSec = Math.max(0, totalSec - remainSec);
         boolean half = p.getBoolean("halfFired", false) || elapsedSec * 2 >= totalSec;
-        p.edit()
+        // 计划基线（planSnapSec）是同一轮计时的账：暂停/恢复不换基线，只在基线缺失
+        // （旧版本暂停槽）或属于别的任务（中途跑过别的任务）时才按本次总时长采纳——
+        // 采纳会把暂停前的临时加时并进基线，属旧数据迁移的一次性口径
+        boolean adoptPlan = p.getInt("planSnapSec", 0) <= 0
+                || !(taskId == null ? "" : taskId).equals(p.getString("planSnapTask", ""));
+        SharedPreferences.Editor ed = p.edit();
+        if (adoptPlan) {
+            ed.putInt("planSnapSec", totalSec)
+              .putString("planSnapTask", taskId == null ? "" : taskId);
+        }
+        ed
             .remove("pause_expired").remove("pause_expired_at") // 恢复计时：到期标记消费掉（v1.19.0）
             .putBoolean("running", true)
             .putLong("startedAt", now - elapsedSec * 1000L)

@@ -369,8 +369,8 @@ public class MainActivity extends Activity {
         if (adapter != null) adapter.notifyDataSetChanged();
         refreshStatus();
         refreshOpenDialog();
-        // 计时/暂停中任务的子任务被改 → 对账接管（v1.13.0；无变化时内部立刻返回）
-        SubtaskResync.check(this);
+        // 计时/暂停中任务的子任务/计划时长被改 → 对账接管（v1.13.0；2026-11-29 起含时长；无变化时内部立刻返回）
+        TimerResync.check(this);
         // 新建/改期落到今天的必做 → 本地自动排程填空档（v1.23.0；内部短路＋并发合并，
         // 同步合并带进来的变更也会走到这里，云端新值先回读再合并，不互相覆盖）
         LocalAutoScheduler.runAsync(this, store, null);
