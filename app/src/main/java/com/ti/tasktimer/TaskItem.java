@@ -247,20 +247,46 @@ public class TaskItem {
         return date != null && skippedDates != null && skippedDates.contains(date);
     }
 
+    // 完成状态变更钩子（v2.13.1）：markDone/markUndone 是全部完成入口
+    // （列表勾选、结束检查页、编辑弹层、日历、安排页）的唯一状态变更点，
+    // 在这里发一声，订阅方（KnowDoApp 注册：清该任务聊天场未读）不用逐
+    // 入口补。只在状态真的变了时发，重复调用不发。
+    public interface DoneToggleListener { void onDoneToggled(TaskItem t, boolean done); }
+
+    private static DoneToggleListener doneToggleListener;
+
+    public static void setDoneToggleListener(DoneToggleListener l) { doneToggleListener = l; }
+
+    private void fireDoneToggled(boolean done) {
+        DoneToggleListener l = doneToggleListener;
+        if (l != null) {
+            try { l.onDoneToggled(this, done); } catch (Exception ignored) { }
+        }
+    }
+
     public void markDone() {
+        boolean changed;
         if (isRecurring()) {
             String d = today();
-            if (!doneDates.contains(d)) doneDates.add(d);
+            changed = !doneDates.contains(d);
+            if (changed) doneDates.add(d);
         } else {
+            changed = !"done".equals(status);
             status = "done";
         }
         touch();
+        if (changed) fireDoneToggled(true);
     }
 
     public void markUndone() {
-        if (isRecurring()) doneDates.remove(today());
-        else status = "todo";
+        boolean changed;
+        if (isRecurring()) changed = doneDates.remove(today());
+        else {
+            changed = !"todo".equals(status);
+            status = "todo";
+        }
         touch();
+        if (changed) fireDoneToggled(false);
     }
 
     public JSONObject toJson() throws JSONException {

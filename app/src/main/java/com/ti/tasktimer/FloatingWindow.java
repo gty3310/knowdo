@@ -111,9 +111,15 @@ public class FloatingWindow {
     private static String displayTaskId = null;
     private static TaskStore.ChangeListener storeListener = null; // 数据一变就重渲染（v1.6.2）
     private static TextView chatBadge; // 「聊一聊」pill 未读角标（v2.8.0）
+    private static FrameLayout dockWrap; // 吸附态外框：dockView＋右上角未读红点（v2.13.1）
+    private static View dockDot;         // 吸附态未读红点：只亮点不写数字（v2.13.1）
+    private static long lastBadgeMs = 0; // 角标节流对齐（refresh 每 250ms 一轮，不必轮轮重算）
+    private static String lastBadgeKey = null;
     private static final Handler ui = new Handler(Looper.getMainLooper());
     private static final ChatStore.ChangeListener chatListener =
             () -> ui.post(FloatingWindow::refreshChatBadge); // 主线一落账就刷新红点（v2.8.0）
+    private static final ChatStore.ChangeListener seenListener =
+            () -> ui.post(FloatingWindow::refreshChatBadge); // 某场已看变更（打开场/完成切换清零）就对齐角标（v2.13.1）
     private static Runnable pendingSave;
 
     // ---------- 显示对象：当前第一要务 ----------
@@ -217,7 +223,7 @@ public class FloatingWindow {
         float d = c.getResources().getDisplayMetrics().density;
         bodyBox.setVisibility(m == MODE_EDIT ? View.VISIBLE : View.GONE);
         miniBox.setVisibility(m == MODE_MINI ? View.VISIBLE : View.GONE);
-        dockView.setVisibility(m == MODE_DOCK ? View.VISIBLE : View.GONE);
+        if (dockWrap != null) dockWrap.setVisibility(m == MODE_DOCK ? View.VISIBLE : View.GONE);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(m == MODE_EDIT ? Color.argb(240, 24, 36, 31)
                 : m == MODE_MINI ? Color.argb(148, 24, 36, 31)
@@ -312,6 +318,20 @@ public class FloatingWindow {
     }
 
     /** TimerService 的旧入口：统一走 refresh 渲染。 */
+    /**
+     * 悬浮语境的「当前场」（v2.13.1 起单一定义，ChatOverlay 绑场与角标
+     * 计数共用）：正在计时/暂停的任务 → 那个任务的场；否则主线场。
+     * 与 ChatOverlay 打开时绑的场恒一致——角标数的就是窗里能看到的那场。
+     */
+    public static String currentChatSessionKey(Context c) {
+        Display d = resolveDisplay(c);
+        if (d != null && d.task != null
+                && (d.state == ST_RUNNING || d.state == ST_PAUSED)) {
+            return d.task.id;
+        }
+        return ChatStore.MAIN;
+    }
+
     public static void update(Context c, String remainText) {
         refresh(c);
     }
@@ -324,6 +344,7 @@ public class FloatingWindow {
         // 前登记只存在本类的私有标记里、遮罩入口漏置，卡被这里每秒关掉（闪烁）
         if (PauseCard.overlayOpen() && !TimerState.isRunning(c)
                 && PauseCard.openSource() == null) PauseCard.closeOverlay();
+        maybeRefreshChatBadge(c); // 当前场有新消息落账（分神/超时钩子）时角标跟上（v2.13.1）
         Display d = resolveDisplay(c);
         displayTaskId = d.task != null ? d.task.id : null;
         String timeText;
@@ -548,7 +569,10 @@ public class FloatingWindow {
             storeListener = null;
         }
         ChatStore.removeChangeListener(chatListener);
+        ChatStore.removeSeenListener(seenListener);
         chatBadge = null;
+        dockDot = null;
+        dockWrap = null;
         lockShowing = false;
         overlayShowing = false;
         overlayBox = null;
@@ -596,14 +620,32 @@ public class FloatingWindow {
         rootView.setOrientation(LinearLayout.VERTICAL);
 
         // —— 吸附模式：边缘分钟数标签（无按钮，不能暂停） ——
+        // v2.13.1：外包一层 FrameLayout，右上角挂未读红点（当前场未读 ≥1
+        // 亮点、不写数字；显隐由 refreshChatBadge 与数字角标共用一个数）
+        dockWrap = new FrameLayout(c);
+        dockWrap.setVisibility(View.GONE);
         dockView = new TextView(c);
         dockView.setText("25");
         dockView.setTextColor(Color.WHITE);
         dockView.setTextSize(16);
         dockView.setTypeface(dockView.getTypeface(), android.graphics.Typeface.BOLD);
         dockView.setGravity(Gravity.CENTER);
-        dockView.setVisibility(View.GONE);
-        rootView.addView(dockView);
+        dockWrap.addView(dockView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        dockDot = new View(c);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(Color.rgb(217, 75, 58)); // 朱砂红 #D94B3A（与数字角标同色）
+        dotBg.setStroke(Math.max(1, dp(c, 1)), Color.WHITE);
+        dockDot.setBackground(dotBg);
+        FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(dp(c, 9), dp(c, 9));
+        dotLp.gravity = Gravity.TOP | Gravity.END;
+        dotLp.topMargin = dp(c, 1);
+        dotLp.rightMargin = dp(c, 1);
+        dockDot.setLayoutParams(dotLp);
+        dockDot.setVisibility(View.GONE);
+        dockWrap.addView(dockDot);
+        rootView.addView(dockWrap);
 
         // —— 小展开模式：主行（任务名 + 时间 + ▶/⏸ + ✎）＋次行（子任务/暂停信息，小字） ——
         miniBox = new LinearLayout(c);
@@ -1049,31 +1091,49 @@ public class FloatingWindow {
         refresh(c);
         // 未读红点（v2.8.0）：主线落账即刷新角标；先按现行未读数亮一次
         ChatStore.addChangeListener(chatListener);
+        ChatStore.addSeenListener(seenListener);
         refreshChatBadge();
     }
 
     /**
-     * 「聊一聊」pill 未读角标刷新（v2.8.0；v2.12.0 按场存）：与聊聊页签
-     * 角标同一口径——计数是全部场次未读之和（主线那份仍走 unreadMainCount）；
-     * 聊天大窗打开着＝正在看它绑的那场（开窗时已标该场已看），角标先收起；
-     * 大窗没开时按未读数显示/隐藏，数字封顶 99+。
-     * ChatOverlay 开/收大窗时也会调这里，两处显示共用一套清零时机。
+     * 悬浮未读提示刷新（v2.8.0 建；v2.13.1 口径修正，用户亲定）：悬浮语境
+     * 只认当前场——计数只算 currentChatSessionKey 那一场的未读，不再像
+     * v2.12.0 那样数全部场次之和（其他场的未读挂在这里，看得见点不开，
+     * 只添烦；它们留在聊聊页场次列表里，页签角标仍数总数，不动）。
+     * 两处显示共用这一个数：①展开态「聊一聊」钮角标＝当前场未读数字
+     * （封顶 99+）；②吸附态右上角红点＝当前场未读 ≥1 就亮，不写数字。
+     * 聊天大窗打开着＝正在看当前场（开窗时已标该场已看），两处都收起。
+     * ChatOverlay 开/收大窗、主线落账、已看变更都调这里对齐。
      */
     public static void refreshChatBadge() {
-        if (chatBadge == null) return;
-        Context c = chatBadge.getContext();
+        if (chatBadge == null && dockDot == null) return;
+        Context c = chatBadge != null ? chatBadge.getContext()
+                : dockDot != null ? dockDot.getContext() : null;
         if (c == null) return;
-        if (ChatOverlay.isShowing()) {
-            chatBadge.setVisibility(View.GONE);
-            return;
+        String key = currentChatSessionKey(c);
+        lastBadgeKey = key;
+        lastBadgeMs = System.currentTimeMillis();
+        int n = ChatOverlay.isShowing() ? 0 : ChatStore.unreadCount(c, key);
+        if (chatBadge != null) {
+            if (n <= 0) {
+                chatBadge.setVisibility(View.GONE);
+            } else {
+                chatBadge.setText(n > 99 ? "99+" : String.valueOf(n));
+                chatBadge.setVisibility(View.VISIBLE);
+            }
         }
-        int n = ChatSessions.totalUnread(c);
-        if (n <= 0) {
-            chatBadge.setVisibility(View.GONE);
-        } else {
-            chatBadge.setText(n > 99 ? "99+" : String.valueOf(n));
-            chatBadge.setVisibility(View.VISIBLE);
+        if (dockDot != null) {
+            boolean dock = mode(c) == MODE_DOCK;
+            dockDot.setVisibility(dock && n > 0 ? View.VISIBLE : View.GONE);
         }
+    }
+
+    /** refresh() 每 250ms 一轮：角标最多每秒对齐一次，当前场变了立刻对齐。 */
+    private static void maybeRefreshChatBadge(Context c) {
+        if (chatBadge == null && dockDot == null) return;
+        String key = currentChatSessionKey(c);
+        long now = System.currentTimeMillis();
+        if (!key.equals(lastBadgeKey) || now - lastBadgeMs >= 1000) refreshChatBadge();
     }
 
     /** 通用大窗内容盒（BigOverlay 用）：与 lockBox 并列，同一时刻只显一个。 */
@@ -1504,7 +1564,7 @@ public class FloatingWindow {
         bg.setColor(Color.argb(242, 24, 36, 31));
         bg.setCornerRadius(18 * d);
         rootView.setBackground(bg);
-        if (dockView != null) dockView.setVisibility(View.GONE);
+        if (dockWrap != null) dockWrap.setVisibility(View.GONE);
         if (miniBox != null) miniBox.setVisibility(View.GONE);
         if (bodyBox != null) bodyBox.setVisibility(View.GONE);
         if (lockBox != null) lockBox.setVisibility(box == lockBox ? View.VISIBLE : View.GONE);

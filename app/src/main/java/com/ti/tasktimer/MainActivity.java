@@ -169,6 +169,13 @@ public class MainActivity extends Activity {
         refreshChatBadge();
         if (currentTab == TAB_CHAT) rebuildSessionList();
     });
+    // 已看变更（v2.13.1）：任何宿主打开某场清了未读（或完成切换清零）后，
+    // 页签角标与场次列表行数字立刻跟上——以前从场里返回列表数字不消，
+    // 就是缺了这一路刷新（markSeen 本身早已在打开场时调用）
+    private final ChatStore.ChangeListener seenListener = () -> handler.post(() -> {
+        refreshChatBadge();
+        if (currentTab == TAB_CHAT) rebuildSessionList();
+    });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -198,6 +205,7 @@ public class MainActivity extends Activity {
         AppUpdate.checkOnStartup(this);
         // 聊聊未读红点：主线变更时刷新角标，进聊聊页签即清零
         ChatStore.addChangeListener(chatListener);
+        ChatStore.addSeenListener(seenListener);
         refreshChatBadge();
         // 通知点开可直达某个 Tab（习惯提醒 → 知页戒组）
         if (getIntent() != null && getIntent().hasExtra(EXTRA_OPEN_TAB)) {
@@ -238,6 +246,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (yangming != null) AvatarState.unregister(yangming);
         ChatStore.removeChangeListener(chatListener);
+        ChatStore.removeSeenListener(seenListener);
         if (bottomChatBar != null) bottomChatBar.detach();
         super.onDestroy();
     }

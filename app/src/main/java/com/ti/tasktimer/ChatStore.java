@@ -74,6 +74,25 @@ public final class ChatStore {
         }
     }
 
+    // ---------------- 已看状态变更广播（v2.13.1） ----------------
+    // markSeen 是「某场未读清零」的唯一写点（打开场、手动切换任务完成状态
+    // 都汇到这里）；显示未读的宿主（场次列表、页签角标、悬浮角标）订阅本
+    // 广播统一刷新，不再逐入口补——以前列表行数字不跟上就是缺了这一路。
+
+    private static final List<ChangeListener> SEEN_LISTENERS = new ArrayList<>();
+
+    public static void addSeenListener(ChangeListener l) {
+        if (!SEEN_LISTENERS.contains(l)) SEEN_LISTENERS.add(l);
+    }
+
+    public static void removeSeenListener(ChangeListener l) { SEEN_LISTENERS.remove(l); }
+
+    private static void notifySeenChanged() {
+        for (ChangeListener l : new ArrayList<>(SEEN_LISTENERS)) {
+            try { l.onMainChanged(); } catch (Exception ignored) { }
+        }
+    }
+
     /** 主动消息来源的小字标签（没有来源返回 null）。 */
     public static String originLabel(String origin) {
         if (ORIGIN_DISTRACTION.equals(origin)) return Strings.en() ? "While distracted" : "分神时";
@@ -202,6 +221,7 @@ public final class ChatStore {
         e.remove(KEY_SEEN_MAIN);
         e.apply();
         notifyMainChanged();
+        notifySeenChanged();
     }
 
     // ---------------- 主线未读（v1.27.0：聊聊页签红点角标） ----------------
@@ -236,6 +256,7 @@ public final class ChatStore {
     /** 标记主线全部已看（进入聊聊页签时调用，红点清零）。 */
     public static void markMainSeen(Context c) {
         sp(c).edit().putInt(KEY_SEEN_MAIN, load(c, MAIN).size()).apply();
+        notifySeenChanged();
     }
 
     // ---------------- 按场未读（v2.12.0） ----------------
@@ -270,5 +291,6 @@ public final class ChatStore {
     public static void markSeen(Context c, String key) {
         if (MAIN.equals(key)) { markMainSeen(c); return; }
         sp(c).edit().putInt("seen_" + key, load(c, key).size()).apply();
+        notifySeenChanged();
     }
 }

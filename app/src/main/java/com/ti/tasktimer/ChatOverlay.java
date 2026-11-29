@@ -32,9 +32,10 @@ import android.widget.Toast;
  *   App；键盘焦点只在点中输入框时才取——沿用 FloatingWindow.beginEditFocus
  *   的既有口径：平时 FLAG_NOT_FOCUSABLE，输入框 ACTION_DOWN 时才清掉该
  *   flag＋requestFocus＋showSoftInput，点头部栏/收起时再恢复。
- * - 聊天本体直接复用 ChatPanel（与聊聊页签/ChatActivity 同一组件、同一条
- *   ChatStore.MAIN 主线、同一套提案卡），不另写第二份；打开时若有正在
- *   计时/暂停的任务，自动带上它作上下文，改时长/改标题走 update 提案卡。
+ * - 聊天本体直接复用 ChatPanel（与聊聊页签/ChatActivity 同一组件、同一套
+ *   提案卡），不另写第二份；打开时绑「当前场」（FloatingWindow
+ *   .currentChatSessionKey：有正在计时/暂停的任务就归那个任务的场并带它
+ *   作上下文，否则主线场），改时长/改标题走 update 提案卡。
  */
 public final class ChatOverlay {
 
@@ -122,12 +123,12 @@ public final class ChatOverlay {
         col.addView(host, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         panel = new ChatPanel(app, host, false);
-        FloatingWindow.Display d = FloatingWindow.resolveDisplay(app);
-        if (d != null && d.task != null
-                && (d.state == FloatingWindow.ST_RUNNING || d.state == FloatingWindow.ST_PAUSED)) {
-            // v2.12.0：在这个任务上下文里聊，归这个任务的场
-            panel.bindSession(d.task.id);
-            panel.setTaskContext(d.task.id);
+        // v2.12.0：在当前任务上下文里聊，归这个任务的场；v2.13.1：「当前
+        // 场」改走 FloatingWindow 的单一定义，与悬浮角标计数恒一致
+        String sessionKey = FloatingWindow.currentChatSessionKey(app);
+        if (!ChatStore.MAIN.equals(sessionKey)) {
+            panel.bindSession(sessionKey);
+            panel.setTaskContext(sessionKey);
         }
         panel.markSessionSeen();
         chatInput = findEditText(root);
