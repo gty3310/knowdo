@@ -36,6 +36,21 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21300 = new Entry("v2.13.0", "2026-11-29");
+        e21300.add(new Group(s("新功能", "New"),
+                s("「行」页最上方多了今日时段条：从今晨起床到明晨的一整天，一条看全——锁时段、空闲、睡觉照旧，现在把今天排进日程的任务块也画在条上，块里写着任务名",
+                  "The Act page now opens with today's time strip: one strip for the whole day, from this morning's wake-up to tomorrow morning — locked segments, free time and sleep as before, and now today's scheduled task blocks drawn on the strip itself, each labelled with the task's name"),
+                s("做完的任务块压淡，正在做的那块描朱砂边，现在的位置一条红线、过去的时段压灰；点一下条就跳到今天安排页",
+                  "Finished blocks fade, the block of the task you are timing gets a vermilion outline, a red line marks now and the hours behind you sit under a grey wash; tap the strip to jump to the Today Plan page")));
+        e21300.add(new Group(s("改进", "Improved"),
+                s("今天安排页用的是同一条条、同步升级：任务块也上条，正在做的任务同样描朱砂边；条下方的任务卡行照旧",
+                  "The Today Plan page runs the very same strip, upgraded together: task blocks on the strip there too, the running task outlined the same way, and the task card rows below the strip unchanged")));
+        e21300.why = s("你夸今天安排的时段条好——任务排进哪个时段一眼可见；那就把它放到你最常看的「行」页最上方，打开行页先看见今天的全貌",
+                "You praised the Today Plan strip — which slot each task sits in, visible at a glance — so it now sits at the top of the Act page you look at most: open Act and the whole day is the first thing you see");
+        e21300.tryIt = s("更新后打开「行」页看最上方 → 对照条上的任务块和下面的卡片，看排程对不对得上 → 点条跳今天安排页，拖一个锁时段 → 回行页看条跟着变",
+                "After updating, open the Act page and look at the top → compare the blocks on the strip with the cards below and check the schedule lines up → tap the strip to the Today Plan page and drag a locked segment → come back and watch the strip follow");
+        out.add(e21300);
+
         Entry e21200 = new Entry("v2.12.0", "2026-11-29");
         e21200.add(new Group(s("新功能", "New"),
                 s("聊天按场存了：点「聊聊」先看到场次列表——加星的场置顶，其余按今天／昨天／上周／更早分组，每行有标题、时间和最后一句的预览",
