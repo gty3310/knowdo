@@ -36,6 +36,32 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21101 = new Entry("v2.11.1", "2026-11-29");
+        e21101.add(new Group(s("修复", "Fixed"),
+                s("点「改现在的任务」「改今天的安排」会闪退——根子在 v2.6.0 引入的一处落账递归，聊天主线每次存记录都会自己调自己，连发送消息、应用提案卡也一起受影响；已改回正确的存法，这一类闪退一次修净",
+                  "Tapping \"Change current task\" or \"Change today's plan\" crashed the app — the root was a self-recursion in the main-line chat save path introduced in v2.6.0, which also affected sending messages and applying proposal cards; it now saves the right way, and this whole class of crash is fixed at the root")));
+        e21101.add(new Group(s("新功能", "New"),
+                s("设置页里也能聊天了——点头像进设置，底部照样有聊天 bar，和主页是同一条对话，这边打一半的字回主页接着打，不丢",
+                  "You can chat from Settings now — the same bottom chat bar lives there too, on the same conversation; a draft typed in Settings is still there back on the main page")));
+        e21101.add(new Group(s("改进", "Improved"),
+                s("小王阳明的动画大幅放慢：静置时约慢四倍，听你说话、想事情也都慢下来，不再抢注意力",
+                  "Wang Yangming's animations are much slower — idle is about four times slower, and listening and thinking are slowed down too, so he no longer steals your attention"),
+                s("顶部栏加高约一半，头像和页签胶囊都更大更好点",
+                  "The top bar is about half again as tall, with a bigger avatar and bigger tab capsules that are easier to tap"),
+                s("底部聊天 bar 改成悬浮式：四周留边、大圆角、带阴影，像 Notion 那样浮在页面上，不再贴着屏幕边",
+                  "The bottom chat bar floats now — margins on all sides, large rounded corners and a soft shadow, hovering over the page like Notion's instead of hugging the screen edge"),
+                s("悬浮窗的「聊一聊」改成米白气泡按钮，去掉了原来的红色，没看的消息角标还在右上角",
+                  "The floating window's chat button is now a cream bubble button instead of the red pill; the unread badge still sits at its top-right"),
+                s("聊天窗的三档吸附更跟手：拖的时候随手走，甩一下就顺势进上一档或下一档，松手基本不动就吸到最近的一档；拖到喜欢的高度后单击一下拖柄，就把这个高度定成你的中间档",
+                  "The chat layer's three snap heights follow your hand better: a flick moves it up or down a stop, a quiet release settles to the nearest stop, and after dragging to a height you like, a single tap on the handle pins that height as your middle stop"),
+                s("去掉了左上角的三横杠抽屉菜单——账号、语言、外观、帮助、设置这些入口在设置页里都有，不再需要它占地方",
+                  "The top-left hamburger drawer is gone — account, language, appearance, help and settings all live in Settings now, so it no longer takes up space")));
+        e21101.why = s("这一版是你装上 v2.11.0 实测后提的：先把闪退这个硬伤修掉，再把动得太急的动画和几处版式调到不打扰、用着顺手的样子",
+                "This release comes from your hands-on pass over v2.11.0: first the crash, then the too-busy animation and several layout touches, tuned to stay out of your way");
+        e21101.tryIt = s("更新后先点底部 bar 的「改今天的安排」和「改现在的任务」，确认不闪退 → 点头像进设置，在设置里发一句话试试 → 把聊天窗甩上去、再拖到喜欢的高度单击拖柄定住 → 看左上角的小王阳明是不是慢下来了",
+                "After updating, tap \"Change today's plan\" and \"Change current task\" on the bottom bar and confirm no crash → open Settings from the avatar and send a message there → flick the chat layer up, then drag it to a height you like and tap the handle once to pin it → check that the top-left Yangming has slowed down");
+        out.add(e21101);
+
         Entry e21100 = new Entry("v2.11.0", "2026-11-29");
         e21100.add(new Group(s("新功能", "New"),
                 s("左上角的小王阳明活了——他有了十种样子：平时安静站着，打开聊天先翻开本子再认真听你说",
