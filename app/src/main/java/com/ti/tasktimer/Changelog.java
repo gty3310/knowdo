@@ -36,6 +36,18 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21100 = new Entry("v2.11.0", "2026-11-29");
+        e21100.add(new Group(s("新功能", "New"),
+                s("左上角的小王阳明活了——他有了十种样子：平时安静站着，打开聊天先翻开本子再认真听你说",
+                  "The little Wang Yangming in the top-left corner is alive now, with ten animated states: standing by quietly, and opening his notebook when you start a chat, then listening to you"),
+                s("你发消息他先点头再埋头想，回复到了会开口说话；聊天里建好、改好任务，他会拿笔记上一笔；你把任务做完，他就合上本子",
+                  "When you send a message he nods first, then thinks it over; when his reply arrives he speaks; when a task is created or changed in chat he writes it down in his notebook; and when you finish a task he closes the notebook")));
+        e21100.why = s("他是陪你的教练和伙伴，不该只是一张静图；他在干什么，写在动作上，你一眼就知道",
+                "He is your coach and companion, not a static picture — what he is doing is written in his movements, readable at a glance");
+        e21100.tryIt = s("打开知行看左上角 → 点底部「我想…」或进聊聊页签 → 发一句话给他 → 在聊天里让他建一个任务、点应用 → 回行页把一件任务点成完成",
+                "Open KnowDo and watch the top-left corner → tap the bottom chat bar or the Chat tab → send him a message → let him create a task in chat and apply it → mark a task done on the Act page");
+        out.add(e21100);
+
         Entry e21000 = new Entry("v2.10.0", "2026-11-29");
         e21000.add(new Group(s("新功能", "New"),
                 s("左上角多了小王阳明的头像，点它直接进设置",
