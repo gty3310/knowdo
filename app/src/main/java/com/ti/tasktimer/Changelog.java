@@ -36,6 +36,20 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21401 = new Entry("v2.14.1", "2026-11-29");
+        e21401.add(new Group(s("修复", "Fixed"),
+                s("修好「计时中改时长不生效」：以前计时一开始就把当时的时长抄下来定死，之后不管在聊天里说再加 15 分钟、还是在任务里直接改时长，悬浮窗的总时长和结束时刻都还是旧的，到点了结束提醒还会一轮轮反复催；现在改成时长以任务为准——计时中或暂停中改了任务时长，悬浮窗分母、剩余时间和结束时刻立刻跟着变",
+                  "Fixed \"changing the duration mid-timer does nothing\": starting a timer used to freeze a copy of the duration, so neither asking in chat to add 15 minutes nor editing the task's duration changed the floating window's total or the end time — and once the old end time passed, the end reminder kept nagging round after round. The task's duration is now the single source of truth: change it while a timer is running or paused and the floating total, the remaining time and the end moment move with it at once"),
+                s("已经到点、结束页已经弹出来了，这时候再加时间：结束页会收起来、反复催的提醒停掉，接着按新时长继续计时；把时长改小改到已经过了点，则照常走结束流程、只催一轮",
+                  "If the timer has already ended and the end page is up, adding time now folds the end page away, stops the repeated nagging and keeps timing toward the new total; shrinking the duration to a point already passed runs the normal end flow, with a single round of reminders"),
+                s("检查页里临时加时和改任务的计划时长从此分开记账：先加了时、再改计划，两边叠加、互不冲掉；带子任务的任务改子任务分钟的老路（队列重建）不受影响",
+                  "One-off extensions from the check page and edits to the task's planned duration are now kept in separate ledgers: extend first and then change the plan, and the two stack instead of overwriting each other. Subtask-driven queue rebuilds work exactly as before")));
+        e21401.why = s("时长在软件里其实存了两份：任务里一份、计时器开跑时抄走一份。抄走那份之后就再没人管它，改任务等于改了一份没人看的账——这就是悬浮窗和任务对不上的全部原因。这一版不给每个改时长的入口逐个打补丁，而是加了一条统一对账：任务时长一变，正在跑的计时按差值平移过去，所有入口（聊天提案、软件里改、另一台设备改）都走这一条路",
+                "The duration effectively lived in two places: on the task, and in a copy the timer took when it started. Nothing ever updated that copy afterwards, so editing the task edited a ledger nobody was reading — the whole reason the floating window and the task disagreed. Instead of patching every duration-editing entry point one by one, this release adds a single reconciliation: whenever the task's duration changes, the running timer shifts by the difference, and every entry point — chat proposals, in-app edits, edits synced from another device — flows through that one path");
+        e21401.tryIt = s("随便开一个任务开始计时，在悬浮窗的聊天里说「再加 15 分钟」并应用：悬浮窗上的总时长应当立刻变大、剩余时间跟着跳上去；再到任务里把时长改小一点，分母也应当立刻变小。要是已经到点、结束页弹出来了，再加一次时间，结束页应当收起来接着计时",
+                "Start timing any task, then in the floating window's chat ask to add 15 minutes and apply it: the floating total should grow at once and the remaining time jump up with it. Then edit the task's duration down a little and watch the total shrink just as immediately. Or let a timer run out so the end page appears, then add time — the end page should fold away and timing continue");
+        out.add(e21401);
+
         Entry e21400 = new Entry("v2.14.0", "2026-11-29");
         e21400.add(new Group(s("新增", "New"),
                 s("聊天里的回复现在按 Markdown 排版：标题、粗体、列表、表格、代码块、引文都正常显示，不再是一堆竖线和星号符号；排版只在显示时做，存下来的原文一字不动，回复一边生成一边排版也不会乱",
