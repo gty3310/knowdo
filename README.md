@@ -47,10 +47,11 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.12.0)
+## Features (Android, v2.13.0)
 
-Current version: **v2.12.0**.
+Current version: **v2.13.0**.
 
+- **Today's time strip on the Act page (v2.13.0)** — the day strip from the Today Plan page now sits at the top of the Act page in both card and list layouts: locked segments, free time and sleep, plus today's scheduled task blocks drawn on the strip itself with their names — finished ones faded, the block of the task you are timing outlined in vermilion, past hours under a grey wash and a red line at now. Tap the strip to open the Today Plan page.
 - **Chat kept by session (v2.12.0)** — the Chat tab opens on a session list: starred sessions pinned on top, the rest grouped by Today / Yesterday / Last week / Earlier, each row with its title, time, a preview of the last line, an unread dot and a star button. Every task has a session of its own — explaining a distraction flag and picking the next step after finishing land under that task's name — and chats that belong to no task live in the standing "Just chatting" session. The demo sessions are merged into the same list (badged, long-press to delete), any session can be starred, and opening one lets you read back and continue right there. The Chat tab and floating-pill unread badges now sum unread lines across all sessions, and opening a session clears only its own unread.
 - **Crash fix + a calmer, hand-tuned shell (v2.11.1)** — the crash on \"Change current task\" / \"Change today's plan\" is fixed at the root (a self-recursion in the main-line chat save path dating from v2.6.0, which also sat under sending messages and applying proposal cards). The avatar animations are much slower (idle about 4\u00d7), the top bar is about half again as tall with a bigger avatar and capsules, the bottom chat bar floats with margins, big corners and a shadow, the floating window's chat button is a cream bubble instead of the red pill, Settings has the same chat bar with drafts shared with the main page, the chat layer's three snap stops follow flicks and let you pin your own middle stop with a tap on the handle, and the top-left hamburger drawer is gone (everything it held lives in Settings).
 - **The assistant avatar is alive (v2.11.0)** — the top-left Wang Yangming is no longer a still picture: ten animated states (idle, listening, thinking, talking, opening the notebook, nodding, writing, on the laptop, the big book, closing the book) follow what is really happening — he opens his notebook when you start a chat, nods when you send a message, thinks while he works on the reply, speaks when it arrives, writes when a task is created or changed in chat, and closes the notebook when you finish a task. Playback pauses in the background to save power.
@@ -134,6 +135,16 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.13.0 — 2026-11-29
+
+**Why:** You praised the Today Plan page's time strip — which slot each task sits in, visible at a glance — so the same strip now sits at the top of the Act page: open Act and the whole day is the first thing you see. Build commit `87fdee9` · [compare v2.12.0...v2.13.0](https://github.com/gty3310/knowdo/compare/v2.12.0...v2.13.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
+
+**New**
+- **Today's time strip on top of the Act page.** One shared renderer (DayStrip) draws the strip on both pages from the same data with the same rules: locked segments, free gaps and the sleep block as before — and now today's scheduled task blocks on the strip itself, each labelled with the task's name (names from 8 minutes of axis width up; shorter blocks still draw), laid over the locked segments. Finished blocks fade to 45% alpha; the block of the task currently being timed gets a 2dp vermilion outline on the top layer; past hours sit under a grey wash with a red now-line. The axis runs from this morning's wake-up across 1440 minutes, with a scale row (wake time / 12:00 / 18:00 / tomorrow's wake time). Tap the strip to jump to the Today Plan page. Both Act layouts (cards and list) show it; it adds about 43dp at the top.
+- **The Today Plan page upgraded in place.** It uses the identical renderer — task blocks and the running-task outline appear there too — while its drag-to-create/move locked-segment touch layer, draft view and the task card rows below the strip are untouched.
+
+Not verified on a real device: rendering in both Act layouts, whether the strip's blocks line up with the card rows' schedule, legibility where a task block overlaps a same-named locked segment, the finished-block fade stacked with the past-hours wash, the Today Plan drag regression, and first-draw timing when switching back to the Act tab all need a device pass. If anything is wrong, roll back to v2.12.0. Data changes: none.
+
 ### v2.12.0 — 2026-11-29
 
 **Why:** Your organising rule: every task is one conversation, and scene-triggered chats file under that task too — to find an old conversation later, just recall which job it belonged to. Build commit `f1c8842` · [compare v2.11.1...v2.12.0](https://github.com/gty3310/knowdo/compare/v2.11.1...v2.12.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
@@ -168,17 +179,6 @@ Not verified on a real device: whether session filing lands where it should, lis
 - **Drawer removed.** The top-left hamburger and its drawer are gone; account, language, appearance and help were verified to have the same homes inside Settings before removal.
 
 Not verified on a real device: the crash fix is proven at code level (root cause read in the source, introducing commit checked in git history, build and dex bytes verified) but **not run** — this VM has no KVM and the x86_64 emulator requires hardware acceleration, so the attempt log is archived and the fix is not claimed as run-verified; please tap the two quick actions first after updating. Top-bar layout, floating-bar shadow and keyboard geometry, the Settings chat bar across settings sub-pages, snap feel and pinning, and the slowed animation's look also need a device pass. If anything is wrong, roll back to v2.11.0. Data changes: none.
-
-### v2.11.0 — 2026-11-29
-
-**Why:** He is your coach and companion, not a static picture — what he is doing is written in his movements, readable at a glance. Build commit `34a02e4` · [compare v2.10.0...v2.11.0](https://github.com/gty3310/knowdo/compare/v2.10.0...v2.11.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**New**
-- **Ten animated states for the top-left avatar.** Idle by default; opening the bottom chat bar or the Chat tab plays the notebook opening, then settles into listening (notebook in hand, pen ready, facing you); sending a message plays a nod, then thinking while the reply is being worked on; an arriving reply speaks for a few seconds, a failed one quietly returns to base; a task created or changed in chat plays writing; marking a task done on the Act page plays closing the notebook. The artwork is the user's settled young 3D portrait series, converted from GIF to animated WebP (256×256, 41–60 frames, ≤390KB each, ~2.7MB total) and played with the platform's native AnimatedImageDrawable inside the same 40dp circle.
-- **A small state bus behind it.** Five real event points (message sent, reply arrived, reply failed, task written from chat, task completed) drive the state machine; playback stops when the app leaves the foreground and resumes on return, and one-shot states fired while invisible are dropped rather than queued.
-- **Honest gaps.** The laptop and big-book states ship in the package with an internal API ready, but no trigger is wired this release — there is no natural event for them yet, and none was faked. Schedule-proposal applies, task deletions, live-card edit saves and the check-page completion points are likewise not wired.
-
-Not verified on a real device: animation smoothness and first-frame delay for these WebPs, state-switch timing and fallbacks, how readable the motions are at 40dp, whether the top row jitters, the background pause's power effect, dark-mode look, and the API 26/27 fallback (static avatar, state machine still runs) all need a device pass. The package grows by ~2.7MB over v2.10.0, matching the artwork total. If anything is wrong, roll back to v2.10.0. Data changes: none.
 
 ## Build
 
