@@ -47,11 +47,11 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.13.0)
+## Features (Android, v2.13.1)
 
-Current version: **v2.13.0**.
+Current version: **v2.13.1**.
 
-- **Today's time strip on the Act page (v2.13.0)** — the day strip from the Today Plan page now sits at the top of the Act page in both card and list layouts: locked segments, free time and sleep, plus today's scheduled task blocks drawn on the strip itself with their names — finished ones faded, the block of the task you are timing outlined in vermilion, past hours under a grey wash and a red line at now. Tap the strip to open the Today Plan page.
+- **Floating unread minds the current task only (v2.13.1)** — the floating window's badge now counts unread in the session of the task you are on, not every session summed: other tasks' messages stay in the Chat tab's session list instead of dangling where you can see but never open them. Opening a session and coming back clears its count in the list at once, marking a task done (or un-done) clears that task's unread too, and the docked mini window shows a plain red dot — no number — while the current task has anything unread.\n- **Today's time strip on the Act page (v2.13.0)** — the day strip from the Today Plan page now sits at the top of the Act page in both card and list layouts: locked segments, free time and sleep, plus today's scheduled task blocks drawn on the strip itself with their names — finished ones faded, the block of the task you are timing outlined in vermilion, past hours under a grey wash and a red line at now. Tap the strip to open the Today Plan page.
 - **Chat kept by session (v2.12.0)** — the Chat tab opens on a session list: starred sessions pinned on top, the rest grouped by Today / Yesterday / Last week / Earlier, each row with its title, time, a preview of the last line, an unread dot and a star button. Every task has a session of its own — explaining a distraction flag and picking the next step after finishing land under that task's name — and chats that belong to no task live in the standing "Just chatting" session. The demo sessions are merged into the same list (badged, long-press to delete), any session can be starred, and opening one lets you read back and continue right there. The Chat tab and floating-pill unread badges now sum unread lines across all sessions, and opening a session clears only its own unread.
 - **Crash fix + a calmer, hand-tuned shell (v2.11.1)** — the crash on \"Change current task\" / \"Change today's plan\" is fixed at the root (a self-recursion in the main-line chat save path dating from v2.6.0, which also sat under sending messages and applying proposal cards). The avatar animations are much slower (idle about 4\u00d7), the top bar is about half again as tall with a bigger avatar and capsules, the bottom chat bar floats with margins, big corners and a shadow, the floating window's chat button is a cream bubble instead of the red pill, Settings has the same chat bar with drafts shared with the main page, the chat layer's three snap stops follow flicks and let you pin your own middle stop with a tap on the handle, and the top-left hamburger drawer is gone (everything it held lives in Settings).
 - **The assistant avatar is alive (v2.11.0)** — the top-left Wang Yangming is no longer a still picture: ten animated states (idle, listening, thinking, talking, opening the notebook, nodding, writing, on the laptop, the big book, closing the book) follow what is really happening — he opens his notebook when you start a chat, nods when you send a message, thinks while he works on the reply, speaks when it arrives, writes when a task is created or changed in chat, and closes the notebook when you finish a task. Playback pauses in the background to save power.
@@ -135,6 +135,20 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.13.1 — 2026-11-29
+
+**Why:** When you are heads-down on one task inside another app, the floating window should mind that one task only; other tasks' messages you could see but never open were pure annoyance — unread is now scoped to the session you are in. Build commit `2a8d4d4` · [compare v2.13.0...v2.13.1](https://github.com/gty3310/knowdo/compare/v2.13.0...v2.13.1) · full notes in [CHANGELOG.md](CHANGELOG.md).
+
+**Fixed**
+- **The floating badge counts the current session only.** One shared definition decides which session the floating layer is on (the task being timed or paused, otherwise the main line); the pill badge counts that session's unread and the overlay binds the same session. This corrects v2.12.0's all-sessions sum on the floating side; the Chat tab badge still sums all sessions, next to the session list where each is reachable. The badge also catches up when a proactive line lands in the current session, throttled inside the existing refresh tick.
+- **Session-list counts clear when you come back.** Marking a session seen now broadcasts a seen-change; the session list, the tab total and the floating badge/dot all follow, whichever entry point you opened the session from.
+- **Toggling done clears the task's unread.** The hook sits on the one state-change point every manual done/un-done path passes through (sync and rollover deserialisation do not), fires only on a real change, and marks that task's session seen.
+
+**New**
+- **A red dot on the docked mini window.** Top-right of the docked tab: lit while the current task's session has unread, out when read — a dot only, no number. The expanded pill keeps its numeric badge for the current session.
+
+Not verified on a real device, and not run in an emulator: this is a bug-fix release, so by the house rule it should have had an emulator pass — the VM has no KVM and both attempts failed to boot (logs kept with the release report), so nothing here is claimed as runtime-verified. Device checks needed: the badge staying put while another task collects messages, the list count vanishing on return, done-toggle clearing, and the dock dot's position. If anything is wrong, roll back to v2.13.0. Data changes: none.
+
 ### v2.13.0 — 2026-11-29
 
 **Why:** You praised the Today Plan page's time strip — which slot each task sits in, visible at a glance — so the same strip now sits at the top of the Act page: open Act and the whole day is the first thing you see. Build commit `87fdee9` · [compare v2.12.0...v2.13.0](https://github.com/gty3310/knowdo/compare/v2.12.0...v2.13.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
@@ -159,26 +173,6 @@ Not verified on a real device: rendering in both Act layouts, whether the strip'
 - **Unread counts span sessions.** The Chat tab badge and the floating pill badge sum unread lines across all real sessions (demos excluded); entering the tab no longer marks the main line seen — opening a session clears only that session's unread.
 
 Not verified on a real device: whether session filing lands where it should, list grouping and starring, continuing a session and where its new lines are saved, the cross-session unread sum, and how demo deletion interacts with Settings' "Clear chat history" all need a device pass. Older sessions discovered without timestamps first appear under Today and settle into real activity order afterwards. If anything is wrong, roll back to v2.11.1. Data changes: none in the cloud; chat histories stay on-device as before, with a new local session index.
-
-### v2.11.1 — 2026-11-29
-
-**Why:** This release comes from your hands-on pass over v2.11.0: first the crash, then the too-busy animation and several layout touches, tuned to stay out of your way. Build commit `2b6de04` · [compare v2.11.0...v2.11.1](https://github.com/gty3310/knowdo/compare/v2.11.0...v2.11.1) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**Fixed**
-- **The quick-action crash.** \"Change current task\" and \"Change today's plan\" crashed the app every time. The cause was in the chat layer, not the buttons: the main-line save path called itself (introduced in the v2.6.0 session refactor), so any main-line save — those two actions, sending a message, applying a proposal card — recursed until the stack gave out. It now calls the correct save routine, and the whole class of crash is fixed at the root.
-
-**New**
-- **Chat inside Settings.** Settings hosts the same bottom chat bar on the same conversation; the main-line draft is saved as you type and restored by whichever host you open next, so a half-typed message survives moving between the main page, Settings and the Chat tab.
-
-**Improved**
-- **A slower Yangming.** Frame durations of the ten animated WebPs were lengthened in place (no re-encode): idle runs about four times slower, listening / thinking / talking three times, the one-shot motions two times, the nod one and a half.
-- **A taller top bar.** The top row grows from ~54dp to ~80dp; avatar 40 \u2192 56dp, tab icons 20 \u2192 24dp, labels 13 \u2192 15sp, unread badge scaled along.
-- **A floating chat bar.** In its resting state the bottom bar keeps 12dp margins, 24dp corners and a deeper shadow, hovering over the page Notion-style; half and full states stay full-width as before.
-- **A calmer floating chat button.** Cream background, ink bubble icon and label; the red fill is gone, the unread badge stays.
-- **Snap stops with a feel for flicks.** Releasing the chat layer now reads your flick velocity: a flick moves a stop up or down, a quiet release settles to the nearest stop. Drag to a height you like and tap the handle once to pin it as your middle stop.
-- **Drawer removed.** The top-left hamburger and its drawer are gone; account, language, appearance and help were verified to have the same homes inside Settings before removal.
-
-Not verified on a real device: the crash fix is proven at code level (root cause read in the source, introducing commit checked in git history, build and dex bytes verified) but **not run** — this VM has no KVM and the x86_64 emulator requires hardware acceleration, so the attempt log is archived and the fix is not claimed as run-verified; please tap the two quick actions first after updating. Top-bar layout, floating-bar shadow and keyboard geometry, the Settings chat bar across settings sub-pages, snap feel and pinning, and the slowed animation's look also need a device pass. If anything is wrong, roll back to v2.11.0. Data changes: none.
 
 ## Build
 
