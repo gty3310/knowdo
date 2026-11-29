@@ -36,6 +36,27 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21200 = new Entry("v2.12.0", "2026-11-29");
+        e21200.add(new Group(s("新功能", "New"),
+                s("聊天按场存了：点「聊聊」先看到场次列表——加星的场置顶，其余按今天／昨天／上周／更早分组，每行有标题、时间和最后一句的预览",
+                  "Chat is kept by session now: the Chat tab opens on a session list — starred sessions pinned on top, the rest grouped by Today / Yesterday / Last week / Earlier, each row with its title, time and a preview of the last line"),
+                s("每个任务有自己的一场：被判分神来解释、做完一个任务选下一步，这些对话都归到那个任务名下，不再全挤在一条主线里",
+                  "Every task has a session of its own: explaining a distraction flag and picking the next step after finishing land under that task's name instead of piling into one main line"),
+                s("没挂在任务上的随便聊，归常驻场「随便聊聊」，随时点进去接着聊",
+                  "Chats that belong to no task live in the standing \"Just chatting\" session — open it any time and carry on"),
+                s("之前的演示场次并进了同一个列表，带「演示」标，长按可以删",
+                  "The earlier demo sessions are merged into the same list, badged as demos, and a long press removes one for good"),
+                s("每一场都能加星，点进任何一场都能回看、续聊，新说的话就落进那一场",
+                  "Any session can be starred, and opening one lets you read back and continue — new lines land in that session")));
+        e21200.add(new Group(s("改进", "Improved"),
+                s("聊聊页签和悬浮窗小窗上的未读角标，改成数全部场次的未读之和；进页签先看列表，打开哪一场才清哪一场的未读",
+                  "The unread badges on the Chat tab and the floating window's chat button now count unread lines across all sessions; entering the tab shows the list first, and opening a session clears only that session's unread")));
+        e21200.why = s("你定的组织法：每一个任务就是一个对话，场景里触发的对话也归到那个任务下——日后找一段旧对话，先想它是哪件事的就行",
+                "Your organising rule: every task is one conversation, and scene-triggered chats file under that task too — to find an old conversation later, just recall which job it belonged to");
+        e21200.tryIt = s("更新后点「聊聊」看场次列表 → 给最常回看的一场加星 → 点开一个任务的场续聊一句 → 下次被判分神时去解释，回列表看那段对话是不是落进了那个任务名下",
+                "After updating, open Chat and look at the session list → star the session you revisit most → open a task's session and continue it with one line → next time a distraction flag asks for an explanation, check afterwards that the exchange landed under that task");
+        out.add(e21200);
+
         Entry e21101 = new Entry("v2.11.1", "2026-11-29");
         e21101.add(new Group(s("修复", "Fixed"),
                 s("点「改现在的任务」「改今天的安排」会闪退——根子在 v2.6.0 引入的一处落账递归，聊天主线每次存记录都会自己调自己，连发送消息、应用提案卡也一起受影响；已改回正确的存法，这一类闪退一次修净",
