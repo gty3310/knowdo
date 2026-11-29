@@ -228,6 +228,25 @@ public final class Strings {
     public static String actUnfinished() { return s("未完成还剩 ", "Unfinished "); }
     public static String actTodayLeft() { return s("今天还剩 ", "Left today "); }
     public static String actOverPlan() { return s("排超了", "Over-planned"); }
+    // 行页改版：页头统计合并一行＋卡片展开编辑器＋更早已完成折叠条
+    public static String actMustLeft() { return s("必做还剩 ", "Must-do left "); }
+    public static String actAllLeft() { return s("全部还剩 ", "All left "); }
+    public static String actEarlierDone(int n) {
+        return en ? "Earlier done · " + n + " (tap to load)"
+                  : "更早已完成的任务 · " + n + " 件，点开加载";
+    }
+    public static String actFieldTitle() { return s("标题", "Title"); }
+    public static String actFieldNote() { return s("备注", "Note"); }
+    public static String actFieldDesc() { return s("说明", "Description"); }
+    public static String actDescEmpty() { return s("无说明，点这里写", "No description — tap to write"); }
+    public static String actExpandFull() { return s("展开全文", "Show all"); }
+    public static String actCollapse() { return s("收起", "Collapse"); }
+    public static String actFieldDeadline() { return s("截止", "Due"); }
+    public static String actFieldScenarios() { return s("情景", "Contexts"); }
+    public static String actFieldFocus() { return s("专注", "Focus"); }
+    public static String actFieldPriority() { return s("重要性", "Priority"); }
+    public static String actFieldRepeat() { return s("重复", "Repeat"); }
+    public static String actFieldAlarmMode() { return s("提醒方式", "Alarm"); }
     public static String actUsed() { return s("已用 ", "Used "); }
     public static String actLeft() { return s("还剩 ", "Left "); }
     public static String actScheduled() { return s("已排 ", "At "); }
