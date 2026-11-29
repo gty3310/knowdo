@@ -47,10 +47,11 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.13.1)
+## Features (Android, v2.13.2)
 
-Current version: **v2.13.1**.
+Current version: **v2.13.2**.
 
+- **Chat builds tasks reliably now (v2.13.2)** — before replying, the assistant judges your line in steps: creating a task, changing a plan, or just chatting. Task intent goes straight to a proposal card — no breakdown essay first, and a complex one-liner with subtasks becomes one create card carrying them. Small format slips in a proposal are repaired before acceptance, and if a card still fails, the message says so and offers a Regenerate button instead of failing silently.
 - **Floating unread minds the current task only (v2.13.1)** — the floating window's badge now counts unread in the session of the task you are on, not every session summed: other tasks' messages stay in the Chat tab's session list instead of dangling where you can see but never open them. Opening a session and coming back clears its count in the list at once, marking a task done (or un-done) clears that task's unread too, and the docked mini window shows a plain red dot — no number — while the current task has anything unread.\n- **Today's time strip on the Act page (v2.13.0)** — the day strip from the Today Plan page now sits at the top of the Act page in both card and list layouts: locked segments, free time and sleep, plus today's scheduled task blocks drawn on the strip itself with their names — finished ones faded, the block of the task you are timing outlined in vermilion, past hours under a grey wash and a red line at now. Tap the strip to open the Today Plan page.
 - **Chat kept by session (v2.12.0)** — the Chat tab opens on a session list: starred sessions pinned on top, the rest grouped by Today / Yesterday / Last week / Earlier, each row with its title, time, a preview of the last line, an unread dot and a star button. Every task has a session of its own — explaining a distraction flag and picking the next step after finishing land under that task's name — and chats that belong to no task live in the standing "Just chatting" session. The demo sessions are merged into the same list (badged, long-press to delete), any session can be starred, and opening one lets you read back and continue right there. The Chat tab and floating-pill unread badges now sum unread lines across all sessions, and opening a session clears only its own unread.
 - **Crash fix + a calmer, hand-tuned shell (v2.11.1)** — the crash on \"Change current task\" / \"Change today's plan\" is fixed at the root (a self-recursion in the main-line chat save path dating from v2.6.0, which also sat under sending messages and applying proposal cards). The avatar animations are much slower (idle about 4\u00d7), the top bar is about half again as tall with a bigger avatar and capsules, the bottom chat bar floats with margins, big corners and a shadow, the floating window's chat button is a cream bubble instead of the red pill, Settings has the same chat bar with drafts shared with the main page, the chat layer's three snap stops follow flicks and let you pin your own middle stop with a tap on the handle, and the top-left hamburger drawer is gone (everything it held lives in Settings).
@@ -135,6 +136,19 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.13.2 — 2026-11-29
+
+**Why:** A simple line created a task but a complex one could not: faced with complexity the model wrote an essay first, and the proposal block either never appeared or was silently discarded for a format slip — you saw a long reply, no card, and no sign anything had failed. Build commit `bedc93a` · [compare v2.13.1...v2.13.2](https://github.com/gty3310/knowdo/compare/v2.13.1...v2.13.2) · full notes in [CHANGELOG.md](CHANGELOG.md).
+
+**Improved**
+- **Step-wise intent, card straight away.** The proposal instructions now open with a thinking routine: judge the intent (create / edit / schedule / chat), pick the matching mode, then write. In task mode the card comes out immediately with at most one line of text; subtask splits live inside the card's subtasks, and a worked create-with-subtasks example joins the existing update one. Several independent asks still arrive as one batch card.
+
+**Fixed**
+- **Failed cards say so, with a way back.** When a proposal fence appears but no valid proposal survives (broken JSON, failed validation, or an unclosed fence from a truncated reply), the saved message carries a “this card did not come out” line and a Regenerate button that resends your last line through the exact same send path as the send button. Read-only panels (demo sessions) never show the button.
+- **Tolerant proposal parsing.** Before validation, a repair pass strips BOM/zero-width characters, extracts the first brace-balanced JSON object from mixed fence text, and drops trailing commas — structure characters only, string contents untouched, and the repaired JSON still faces every existing semantic check. The repair function was exercised on the desktop JVM with six cases, all passing.
+
+Not verified on a real device, and not run in an emulator: this is a bug-fix release, so by the house rule it should have had an emulator pass — the VM has no KVM and both attempts failed to boot (logs kept with the release report), so nothing here is claimed as runtime-verified. The prompt change in particular can only be judged against the live model chain on a device. Device checks needed: a complex one-liner creating a task with subtasks, the failure note plus Regenerate when a card cannot be made, batch creation and streaming display not regressing. If anything is wrong, roll back to v2.13.1. Data changes: none (one new optional flag on locally stored chat messages; old records read as before).
+
 ### v2.13.1 — 2026-11-29
 
 **Why:** When you are heads-down on one task inside another app, the floating window should mind that one task only; other tasks' messages you could see but never open were pure annoyance — unread is now scoped to the session you are in. Build commit `2a8d4d4` · [compare v2.13.0...v2.13.1](https://github.com/gty3310/knowdo/compare/v2.13.0...v2.13.1) · full notes in [CHANGELOG.md](CHANGELOG.md).
@@ -158,21 +172,6 @@ Not verified on a real device, and not run in an emulator: this is a bug-fix rel
 - **The Today Plan page upgraded in place.** It uses the identical renderer — task blocks and the running-task outline appear there too — while its drag-to-create/move locked-segment touch layer, draft view and the task card rows below the strip are untouched.
 
 Not verified on a real device: rendering in both Act layouts, whether the strip's blocks line up with the card rows' schedule, legibility where a task block overlaps a same-named locked segment, the finished-block fade stacked with the past-hours wash, the Today Plan drag regression, and first-draw timing when switching back to the Act tab all need a device pass. If anything is wrong, roll back to v2.12.0. Data changes: none.
-
-### v2.12.0 — 2026-11-29
-
-**Why:** Your organising rule: every task is one conversation, and scene-triggered chats file under that task too — to find an old conversation later, just recall which job it belonged to. Build commit `f1c8842` · [compare v2.11.1...v2.12.0](https://github.com/gty3310/knowdo/compare/v2.11.1...v2.12.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**New**
-- **A session list on the Chat tab.** Starred sessions pinned on top, the rest grouped by Today / Yesterday / Last week / Earlier on the 04:00 logical day; each row shows title, time, a preview of the last line, an unread dot and a star button. The old top-right "Chat history" chip and the embedded main-line panel are gone — the list is the Chat tab's first screen now.
-- **One session per task.** Distraction explanations and end-of-task next-step chats land in the session named after that task; the floating chat window and the end pages bind to the current task's session, and the bottom bar's "Change current task" opens that session before showing the card. Older per-task histories (the v1.22/1.23 keys) become sessions as they are, with no migration.
-- **A standing "Just chatting" session.** Chats that belong to no task live there under a fixed title, ready to continue at any time.
-- **Demo sessions merged in.** The demo chats join the same list with a demo badge; a long press deletes one for good, and a demo can be starred from its read-only page too.
-
-**Improved**
-- **Unread counts span sessions.** The Chat tab badge and the floating pill badge sum unread lines across all real sessions (demos excluded); entering the tab no longer marks the main line seen — opening a session clears only that session's unread.
-
-Not verified on a real device: whether session filing lands where it should, list grouping and starring, continuing a session and where its new lines are saved, the cross-session unread sum, and how demo deletion interacts with Settings' "Clear chat history" all need a device pass. Older sessions discovered without timestamps first appear under Today and settle into real activity order afterwards. If anything is wrong, roll back to v2.11.1. Data changes: none in the cloud; chat histories stay on-device as before, with a new local session index.
 
 ## Build
 
