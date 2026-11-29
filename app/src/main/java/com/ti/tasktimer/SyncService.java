@@ -68,6 +68,8 @@ public class SyncService extends Service {
     private void tick() {
         SupaRealtime.ensure(this, rtListener);
         sbReconcile(null);
+        // 睡眠重试：昨晚没读全时按 +30 分/+1 小时/每小时节奏静默补读（SleepRetry 内部自守卫）
+        try { SleepRetry.tick(this); } catch (Exception ignored) { }
     }
 
     // ---------------- Realtime 推送 + 30 秒对账 ----------------

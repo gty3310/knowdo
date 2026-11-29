@@ -497,6 +497,9 @@ public final class HealthStore {
                 // 但异常必须留痕（v2.0.1），不许再静默吞掉
                 recordHealthError(app, e);
             } finally {
+                // 睡眠重试挂钩：每条刷新路径（晨间/今天页/设置手动/重试自身）
+                // 收尾都过同一完成判定，没读全由 SleepRetry 排下一轮
+                try { SleepRetry.onRefreshDone(app); } catch (Exception ignored) { }
                 if (done != null) done.run();
             }
         }).start();
