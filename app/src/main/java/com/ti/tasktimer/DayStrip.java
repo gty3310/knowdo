@@ -29,6 +29,12 @@ import java.util.List;
  * 朱砂边——原条只有锁时段、没有任务块，这层让「现在正在做的事排在哪」在条上
  * 也能一眼看到。没有排程块就不画，不另造数据。
  *
+ * v2.13.0 续作再补一层：把今日排程的全部任务块画上条（块内写任务名）——用户
+ * 定这版的原话是「任务被安排进哪个时间段，要能在时段条上看到」，只画锁时段
+ * 兑现不了这句。数据源与安排页任务卡行同源同读法；任务块画在锁时段分段之上
+ * （锁时段是底、任务是主角），过去灰罩之下（过去的块随全轴一同压淡）；已完成
+ * 的块再压一层 alpha 变淡。安排页条下原有的任务卡行不动。
+ *
  * 本类只负责画；今天安排页的拖拽建/移锁时段触摸层仍留在该页自己手里。
  */
 public final class DayStrip {
@@ -116,6 +122,43 @@ public final class DayStrip {
             strip.addView(seg, lp);
         }
         int wake = DayAvail.wakeMin(c);
+        // 排程任务块（v2.13.0 续作新增）：今日排程的每一块都画上条，块内写任务
+        // 名。数据源与今天安排页任务卡行同源同读法（latestSchedule＋blocksOf）。
+        // 安排页任务卡没有按块配色的规则，这里用墨青黑浅底＋墨字：浅色下比锁时
+        // 段底深一档、深色下比锁时段底浅一档，保证任务块压在锁时段之上时仍分得
+        // 清。画在过去灰罩之下——过去的块随全轴一同压淡；已完成的块另压 alpha。
+        // 轴宽 <2 分钟不画；2–8 分钟只画块身不写名（与分段 ≥8 分钟才成段的既有
+        // 窄段阈值一致），≥8 分钟写名、放不下走尾部截断。
+        JSONObject sch0 = SyncManager.latestSchedule(c);
+        List<LocalAutoScheduler.Block> blocks =
+                LocalAutoScheduler.blocksOf(sch0, TaskItem.today());
+        if (!blocks.isEmpty()) {
+            TaskStore store = new TaskStore(c);
+            for (LocalAutoScheduler.Block b : blocks) {
+                TaskItem t = store.byId(b.taskId);
+                if (t == null || t.deleted) continue;
+                int bs = Math.max(0, b.startMin - wake);
+                int be = Math.min(1440, b.endMin - wake);
+                if (be - bs < 2) continue;
+                TextView blk = new TextView(c);
+                blk.setTextSize(9);
+                blk.setGravity(Gravity.CENTER);
+                blk.setSingleLine(true);
+                blk.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                if (be - bs >= 8) blk.setText(t.title);
+                blk.setTextColor(Ui.text(c));
+                blk.setBackground(round(c, Ui.dark(c)
+                        ? Color.rgb(96, 110, 100) : Color.rgb(198, 208, 196), 6));
+                if (t.isDoneToday()) blk.setAlpha(0.45f);
+                blk.setClickable(false);
+                blk.setFocusable(false);
+                FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                        Math.max(dp(c, 6), (int) ((be - bs) * (long) w / 1440)), dp(c, 16));
+                blp.leftMargin = (int) (bs * (long) w / 1440);
+                blp.topMargin = dp(c, 3);
+                strip.addView(blk, blp);
+            }
+        }
         // 现在标记（v1.46.0）：整日轴保留，轴上现在之前压一层半透明灰，
         // 现在位置画一条朱砂红竖线。两层都不可点击/不可聚焦，不挡容器触摸。
         int nowAxis = Math.max(0, Math.min(1440,
