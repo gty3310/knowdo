@@ -36,6 +36,20 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21600 = new Entry("v2.16.0", "2026-11-29");
+        e21600.add(new Group(s("新功能", "New"),
+                s("点头像不再直进设置，先见到小王阳明本人：大头像、名字和状态行，下面三签——档案、陪修、设置。档案签上是他的来历、他眼里的你、说话的规矩、他最常提醒你的一句话，再加上心法，全在同一页；陪修签列你立的规矩、他陪你一起守的四件事，每件都能暂停；设置签把常用入口收齐，旧设置一项不少，末行还有「全部设置」回原设置页",
+                  "Tapping the avatar no longer drops you straight into Settings — you meet Xiao Wang Yangming first: a large avatar, his name and a status line, then three tabs: Profile, Companionship and Settings. The Profile tab holds his origin, how he sees you, his speaking rules and the one line he reminds you of most, with the mind-rules on the same page; the Companionship tab lists the rules you set and the four things he keeps alongside you, each pausable; the Settings tab gathers the common entries and loses nothing from the old settings, with a last row opening the full Settings page"),
+                s("档案四格拼起来就是他跟你说话的规矩，而且是真的：改任意一格，聊天里他的口吻当场跟着变，不再是藏在代码里的写死话；点格子下方的「查看原文」，能看到组装好的完整规矩原文。心法从设置页搬到档案页，原先改过的内容原样保留",
+                  "The four profile cells really are his speaking rules, not decoration: edit any cell and his tone in chat changes with it — the wording is no longer hard-coded out of sight. Tap View original under the cells to read the full assembled rules exactly as he receives them. The mind-rules moved from Settings into the Profile tab, with everything you had edited kept as it was"),
+                s("陪修四件事里有两件是真接上的：暂停「睡眠补读」，睡眠没读全时就不再自动补读；暂停「晨间打卡」，晨间页打开不再自动起十分钟倒计时（页面照常能填）。晚间对今晚几点睡、每周复盘守卫误判这两件先把开关存好，触发在后面接",
+                  "Two of the four companionship items are wired for real: pause sleep re-read and a half-synced night no longer tops itself up automatically; pause morning check-in and the morning page opens without starting the ten-minute countdown, the page itself still working as before. The evening bedtime check-in and the weekly guard-misjudgement review store their switches for now; their triggers land later")));
+        e21600.why = s("让他是谁、陪你做什么，一页看清；四格拼起来就是他跟你说话的规矩，改格子即改他，不再是藏在代码里的写死话",
+                "So who he is and what he keeps you company on fits on one page; the four cells are his speaking rules — edit a cell and you edit him, instead of words buried in code");
+        e21600.tryIt = s("点头像→档案签改任意一格（比如给「说话的规矩」加一句「回答先给结论」），回聊聊问他一句，看口吻变没变；点格子下方的「查看原文」，应能找到刚改的那句；陪修签里把「睡眠补读」暂停，次日看睡眠数字还自不自动补全",
+                "Tap the avatar, edit any Profile cell (add \"give the conclusion first\" to his speaking rules, say), then ask him something in chat and watch his tone change; tap View original under the cells and find the line you just edited; pause sleep re-read on the Companionship tab and check next morning whether the sleep numbers still top themselves up");
+        out.add(e21600);
+
         Entry e21500 = new Entry("v2.15.0", "2026-11-29");
         e21500.add(new Group(s("改进", "Improved"),
                 s("「行」页顶部统计合成一行：必做还剩 · 全部还剩 · 今天还剩，一眼看全；排超了行尾挂一个朱砂小标。以前顶上和卡片页头各有一套统计、口径不同数字对不上，现在只剩这一行",
