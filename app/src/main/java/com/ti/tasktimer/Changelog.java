@@ -36,6 +36,18 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21303 = new Entry("v2.13.3", "2026-11-29");
+        e21303.add(new Group(s("修复", "Fixed"),
+                s("睡眠没读全会自动补读：早上第一次没读到完整的昨晚睡眠（手表数据同步到手机有延迟，先到的常是没分期的半截）时，过半小时自动再读一次，还不全就过一小时再读，之后每小时读一次，直到读到带完整分期的那一晚为止；当天最晚到晚上十点收手，不会整夜折腾",
+                  "An incomplete first read of last night's sleep now heals itself: when the morning read only gets a partial night (watch data reaches the phone with a sync delay, and the first piece often has no sleep stages), the app reads again after half an hour, then after an hour, then hourly, until a night with full staging arrives. It gives up for the day at 22:00 and never churns all night"),
+                s("读全之后，今天页和晨间页的睡眠数字会自动跟着更新，不用你再手动点重新读取；整个补读过程安安静静，不弹任何界面打扰你；手填的睡眠算读全，不会跟手填数据反复较劲",
+                  "Once a complete night lands, the sleep numbers on the Today page and the morning check-in update on their own — no manual re-read needed. The whole retry runs silently with no pop-ups, and a night you filled in by hand counts as complete, so it never argues with manual entries")));
+        e21303.why = s("手表数据要经手表厂商的云再同步进手机的健康数据，早上刚起床时往往只到半截；旧版一天只自动读一次，第一次读到半截，晨间页和今天页的睡眠数字就整天停在错的数上，你还得想起来去手动重读——这一版让它自己按节奏补读，直到读全",
+                "Watch data travels through the maker's cloud before it lands in the phone's health store, so right after waking you often get only half a night. The old version read automatically just once a day: catch a partial night first and the morning and Today pages showed wrong sleep numbers all day unless you remembered to re-read by hand. Now the app retries on a schedule until the night is whole");
+        e21303.tryIt = s("明早起床后先别手动刷新：打开今天页看睡眠数字——如果先是半截（时长不全或没有深睡浅睡分期），过大约半小时到一小时再看，应已自动补全；要是你先在设置页手动「重新读取」读到了完整的，也没关系，读全之后当天就不会再自动补读了",
+                "Tomorrow morning, don't refresh by hand first: open the Today page and look at the sleep numbers — if they start out partial (short duration or no deep/light staging), check again in about half an hour to an hour and they should have completed themselves. If you re-read manually in Settings and get a full night, that counts too: no more automatic retries that day");
+        out.add(e21303);
+
         Entry e21302 = new Entry("v2.13.2", "2026-11-29");
         e21302.add(new Group(s("改进", "Improved"),
                 s("小王阳明回话前先分步想一遍：第一步判断你这句是在建任务、改安排还是聊天；判出是建任务，就直接出提案卡，不再先写一篇拆解长文陪你聊——子任务的拆解只写进卡里",
