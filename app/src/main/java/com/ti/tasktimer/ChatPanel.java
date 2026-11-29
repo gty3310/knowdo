@@ -45,7 +45,7 @@ public class ChatPanel {
 
     private final Context act;
     private final boolean compact;
-    private final String historyKey;   // 本面板读写的历史键（v2.6.0：demo 场次回看用分键）
+    private String historyKey;   // 本面板读写的历史键（v2.6.0 分键；v2.12.0 可 bindSession 换场）
     private final boolean readOnly;    // 只读回看（v2.6.0 demo 场次）：不发消息、不落账
     private final TaskStore store;
     private String taskId;                 // 当前在聊的任务（上下文），null＝没带任务
@@ -96,16 +96,58 @@ public class ChatPanel {
         }
         renderAll();
         if (ChatStore.MAIN.equals(historyKey)) ChatStore.addChangeListener(mainListener);
+        else ChatStore.addKeyListener(historyKey, mainListener);
     }
 
-    /** 本面板的落账：主线走 saveMain（带变更广播），分键历史只存盘。 */
+    /** 本面板的落账：主线走 saveMain（带变更广播），分键历史只存盘；落账后更新场次活动时间。 */
     private void saveHistory() {
         if (ChatStore.MAIN.equals(historyKey)) ChatStore.saveMain(act, msgs);
         else ChatStore.save(act, historyKey, msgs);
+        ChatSessions.touch(act, historyKey);
     }
 
     /** 组件不再使用时调（宿主销毁）：摘掉主线监听。 */
-    public void detach() { ChatStore.removeChangeListener(mainListener); }
+    public void detach() {
+        ChatStore.removeChangeListener(mainListener);
+        ChatStore.removeKeyListener(historyKey, mainListener);
+    }
+
+    // ---------------- v2.12.0：场次绑定 ----------------
+
+    /** 本面板当前绑的场次键。 */
+    public String sessionKey() { return historyKey; }
+
+    /**
+     * 换绑到另一场：重读该场历史、重画、换监听。只对可写面板有意义；
+     * 主线草稿跨宿主保持只认主线，换到分场不带草稿。
+     */
+    public void bindSession(String key) {
+        if (key == null || key.equals(historyKey) || readOnly) return;
+        ChatStore.removeChangeListener(mainListener);
+        ChatStore.removeKeyListener(historyKey, mainListener);
+        boolean toMain = ChatStore.MAIN.equals(key);
+        historyKey = key;
+        msgs = ChatStore.load(act, historyKey);
+        if (toMain) ChatStore.addChangeListener(mainListener);
+        else ChatStore.addKeyListener(historyKey, mainListener);
+        // 草稿隔离：主线草稿已随输入存 prefs；切到分场先清空输入框，
+        // 切回主线时把存着的草稿接回来，别把主线的话误发进任务场
+        if (input != null) {
+            if (toMain) {
+                String d = act.getSharedPreferences("chat_panel", Context.MODE_PRIVATE)
+                        .getString("draft_main", "");
+                input.setText(d == null ? "" : d);
+            } else {
+                input.setText("");
+            }
+            input.setSelection(input.getText().length());
+        }
+        renderAll();
+        refreshCtxLine();
+    }
+
+    /** 标记本场已看（宿主在把面板展示给用户时调）。 */
+    public void markSessionSeen() { ChatStore.markSeen(act, historyKey); }
 
     /** 切到这个任务上下文（问询页/编辑页带任务进来时）；传 null 清掉。 */
     public void setTaskContext(String id) {

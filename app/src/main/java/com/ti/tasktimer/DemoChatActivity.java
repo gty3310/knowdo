@@ -40,12 +40,33 @@ public class DemoChatActivity extends Activity {
         back.setPadding(0, dp(2), dp(8), dp(6));
         back.setOnClickListener(v -> finish());
         top.addView(back);
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
-        title.setText((s.star ? "★ " : "") + s.title());
+        title.setText(s.title());
         title.setTextSize(20);
         title.setTextColor(Ui.text(this));
         title.setTypeface(title.getTypeface(), Typeface.BOLD);
-        top.addView(title);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        titleRow.addView(title);
+        // v2.12.0：演示场也可加星，状态以场次索引为准（种子星是初值）
+        ChatSessions.sync(this);
+        final TextView star = new TextView(this);
+        final String fKey = s.key;
+        star.setText(ChatSessions.isStar(this, fKey) ? "★" : "☆");
+        star.setTextSize(21);
+        star.setTextColor(ChatSessions.isStar(this, fKey) ? Ui.accent(this) : Ui.sub(this));
+        star.setPadding(dp(10), dp(2), dp(2), dp(2));
+        star.setOnClickListener(v -> {
+            boolean now = !ChatSessions.isStar(this, fKey);
+            ChatSessions.setStar(this, fKey, now);
+            star.setText(now ? "★" : "☆");
+            star.setTextColor(now ? Ui.accent(this) : Ui.sub(this));
+        });
+        titleRow.addView(star);
+        top.addView(titleRow);
         TextView sub = new TextView(this);
         sub.setText(s.when() + " · " + Strings.chatDemoTag());
         sub.setTextSize(12.5f);

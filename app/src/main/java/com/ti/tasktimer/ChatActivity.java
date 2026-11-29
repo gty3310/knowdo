@@ -17,8 +17,11 @@ import android.widget.TextView;
  */
 public class ChatActivity extends Activity {
     public static final String EXTRA_TASK_ID = "task_id";
+    /** v2.12.0：按场打开（值＝场次键；任务场键即任务 id）。 */
+    public static final String EXTRA_SESSION_KEY = "session_key";
 
     private ChatPanel panel;
+    private String sessionKey = ChatStore.MAIN;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -26,13 +29,22 @@ public class ChatActivity extends Activity {
         TaskStore store = new TaskStore(this);
         String taskId = getIntent().getStringExtra(EXTRA_TASK_ID);
         if (taskId != null && store.byId(taskId) == null) taskId = null; // 任务已删则不带上下文
+        String sk = getIntent().getStringExtra(EXTRA_SESSION_KEY);
+        if (sk != null && !sk.isEmpty()) sessionKey = sk;
+        // 任务场：键即任务 id，进场即带任务上下文
+        if (taskId == null && sessionKey != null
+                && !ChatStore.MAIN.equals(sessionKey) && !ChatStore.GENERAL.equals(sessionKey)
+                && !sessionKey.startsWith("demo_") && store.byId(sessionKey) != null) {
+            taskId = sessionKey;
+        }
+        final ChatSessions.Session meta = ChatSessions.get(this, sessionKey);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.bg(this));
         setContentView(root);
 
-        // 顶栏：返回＋标题（聊天本体在 ChatPanel 里）
+        // 顶栏：返回＋标题＋星钮（聊天本体在 ChatPanel 里）
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.VERTICAL);
         top.setPadding(dp(20), dp(14), dp(20), dp(4));
@@ -43,21 +55,45 @@ public class ChatActivity extends Activity {
         back.setPadding(0, dp(2), dp(8), dp(6));
         back.setOnClickListener(v -> finish());
         top.addView(back);
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
         TaskItem t = taskId == null ? null : store.byId(taskId);
-        title.setText(t != null ? t.title : (Strings.en() ? "Chat with AI" : "和 AI 聊聊"));
+        String titleText;
+        if (meta != null) titleText = ChatSessions.displayTitle(this, meta);
+        else if (t != null) titleText = t.title;
+        else titleText = Strings.en() ? "Chat with AI" : "和 AI 聊聊";
+        title.setText(titleText);
         title.setTextSize(20);
         title.setTextColor(Ui.text(this));
         title.setTypeface(title.getTypeface(), Typeface.BOLD);
-        top.addView(title);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        titleRow.addView(title);
+        final TextView star = new TextView(this);
+        final String fSessionKey = sessionKey;
+        star.setText(ChatSessions.isStar(this, fSessionKey) ? "★" : "☆");
+        star.setTextSize(21);
+        star.setTextColor(ChatSessions.isStar(this, fSessionKey) ? Ui.accent(this) : Ui.sub(this));
+        star.setPadding(dp(10), dp(2), dp(2), dp(2));
+        star.setOnClickListener(v -> {
+            boolean now = !ChatSessions.isStar(this, fSessionKey);
+            ChatSessions.setStar(this, fSessionKey, now);
+            star.setText(now ? "★" : "☆");
+            star.setTextColor(now ? Ui.accent(this) : Ui.sub(this));
+        });
+        titleRow.addView(star);
+        top.addView(titleRow);
         root.addView(top);
 
         LinearLayout host = new LinearLayout(this);
         host.setOrientation(LinearLayout.VERTICAL);
         root.addView(host, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        panel = new ChatPanel(this, host, false);
+        panel = new ChatPanel(this, host, false, sessionKey, false);
         if (taskId != null) panel.setTaskContext(taskId);
+        ChatStore.markSeen(this, sessionKey); // 打开即看过，这场未读清零
     }
 
     @Override protected void onDestroy() {
@@ -69,10 +105,18 @@ public class ChatActivity extends Activity {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    /** 从任务编辑弹层打开带任务的对话页。 */
+    /** 从任务编辑弹层打开带任务的对话页（v2.12.0：进这件任务的场）。 */
     public static void openForTask(Activity act, String taskId) {
         Intent i = new Intent(act, ChatActivity.class);
         i.putExtra(EXTRA_TASK_ID, taskId);
+        i.putExtra(EXTRA_SESSION_KEY, taskId);
+        act.startActivity(i);
+    }
+
+    /** 按场打开（场次列表点进一场走这里）。 */
+    public static void openSession(Activity act, String sessionKey) {
+        Intent i = new Intent(act, ChatActivity.class);
+        i.putExtra(EXTRA_SESSION_KEY, sessionKey);
         act.startActivity(i);
     }
 

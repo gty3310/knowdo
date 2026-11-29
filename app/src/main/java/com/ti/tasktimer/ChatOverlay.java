@@ -125,8 +125,11 @@ public final class ChatOverlay {
         FloatingWindow.Display d = FloatingWindow.resolveDisplay(app);
         if (d != null && d.task != null
                 && (d.state == FloatingWindow.ST_RUNNING || d.state == FloatingWindow.ST_PAUSED)) {
+            // v2.12.0：在这个任务上下文里聊，归这个任务的场
+            panel.bindSession(d.task.id);
             panel.setTaskContext(d.task.id);
         }
+        panel.markSessionSeen();
         chatInput = findEditText(root);
         if (chatInput != null) {
             chatInput.setOnTouchListener((v, e) -> {
@@ -168,8 +171,8 @@ public final class ChatOverlay {
             chatInput = null;
             return;
         }
-        // 未读红点（v2.8.0）：大窗打开＝正在看主线，按页签同一口径清零并
-        // 收起 pill 上的红点（refreshChatBadge 内部处理 markMainSeen）
+        // 未读红点（v2.8.0；v2.12.0 按场）：大窗打开＝正在看它绑的那场，
+        // 开窗时已标该场已看，这里收起 pill 上的红点
         FloatingWindow.refreshChatBadge();
     }
 

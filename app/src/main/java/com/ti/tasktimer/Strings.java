@@ -469,6 +469,16 @@ public final class Strings {
     public static String chatSessionsEntry() { return s("聊天记录 ›", "Chat history ›"); }
     public static String chatSessionsTitle() { return s("聊天记录", "Chat history"); }
     public static String chatSessionsNote() { return s("带 ★ 的是演示对话，先看看知行是怎么聊的", "Starred ones are demo chats — a quick look at how KnowDo talks"); }
+    // v2.12.0 场次列表
+    public static String chatMainTitle() { return s("随便聊聊", "Just chatting"); }
+    public static String chatLegacyGeneralTitle() { return s("早先的对话", "Earlier chat"); }
+    public static String chatTaskGoneTitle() { return s("一件已不在的任务", "A task that is gone"); }
+    public static String chatGroupStarred() { return s("已加星", "Starred"); }
+    public static String chatGroupToday() { return s("今天", "Today"); }
+    public static String chatGroupYesterday() { return s("昨天", "Yesterday"); }
+    public static String chatGroupLastWeek() { return s("上周", "Last week"); }
+    public static String chatGroupEarlier() { return s("更早", "Earlier"); }
+    public static String chatSessionsListNote() { return s("每个任务一场，聊完就存好，随时回来接着聊", "One chat per task — pick up right where you left off"); }
     public static String chatDemoTag() { return s("演示", "Demo"); }
     public static String chatMainRow() { return s("现在的对话", "Current chat"); }
     public static String chatMainRowSub() { return s("和助理正在聊的这一条", "The live conversation with your assistant"); }

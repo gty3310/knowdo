@@ -262,7 +262,7 @@ public final class BottomChatBar {
         firePresence(old, s);
         if (s != ST_BAR) {
             ensurePanel();
-            ChatStore.markMainSeen(act); // 正在看主线，与打开聊天大窗同口径
+            panel.markSessionSeen(); // 正在看本场（默认主线），与打开聊天大窗同口径
         }
         boolean raised = s != ST_BAR;
         handleZone.setVisibility(raised ? View.VISIBLE : View.GONE);
@@ -379,6 +379,8 @@ public final class BottomChatBar {
 
     /** 创建一个任务：涨满，草稿空时预填起头，补上任务名发送即走现行提案卡路径。 */
     private void onQuickCreate() {
+        ensurePanel();
+        panel.bindSession(ChatStore.MAIN);
         setState(ST_FULL, false);
         if (panel.draftText().trim().isEmpty()) panel.setDraft(Strings.chatBarCreateDraft());
         sheet.post(() -> panel.focusInput());
@@ -386,6 +388,8 @@ public final class BottomChatBar {
 
     /** 改今天的安排：先把今日未完成安排摘要发进主线，再聚焦接着聊。 */
     private void onQuickPlan() {
+        ensurePanel();
+        panel.bindSession(ChatStore.MAIN);
         setState(ST_FULL, false);
         panel.appendAssistantText(buildTodaySummary());
         sheet.post(() -> panel.focusInput());
@@ -395,6 +399,8 @@ public final class BottomChatBar {
     private void onQuickCurrent() {
         ensurePanel();
         String tid = currentTaskId();
+        // v2.12.0：改这件任务的对话归这件任务的场
+        if (tid != null) panel.bindSession(tid);
         boolean shown = tid != null && panel.presentTaskCard(tid, Strings.chatBarCurrentLead());
         if (shown) {
             panel.setTaskContext(tid);

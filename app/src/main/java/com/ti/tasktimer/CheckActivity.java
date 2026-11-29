@@ -592,6 +592,9 @@ public class CheckActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         if (endChatPanel != null) endChatPanel.detach();
         endChatPanel = new ChatPanel(this, holder, true);
+        // v2.12.0：结束页的对话归到点任务的场（超时开场消息就落在这场）
+        String endTid = TimerState.taskId(this);
+        if (endTid != null && !endTid.isEmpty()) endChatPanel.bindSession(endTid);
         endChatPanel.setTaskContext(TimerState.taskId(this));
         spacer();
     }

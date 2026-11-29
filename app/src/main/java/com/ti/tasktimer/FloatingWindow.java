@@ -1053,10 +1053,10 @@ public class FloatingWindow {
     }
 
     /**
-     * 「聊一聊」pill 未读角标刷新（v2.8.0）：与聊聊页签角标同一口径——
-     * 计数走 ChatStore.unreadMainCount，不新造；聊天大窗打开着＝正在看
-     * 主线，先 markMainSeen 清零且不显示红点（同 MainActivity 页签在
-     * 聊聊页时的口径）；大窗没开时按未读数显示/隐藏，数字封顶 99+。
+     * 「聊一聊」pill 未读角标刷新（v2.8.0；v2.12.0 按场存）：与聊聊页签
+     * 角标同一口径——计数是全部场次未读之和（主线那份仍走 unreadMainCount）；
+     * 聊天大窗打开着＝正在看它绑的那场（开窗时已标该场已看），角标先收起；
+     * 大窗没开时按未读数显示/隐藏，数字封顶 99+。
      * ChatOverlay 开/收大窗时也会调这里，两处显示共用一套清零时机。
      */
     public static void refreshChatBadge() {
@@ -1064,11 +1064,10 @@ public class FloatingWindow {
         Context c = chatBadge.getContext();
         if (c == null) return;
         if (ChatOverlay.isShowing()) {
-            ChatStore.markMainSeen(c);
             chatBadge.setVisibility(View.GONE);
             return;
         }
-        int n = ChatStore.unreadMainCount(c);
+        int n = ChatSessions.totalUnread(c);
         if (n <= 0) {
             chatBadge.setVisibility(View.GONE);
         } else {

@@ -138,10 +138,10 @@ public class MainActivity extends Activity {
     private TodayPage todayPage;
     private ZhiPage zhiPage;
     private ZhixingPage zhixingPage;
-    private ChatPanel chatPanel;
+    private LinearLayout sessionListCol; // v2.12.0：聊聊页签＝场次列表（原内嵌主线面板已撤）
     private BottomChatBar bottomChatBar; // v2.9.0：底部聊天 bar（罩在所有页面之上的同一层）
     private YangmingAvatar yangming; // v2.11.0：左上角小王阳明头像动画控制器
-    private android.widget.TextView chatSessionsChip;
+
     /** onCreate 本轮是否刚呈现了建议设置页：onResume 第一轮给它让行，之后再补弹更新日志（v1.26.3）。 */
     private boolean suggestedJustShown;
     private String expandedTaskId; // 手风琴：当前展开的任务 id（一次一个）
@@ -161,7 +161,10 @@ public class MainActivity extends Activity {
     };
     // 聊聊未读角标（v1.27.0）：主线有新 AI 消息落账时刷新页签红点
     private TextView chatBadge;
-    private final ChatStore.ChangeListener chatListener = () -> handler.post(this::refreshChatBadge);
+    private final ChatStore.ChangeListener chatListener = () -> handler.post(() -> {
+        refreshChatBadge();
+        if (currentTab == TAB_CHAT) rebuildSessionList();
+    });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -219,28 +222,32 @@ public class MainActivity extends Activity {
         if (g >= 0 && zhiPage != null) zhiPage.showGroup(g);
     }
 
-    /** 问询页「和 AI 聊聊」带来的上下文任务：切到聊聊页签后把它设成在聊的任务（只消费一次）。 */
+    /** 问询页「和 AI 聊聊」带来的上下文任务：直接打开这件任务的聊天场（只消费一次）。 */
     private void applyChatTaskExtra(Intent intent) {
         if (intent == null || !intent.hasExtra(EXTRA_CHAT_TASK)) return;
         String tid = intent.getStringExtra(EXTRA_CHAT_TASK);
         intent.removeExtra(EXTRA_CHAT_TASK);
-        if (tid != null && chatPanel != null) chatPanel.setTaskContext(tid);
+        if (tid != null) ChatActivity.openForTask(this, tid);
     }
 
     @Override
     protected void onDestroy() {
         if (yangming != null) AvatarState.unregister(yangming);
         ChatStore.removeChangeListener(chatListener);
-        if (chatPanel != null) chatPanel.detach();
         if (bottomChatBar != null) bottomChatBar.detach();
         super.onDestroy();
     }
 
-    /** 聊聊页签角标刷新：正在看聊聊时先标已看（新消息当场可见，不挂红点）；数字封顶 99+。 */
+    /** v2.12.0：重建聊聊页签的场次列表（星标/删除后回调也走这里）。 */
+    private void rebuildSessionList() {
+        if (sessionListCol == null) return;
+        SessionListUi.build(this, sessionListCol, this::rebuildSessionList);
+    }
+
+    /** 聊聊页签角标刷新：v2.12.0 起数全部场次未读之和（主线那份仍走 unreadMainCount）；看列表不算看过某一场，打开场时才清该场。数字封顶 99+。 */
     private void refreshChatBadge() {
         if (chatBadge == null) return;
-        if (currentTab == TAB_CHAT) ChatStore.markMainSeen(this);
-        int n = ChatStore.unreadMainCount(this);
+        int n = ChatSessions.totalUnread(this);
         if (n <= 0) {
             chatBadge.setVisibility(View.GONE);
         } else {
@@ -875,9 +882,8 @@ public class MainActivity extends Activity {
         // v2.11.0：进出聊聊页签 → 小王阳明在场态（底部 bar 还升着也算在场）
         if (yangming != null) yangming.setChatPresent(
                 tab == TAB_CHAT || (bottomChatBar != null && bottomChatBar.isRaised()));
-        // 进入聊聊页签＝主线看过了，红点清零（v1.27.0）
+        // v2.12.0：进聊聊页签只是看场次列表，不再直接标主线已看；角标跟上最新未读
         if (tab == TAB_CHAT) {
-            ChatStore.markMainSeen(this);
             refreshChatBadge();
         }
         if (todayContainer != null) todayContainer.setVisibility(tab == TAB_TODAY ? View.VISIBLE : View.GONE);
@@ -901,27 +907,17 @@ public class MainActivity extends Activity {
             if (zhixingPage == null) zhixingPage = new ZhixingPage(this, zhixingContainer);
             zhixingPage.refresh(store);
         } else if (tab == TAB_CHAT) {
-            DemoChats.ensureSeeded(this);
-            if (chatPanel == null) chatPanel = new ChatPanel(this, chatContainer, false);
-            else chatPanel.refresh();
-            if (chatSessionsChip == null) {
-                // 聊天记录入口（v2.6.0）：叠在聊聊页签右上角，不改 ChatPanel 结构
-                chatSessionsChip = new android.widget.TextView(this);
-                chatSessionsChip.setText(Strings.chatSessionsEntry());
-                chatSessionsChip.setTextSize(13);
-                chatSessionsChip.setTextColor(Ui.link(this));
-                chatSessionsChip.setBackgroundColor(Ui.bg(this));
-                chatSessionsChip.setPadding(dp(10), dp(6), dp(4), dp(6));
-                chatSessionsChip.setOnClickListener(v ->
-                        startActivity(new android.content.Intent(this, ChatSessionsActivity.class)));
-                android.widget.FrameLayout.LayoutParams clp = new android.widget.FrameLayout.LayoutParams(
-                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                        android.view.Gravity.TOP | android.view.Gravity.END);
-                clp.topMargin = dp(4);
-                clp.rightMargin = dp(12);
-                chatContainer.addView(chatSessionsChip, clp);
+            // v2.12.0：聊聊页签第一眼＝场次列表（原右上角「聊天记录 ›」chip 与内嵌主线面板撤除）
+            if (sessionListCol == null) {
+                android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+                sessionListCol = new LinearLayout(this);
+                sessionListCol.setOrientation(LinearLayout.VERTICAL);
+                sessionListCol.setPadding(dp(20), dp(10), dp(20), dp(20));
+                scroll.addView(sessionListCol);
+                chatContainer.addView(scroll, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             }
+            rebuildSessionList();
         }
     }
 

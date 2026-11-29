@@ -566,6 +566,9 @@ public final class CheckOverlay implements BigOverlay.Content {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         if (endChatPanel != null) endChatPanel.detach();
         endChatPanel = new ChatPanel(ctx, holder, true);
+        // v2.12.0：结束页的对话归到点任务的场（超时开场消息就落在这场）
+        String endTid = TimerState.taskId(ctx);
+        if (endTid != null && !endTid.isEmpty()) endChatPanel.bindSession(endTid);
         endChatPanel.setTaskContext(TimerState.taskId(ctx));
         hookInputsRecursive(holder);
         spacer();

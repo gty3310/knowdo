@@ -46,6 +46,32 @@ public final class ChatStore {
         for (ChangeListener l : new ArrayList<>(LISTENERS)) {
             try { l.onMainChanged(); } catch (Exception ignored) { }
         }
+        notifyKeyChanged(MAIN);
+    }
+
+    // ---------------- 场次变更监听（v2.12.0：按 key） ----------------
+
+    private static final java.util.Map<String, List<ChangeListener>> KEY_LISTENERS =
+            new java.util.HashMap<>();
+
+    /** 监听某一条分键历史的落账（任务场面板用）；主线请用 addChangeListener。 */
+    public static void addKeyListener(String key, ChangeListener l) {
+        List<ChangeListener> ls = KEY_LISTENERS.get(key);
+        if (ls == null) { ls = new ArrayList<>(); KEY_LISTENERS.put(key, ls); }
+        if (!ls.contains(l)) ls.add(l);
+    }
+
+    public static void removeKeyListener(String key, ChangeListener l) {
+        List<ChangeListener> ls = KEY_LISTENERS.get(key);
+        if (ls != null) ls.remove(l);
+    }
+
+    private static void notifyKeyChanged(String key) {
+        List<ChangeListener> ls = KEY_LISTENERS.get(key);
+        if (ls == null) return;
+        for (ChangeListener l : new ArrayList<>(ls)) {
+            try { l.onMainChanged(); } catch (Exception ignored) { }
+        }
     }
 
     /** 主动消息来源的小字标签（没有来源返回 null）。 */
@@ -119,6 +145,27 @@ public final class ChatStore {
             for (Msg m : msgs) arr.put(m.toJson());
             sp(c).edit().putString("hist_" + key, arr.toString()).apply();
         } catch (Exception ignored) { }
+        if (!MAIN.equals(key)) notifyKeyChanged(key);
+    }
+
+    /** 现有历史键清单（v2.12.0 场次发现用）：hist_ 前缀且内容非空的键。 */
+    public static List<String> historyKeys(Context c) {
+        List<String> out = new ArrayList<>();
+        for (String k : sp(c).getAll().keySet()) {
+            if (!k.startsWith("hist_")) continue;
+            String key = k.substring("hist_".length());
+            if (!load(c, key).isEmpty()) out.add(key);
+        }
+        return out;
+    }
+
+    /** 往任意一场尾部追加一条（v2.12.0）：主线走 appendToMain 原路，其余读最新、追加、裁 120、存盘并通知该场监听。 */
+    public static synchronized void appendToKey(Context c, String key, Msg m) {
+        if (MAIN.equals(key)) { appendToMain(c, m); return; }
+        List<Msg> ms = load(c, key);
+        ms.add(m);
+        while (ms.size() > 120) ms.remove(0);
+        save(c, key, ms);
     }
 
     // ---------------- 统一主线（v1.24.0） ----------------
@@ -150,6 +197,7 @@ public final class ChatStore {
         SharedPreferences.Editor e = sp(c).edit();
         for (String k : sp(c).getAll().keySet()) {
             if (k.startsWith("hist_")) e.remove(k);
+            if (k.startsWith("seen_")) e.remove(k);
         }
         e.remove(KEY_SEEN_MAIN);
         e.apply();
@@ -188,5 +236,39 @@ public final class ChatStore {
     /** 标记主线全部已看（进入聊聊页签时调用，红点清零）。 */
     public static void markMainSeen(Context c) {
         sp(c).edit().putInt(KEY_SEEN_MAIN, load(c, MAIN).size()).apply();
+    }
+
+    // ---------------- 按场未读（v2.12.0） ----------------
+
+    /**
+     * 某一场的未看 AI 消息条数。主线沿用 unreadMainCount 的既有口径与存储键；
+     * 其余场用 seen_<key> 记已看条数，第一次算时以当前全量为已看（不给历史补挂红点），
+     * 列表被裁短导致 seen 超界时就地收敛。
+     */
+    public static int unreadCount(Context c, String key) {
+        if (MAIN.equals(key)) return unreadMainCount(c);
+        List<Msg> ms = load(c, key);
+        SharedPreferences p = sp(c);
+        String sk = "seen_" + key;
+        if (!p.contains(sk)) {
+            p.edit().putInt(sk, ms.size()).apply();
+            return 0;
+        }
+        int seen = p.getInt(sk, 0);
+        if (seen > ms.size()) {
+            seen = ms.size();
+            p.edit().putInt(sk, seen).apply();
+        }
+        int n = 0;
+        for (int i = seen; i < ms.size(); i++) {
+            if ("assistant".equals(ms.get(i).role)) n++;
+        }
+        return n;
+    }
+
+    /** 标记某一场全部已看（打开该场时调用）。 */
+    public static void markSeen(Context c, String key) {
+        if (MAIN.equals(key)) { markMainSeen(c); return; }
+        sp(c).edit().putInt("seen_" + key, load(c, key).size()).apply();
     }
 }

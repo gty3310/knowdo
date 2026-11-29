@@ -4,9 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /**
- * AI 主动陪聊的落账钩子（v1.24.0）：两个时刻，AI 会自己往聊天主线里发一条消息——
- * 都是本地文案直接落账（不经代理，代理没部署也照常出现），用户回「聊聊」页签
- * 就能接着聊。两处都有冷却/去重，绝不轰炸：
+ * AI 主动陪聊的落账钩子（v1.24.0；v2.12.0 起按场存）：两个时刻，AI 会自己
+ * 往相关任务的聊天场里发一条消息——都是本地文案直接落账（不经代理，代理
+ * 没部署也照常出现），用户在场次列表点进那个任务的场就能接着聊。
+ * 两处都有冷却/去重，绝不轰炸：
  * - 分神：屏幕守卫确认一次分神（VerdictEngine.trigger，分神事件落 GuardEvents 的
  *   同一个点）时发，同一次计时会话（taskId＋startedAt）最多 1 条；
  * - 超时：任务真到点、结束页展示时发，同一轮结束（taskId＋endAt）只落 1 条，
@@ -46,8 +47,11 @@ public final class ChatHooks {
                       + mins + " 分钟），还是这会儿状态不对？跟我说说，我们一起把它改小、拆开，或者先换个任务做。";
             ChatStore.Msg m = new ChatStore.Msg("assistant", text);
             m.origin = ChatStore.ORIGIN_DISTRACTION;
-            ChatStore.appendToMain(c, m);
-            TimerState.logEvent(c, "聊天陪聊：分神确认，已往「聊聊」主线发一条主动消息（本计时会话只发这一条）");
+            // v2.12.0：按场存——分神解释对话归这个任务的场（key＝任务 id）
+            ChatSessions.ensureTaskSession(c, task);
+            ChatStore.appendToKey(c, task.id, m);
+            ChatSessions.touch(c, task.id);
+            TimerState.logEvent(c, "聊天陪聊：分神确认，已往该任务的聊天场发一条主动消息（本计时会话只发这一条）");
         } catch (Exception ignored) { }
     }
 
@@ -72,8 +76,15 @@ public final class ChatHooks {
                       + "跟我说说，卡住的话我们一起把它改小、拆开，或者重新排个时间。";
             ChatStore.Msg m = new ChatStore.Msg("assistant", text);
             m.origin = ChatStore.ORIGIN_OVERTIME;
-            ChatStore.appendToMain(c, m);
-            TimerState.logEvent(c, "聊天陪聊：任务到点，已往「聊聊」主线发一条开场消息（本轮结束只发这一条）");
+            // v2.12.0：按场存——做完选下一步的对话归到点任务的场（key＝任务 id）
+            String tid = TimerState.taskId(c);
+            if (tid != null && !tid.isEmpty()) {
+                ChatStore.appendToKey(c, tid, m);
+                ChatSessions.touch(c, tid);
+            } else {
+                ChatStore.appendToMain(c, m);
+            }
+            TimerState.logEvent(c, "聊天陪聊：任务到点，已往该任务的聊天场发一条开场消息（本轮结束只发这一条）");
         } catch (Exception ignored) { }
     }
 }
