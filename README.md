@@ -47,13 +47,13 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.11.0)
+## Features (Android, v2.11.1)
 
-Current version: **v2.11.0**.
+Current version: **v2.11.1**.
 
+- **Crash fix + a calmer, hand-tuned shell (v2.11.1)** — the crash on \"Change current task\" / \"Change today's plan\" is fixed at the root (a self-recursion in the main-line chat save path dating from v2.6.0, which also sat under sending messages and applying proposal cards). The avatar animations are much slower (idle about 4\u00d7), the top bar is about half again as tall with a bigger avatar and capsules, the bottom chat bar floats with margins, big corners and a shadow, the floating window's chat button is a cream bubble instead of the red pill, Settings has the same chat bar with drafts shared with the main page, the chat layer's three snap stops follow flicks and let you pin your own middle stop with a tap on the handle, and the top-left hamburger drawer is gone (everything it held lives in Settings).
 - **The assistant avatar is alive (v2.11.0)** — the top-left Wang Yangming is no longer a still picture: ten animated states (idle, listening, thinking, talking, opening the notebook, nodding, writing, on the laptop, the big book, closing the book) follow what is really happening — he opens his notebook when you start a chat, nods when you send a message, thinks while he works on the reply, speaks when it arrives, writes when a task is created or changed in chat, and closes the notebook when you finish a task. Playback pauses in the background to save power.
 - **Top capsule tabs + assistant avatar (v2.10.0)** — the five tabs (Today / Act / Know / Unity / Chat) now live in a floating capsule group at the top of the screen instead of a bottom tab bar, with the Chat capsule keeping its unread badge; a small round Wang Yangming avatar (the settled young 3D portrait) sits at the top-left and opens Settings on tap. With the tab bar gone, the bottom chat bar rests flush at the very bottom of the screen and page content reclaims the old tab bar's height.
-- **Bottom chat bar (v2.9.0)** — a persistent chat bar now sits at the bottom of the main screen above the tab bar, with a gently breathing vermilion dot and an “I want to…” hint that mirrors your draft. Tap it to raise the chat layer with three quick actions (Create a task / Change today's plan / Change current task); drag it taller or shorter between its bar, half and full resting heights, sending a message expands it to full, and pulling it all the way down tucks it away. It is the same conversation as the Chat tab and the floating window, and because the layer lives above the tab pages, your draft, its height and the current session survive switching tabs.
 - **Excel-like task table** — columns you can show or hide, resize, and edit in place: task name, context tags (multi-select, custom tags allowed), deadline (date picker, or daily repeat), planned duration, priority, planned start time, time used / remaining. Tap a row to expand it in place and act on it; a checkbox marks it done; the row currently being timed is highlighted.
 - **Focus timer with full-screen check-ins** — a countdown per task, driven by a foreground service that stores an absolute end time, so the countdown does not drift if the process is killed; exact alarms back up the half-time and end points. At half-time and at the deadline, a full-screen page takes over — via full-screen intent from the lock screen, or an overlay path on an unlocked screen — asking whether you can still finish and whether you did. Not done? Add +50% / +5 / +10 / +15 minutes or a custom extension, or write down your plan for finishing.
 - **Always-on floating window** — a small overlay (docked tab / mini card / full edit card) that always shows your current task and its remaining time and follows you across apps. Pause from it (with a "remind me in N minutes" menu), jump back to your assistant, or edit the task note in place without opening the app.
@@ -134,6 +134,26 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.11.1 — 2026-11-29
+
+**Why:** This release comes from your hands-on pass over v2.11.0: first the crash, then the too-busy animation and several layout touches, tuned to stay out of your way. Build commit `2b6de04` · [compare v2.11.0...v2.11.1](https://github.com/gty3310/knowdo/compare/v2.11.0...v2.11.1) · full notes in [CHANGELOG.md](CHANGELOG.md).
+
+**Fixed**
+- **The quick-action crash.** \"Change current task\" and \"Change today's plan\" crashed the app every time. The cause was in the chat layer, not the buttons: the main-line save path called itself (introduced in the v2.6.0 session refactor), so any main-line save — those two actions, sending a message, applying a proposal card — recursed until the stack gave out. It now calls the correct save routine, and the whole class of crash is fixed at the root.
+
+**New**
+- **Chat inside Settings.** Settings hosts the same bottom chat bar on the same conversation; the main-line draft is saved as you type and restored by whichever host you open next, so a half-typed message survives moving between the main page, Settings and the Chat tab.
+
+**Improved**
+- **A slower Yangming.** Frame durations of the ten animated WebPs were lengthened in place (no re-encode): idle runs about four times slower, listening / thinking / talking three times, the one-shot motions two times, the nod one and a half.
+- **A taller top bar.** The top row grows from ~54dp to ~80dp; avatar 40 \u2192 56dp, tab icons 20 \u2192 24dp, labels 13 \u2192 15sp, unread badge scaled along.
+- **A floating chat bar.** In its resting state the bottom bar keeps 12dp margins, 24dp corners and a deeper shadow, hovering over the page Notion-style; half and full states stay full-width as before.
+- **A calmer floating chat button.** Cream background, ink bubble icon and label; the red fill is gone, the unread badge stays.
+- **Snap stops with a feel for flicks.** Releasing the chat layer now reads your flick velocity: a flick moves a stop up or down, a quiet release settles to the nearest stop. Drag to a height you like and tap the handle once to pin it as your middle stop.
+- **Drawer removed.** The top-left hamburger and its drawer are gone; account, language, appearance and help were verified to have the same homes inside Settings before removal.
+
+Not verified on a real device: the crash fix is proven at code level (root cause read in the source, introducing commit checked in git history, build and dex bytes verified) but **not run** — this VM has no KVM and the x86_64 emulator requires hardware acceleration, so the attempt log is archived and the fix is not claimed as run-verified; please tap the two quick actions first after updating. Top-bar layout, floating-bar shadow and keyboard geometry, the Settings chat bar across settings sub-pages, snap feel and pinning, and the slowed animation's look also need a device pass. If anything is wrong, roll back to v2.11.0. Data changes: none.
+
 ### v2.11.0 — 2026-11-29
 
 **Why:** He is your coach and companion, not a static picture — what he is doing is written in his movements, readable at a glance. Build commit `34a02e4` · [compare v2.10.0...v2.11.0](https://github.com/gty3310/knowdo/compare/v2.10.0...v2.11.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
@@ -155,18 +175,6 @@ Not verified on a real device: animation smoothness and first-frame delay for th
 - **Chat bar flush at the bottom.** With the tab bar gone, the v2.9.0 chat bar now rests at the very bottom of the screen in all three resting states, and page content reclaims the old tab bar's ~57dp, keeping only the bar's own 58dp of clearance.
 
 Not verified on a real device: the capsule row's layout at real widths, how pages with their own top bars stack under the new top row, avatar sharpness and circle crop at 40dp, the chat bar's new bottom geometry with gesture navigation and keyboard, and capsule contrast in dark mode all need a device pass. Out of scope this release: avatar state animations, the assistant profile page, the duty-room page and the left-edge calendar drawer. If anything is wrong, roll back to v2.9.0. Data changes: none.
-
-### v2.9.0 — 2026-11-29
-
-**Why:** Chat is KnowDo's front door and should not live inside a single tab; as a layer over every page, it is wherever you are. Build commit `a41abb3` · [compare v2.8.0...v2.9.0](https://github.com/gty3310/knowdo/compare/v2.8.0...v2.9.0) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**New**
-- **A persistent bottom chat bar.** A 58dp bar rests above the tab bar on the main screen — a breathing vermilion dot plus an “I want to…” hint that mirrors the chat draft; page content always yields the bar's height, so nothing is hidden behind it. Half-typed text survives switching tabs and coming back.
-- **A draggable chat layer with three resting heights.** Tap the bar to raise the layer; drag its handle continuously and it snaps to bar / half (45%) / full (92%). Sending a message expands it to full; pulling it to the bottom tucks it away. Raising the layer marks the main conversation seen, the same rule as opening the floating chat window.
-- **Three quick actions.** “Create a task” raises the layer full-height and pre-fills “Help me create a task:” when the draft is empty — sending still goes through the usual proposal card, and nothing is stored until you tap Apply. “Change today's plan” first appends a locally assembled summary of today's open tasks (up to eight, with durations and deadlines) to the conversation, then lets you keep chatting. “Change current task” drops the current task's live card (running first, else paused) straight into the conversation — tap the card to edit it; no task data is touched beforehand.
-- **The same conversation, another home.** The layer reuses the main-line chat panel, sharing one history with the Chat tab and the floating window; the Chat tab itself stays as the session-list entry.
-
-Not verified on a real device: drag feel and snapping, keyboard-up geometry, how each tab's bottom content looks with the reserved space, the breathing animation, and layering against the floating window and the 99% inquiry window all need a device pass; the chat panel's new hooks are compile- and code-reviewed only for its other three hosts. Out of scope this release: the top-left assistant avatar (planned as v2.10.0), the left-edge calendar drawer, top capsule tabs and real Inner-Rule triggers. If anything is wrong, roll back to v2.8.0. Data changes: none (the plan summary and current-task card are ordinary main-line messages).
 
 ## Build
 
