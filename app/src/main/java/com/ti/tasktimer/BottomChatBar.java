@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
@@ -29,8 +30,8 @@ import java.util.List;
  *
  * 聊天本体复用 ChatPanel（主线 ChatStore.MAIN，与聊聊页签／悬浮窗
  * ChatOverlay 同一条历史），第一次升起才懒建、之后常驻不重建。
- * 本层挂在 rootFrame 里、抽屉之下：buildUi 在 buildTopBar 后、
- * buildDrawer 前装配。
+ * 本层挂在 rootFrame 里、页面区之上：MainActivity 在 buildTopBar 后
+ * 装配（v2.11.1 起抽屉已删除）。
  */
 public final class BottomChatBar {
 
@@ -43,6 +44,7 @@ public final class BottomChatBar {
     private final int barH;
 
     private final FrameLayout sheet;
+    private final GradientDrawable sheetBg; // v2.11.1：BAR 悬浮态与升起态圆角不同，留引用切换
     private final LinearLayout barRow;
     private final TextView barText;
     private final View dot;
@@ -60,6 +62,10 @@ public final class BottomChatBar {
     private float dragStartY;
     private int dragStartH;
     private boolean dragging;
+    // v2.11.1：磁吸三档的速度判定与自定义中间档（单击拖柄定档、存 prefs）
+    private VelocityTracker vTracker;
+    private long dragStartMs;
+    private boolean dragMoved;
 
     public BottomChatBar(Activity act, FrameLayout rootFrame, FrameLayout pages,
                          LinearLayout mainCol) {
@@ -69,17 +75,16 @@ public final class BottomChatBar {
         // 最底部（applyGeometry 不再设 bottomMargin）；mainCol 参数保留
         // 只是装配签名不变，本类不再从它取子 View
         this.barH = dp(58);
-        // 页面内容让出 bar 的高度：五页容器常设底部 padding，BAR 态不遮任何页面
-        pages.setPadding(0, 0, 0, barH);
+        // 页面内容让出 bar 的高度：五页容器常设底部 padding，让到悬浮 bar
+        // 的上沿（bar 高＋底部留边 12dp），BAR 态不遮任何页面
+        pages.setPadding(0, 0, 0, barH + dp(12));
 
         sheet = new FrameLayout(act);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Ui.surface(act));
-        float r = dp(18);
-        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-        bg.setStroke(Math.max(1, dp(1)), Ui.line(act));
-        sheet.setBackground(bg);
-        if (Build.VERSION.SDK_INT >= 21) sheet.setElevation(dp(8));
+        sheetBg = new GradientDrawable();
+        sheetBg.setColor(Ui.surface(act));
+        sheetBg.setStroke(Math.max(1, dp(1)), Ui.line(act));
+        sheet.setBackground(sheetBg);
+        if (Build.VERSION.SDK_INT >= 21) sheet.setElevation(dp(10));
 
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -151,6 +156,7 @@ public final class BottomChatBar {
                 FrameLayout.LayoutParams.MATCH_PARENT, barH);
         slp.gravity = Gravity.BOTTOM;
         rootFrame.addView(sheet, slp);
+        applyGeometry(barH); // 初始 BAR 态：套上悬浮留边与圆角
 
         // 根高变化（旋转/键盘 adjustResize）时按当前态同步几何
         layoutListener = () -> {
@@ -170,6 +176,9 @@ public final class BottomChatBar {
 
     /** 当前是否处于升起态（HALF/FULL）。 */
     public boolean isRaised() { return state != ST_BAR; }
+
+    /** 收起到 BAR 态（宿主返回键先收聊天层时用）。 */
+    public void collapse() { if (state != ST_BAR) setState(ST_BAR, false); }
 
     private void firePresence(int oldState, int newState) {
         if (oldState == ST_BAR && newState != ST_BAR && riseListener != null) riseListener.run();
@@ -208,7 +217,20 @@ public final class BottomChatBar {
         return h;
     }
 
-    private int halfH() { return Math.max(barH + dp(140), Math.round(rootH() * 0.45f)); }
+    private int halfH() {
+        int def = Math.max(barH + dp(140), Math.round(rootH() * 0.45f));
+        int custom = act.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+                .getInt(PREF_HALF_H, 0);
+        if (custom <= 0) return def;
+        // 自定义中间档也要夹在底档与顶档之间（顶档口径与 fullH 一致地算，
+        // 不回调 fullH() 以免与 halfH 互相递归）
+        int lo = barH + dp(80);
+        int hi = Math.max(lo, Math.round(rootH() * 0.92f) - dp(40));
+        return Math.max(lo, Math.min(hi, custom));
+    }
+
+    private static final String PREFS = "bottom_chat_bar";
+    private static final String PREF_HALF_H = "half_h_px";
 
     private int fullH() { return Math.max(halfH(), Math.round(rootH() * 0.92f)); }
 
@@ -219,7 +241,18 @@ public final class BottomChatBar {
     private void applyGeometry(int h) {
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) sheet.getLayoutParams();
         lp.height = h;
-        lp.bottomMargin = 0; // v2.10.0：三态都贴屏幕最底部
+        // v2.11.1：BAR 态改 Notion 式悬浮——左右与底部各留 12dp、四角大圆角，
+        // 靠 elevation 柔和阴影浮在页面内容之上；HALF/FULL 升起态恢复满宽
+        // 贴底、只圆上角（同 v2.10.0），拖动吸附与键盘 adjustResize 几何不变
+        boolean floating = state == ST_BAR;
+        int m = floating ? dp(12) : 0;
+        lp.leftMargin = m;
+        lp.rightMargin = m;
+        lp.bottomMargin = m;
+        float r = floating ? dp(24) : dp(18);
+        sheetBg.setCornerRadii(floating
+                ? new float[]{r, r, r, r, r, r, r, r}
+                : new float[]{r, r, r, r, 0, 0, 0, 0});
         sheet.setLayoutParams(lp);
     }
 
@@ -247,11 +280,18 @@ public final class BottomChatBar {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 dragging = true;
+                dragMoved = false;
+                dragStartMs = ev.getEventTime();
                 dragStartY = ev.getRawY();
                 dragStartH = sheetH();
+                if (vTracker != null) vTracker.recycle();
+                vTracker = VelocityTracker.obtain();
+                vTracker.addMovement(ev);
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (!dragging) return true;
+                if (vTracker != null) vTracker.addMovement(ev);
+                if (Math.abs(ev.getRawY() - dragStartY) > dp(6)) dragMoved = true;
                 int h = dragStartH + Math.round(dragStartY - ev.getRawY());
                 h = Math.max(barH, Math.min(fullH(), h));
                 if (h > barH && state == ST_BAR) {
@@ -268,12 +308,22 @@ public final class BottomChatBar {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 dragging = false;
-                int upH = sheetH();
-                int target;
-                if (upH < (barH + halfH()) / 2) target = ST_BAR;
-                else if (upH > (halfH() + fullH()) / 2) target = ST_FULL;
-                else target = ST_HALF;
-                setState(target, false);
+                float vy = 0f;
+                if (vTracker != null) {
+                    vTracker.addMovement(ev);
+                    vTracker.computeCurrentVelocity(1000);
+                    vy = vTracker.getYVelocity();
+                    vTracker.recycle();
+                    vTracker = null;
+                }
+                // 单击拖柄（几乎没动、很快抬手）＝把当前高度定为中间档：
+                // 明确手势＋toast 反馈，不磁吸、不改当前高度
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP && !dragMoved
+                        && ev.getEventTime() - dragStartMs < 350) {
+                    pinHalf(sheetH());
+                    return true;
+                }
+                setState(snapTarget(sheetH(), vy), false);
                 return true;
             default:
                 return true;
@@ -375,6 +425,45 @@ public final class BottomChatBar {
             n++;
         }
         return n == 0 ? Strings.chatBarSummaryEmpty() : sb.toString();
+    }
+
+    /**
+     * 磁吸归档（v2.11.1）：拖动跟手，松手归三档——带甩动速度（约 300dp/s
+     * 以上）按方向进下一档；基本静止时吸到最近的一档。按住拖动期间不
+     * 跳档，用户原话「按住不动就停在那个位置」指跟手不乱跳，归档只在
+     * 松手时发生。
+     */
+    private int snapTarget(int h, float vyPxPerSec) {
+        int[] hs = {barH, halfH(), fullH()};
+        int fling = dp(300);
+        if (vyPxPerSec < -fling) {           // 向上甩：进上面最近的一档
+            for (int i = 0; i < hs.length; i++) {
+                if (hs[i] > h + dp(2)) return i;
+            }
+            return ST_FULL;
+        }
+        if (vyPxPerSec > fling) {            // 向下甩：进下面最近的一档
+            for (int i = hs.length - 1; i >= 0; i--) {
+                if (hs[i] < h - dp(2)) return i;
+            }
+            return ST_BAR;
+        }
+        int best = ST_BAR, bestD = Integer.MAX_VALUE;   // 静止：最近档
+        for (int i = 0; i < hs.length; i++) {
+            int d = Math.abs(hs[i] - h);
+            if (d < bestD) { bestD = d; best = i; }
+        }
+        return best;
+    }
+
+    /** 单击拖柄定档：当前高度存为自定义中间档（夹在底/顶档之间），toast 确认。 */
+    private void pinHalf(int h) {
+        int lo = barH + dp(80);
+        int hi = Math.max(lo, Math.round(rootH() * 0.92f) - dp(40));
+        int v = Math.max(lo, Math.min(hi, h));
+        act.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+                .edit().putInt(PREF_HALF_H, v).apply();
+        Toast.makeText(act, Strings.chatBarHalfPinned(), Toast.LENGTH_SHORT).show();
     }
 
     private int dp(int v) {

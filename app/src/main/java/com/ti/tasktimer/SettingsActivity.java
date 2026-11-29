@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -31,6 +32,10 @@ import java.util.List;
 public class SettingsActivity extends Activity {
     private TaskStore store;
     private LinearLayout root;
+    // v2.11.1：设置页也挂同一条底部聊天层——外框与 bar 只建一次，
+    // buildUi 重画时只换里面的滚动内容，面板与草稿不重建
+    private FrameLayout contentHolder;
+    private BottomChatBar chatBar;
 
     // 两级设置（v1.83.0）：一级分类页＋七个二级页，page 记住当前在哪一级
     private static final int PAGE_TOP = 0;
@@ -79,12 +84,15 @@ public class SettingsActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (chatBar != null) chatBar.detach();
         AppUpdate.setListener(null);
         super.onDestroy();
     }
 
     /** 二级页按系统返回先回一级分类页（v1.83.0）。 */
     @Override public void onBackPressed() {
+        // 聊天层升起时返回先收层（与主页行为一致），再走二级页返回逻辑
+        if (chatBar != null && chatBar.isRaised()) { chatBar.collapse(); return; }
         if (page != PAGE_TOP) { page = PAGE_TOP; buildUi(); return; }
         super.onBackPressed();
     }
@@ -98,13 +106,26 @@ public class SettingsActivity extends Activity {
     // ---------------- 骨架 ----------------
 
     private void buildUi() {
+        if (contentHolder == null) {
+            FrameLayout frame = new FrameLayout(this);
+            frame.setBackgroundColor(Ui.bg(this));
+            contentHolder = new FrameLayout(this);
+            frame.addView(contentHolder, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            setContentView(frame);
+            // 与主页同一个 BottomChatBar 类、同一条主线历史；pages 传内容
+            // 占位框（稳定不重建，bar 在构造时给它留出底部 padding），
+            // mainCol 参数本类不读、传 null
+            chatBar = new BottomChatBar(this, frame, contentHolder, null);
+        }
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.bg(this));
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(16), dp(18), dp(32));
         scroll.addView(root);
-        setContentView(scroll);
+        contentHolder.removeAllViews();
+        contentHolder.addView(scroll);
 
         TextView title = new TextView(this);
         title.setTextSize(21);

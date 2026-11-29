@@ -21,6 +21,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -639,26 +640,38 @@ public class FloatingWindow {
         bang.setPadding(dp(c, 6), dp(c, 2), dp(c, 4), dp(c, 2));
         bang.setOnClickListener(v -> openEdit(c));
         miniRow.addView(bang);
-        // 「聊一聊」钮（v2.2.0）：朱砂红小 pill，在小窗上一眼找得到；点它开/收
-        // 悬浮窗聊天（ChatOverlay），聊天窗是独立窗口，不占小窗自己的形态
-        // v2.8.0：pill 外包一层 FrameLayout，右上角挂未读角标（样式同聊聊
-        // 页签角标：朱砂红圆角标＋白字数字、封顶 99+；pill 本体同为朱砂红，
-        // 角标多一道白圈描边才看得见）。pill 右上各让 5dp，角标半压 pill、
-        // 半压小窗深色底，跨在角上
+        // 「聊一聊」钮（v2.2.0 建，v2.11.1 改样式）：用户点名不要朱砂红——
+        // 改成聊天语义钮：米白底圆角 pill＋墨青黑气泡图标＋墨色小字，在小窗
+        // 深色底上一眼认得出是「聊天」；点它开/收悬浮窗聊天（ChatOverlay），
+        // 聊天窗是独立窗口，不占小窗自己的形态
+        // v2.8.0：钮外包一层 FrameLayout，右上角挂未读角标（朱砂红圆角标＋
+        // 白字数字、封顶 99+，与钮的米白底不同色、白圈描边保留）。钮右上
+        // 各让 5dp，角标半压钮、半压小窗深色底，跨在角上
         FrameLayout chatWrap = new FrameLayout(c);
         LinearLayout.LayoutParams wrapLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         wrapLp.leftMargin = dp(c, 6);
         chatWrap.setLayoutParams(wrapLp);
-        TextView chatBtn = new TextView(c);
-        chatBtn.setText(Strings.chatTalkBtn());
-        chatBtn.setTextColor(Color.WHITE);
-        chatBtn.setTextSize(11.5f);
+        LinearLayout chatBtn = new LinearLayout(c);
+        chatBtn.setOrientation(LinearLayout.HORIZONTAL);
+        chatBtn.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable chatBg = new GradientDrawable();
-        chatBg.setColor(Color.rgb(217, 75, 58)); // 朱砂红 #D94B3A
-        chatBg.setCornerRadius(dp(c, 9));
+        chatBg.setColor(Color.rgb(247, 243, 236)); // 米白 #F7F3EC（Ui.paper 同值）
+        chatBg.setCornerRadius(dp(c, 12));
         chatBtn.setBackground(chatBg);
-        chatBtn.setPadding(dp(c, 8), dp(c, 3), dp(c, 8), dp(c, 3));
+        chatBtn.setPadding(dp(c, 9), dp(c, 4), dp(c, 10), dp(c, 4));
+        ImageView chatIcon = new ImageView(c);
+        chatIcon.setImageResource(R.drawable.ic_chat_bubble_fw);
+        chatBtn.addView(chatIcon, new LinearLayout.LayoutParams(dp(c, 14), dp(c, 14)));
+        TextView chatLabel = new TextView(c);
+        chatLabel.setText(Strings.chatTalkBtn());
+        chatLabel.setTextColor(Color.rgb(31, 47, 42)); // 墨青黑 #1F2F2A
+        chatLabel.setTextSize(11.5f);
+        LinearLayout.LayoutParams chatLabelLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        chatLabelLp.leftMargin = dp(c, 4);
+        chatLabel.setLayoutParams(chatLabelLp);
+        chatBtn.addView(chatLabel);
         FrameLayout.LayoutParams chatLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
         chatLp.topMargin = dp(c, 5);

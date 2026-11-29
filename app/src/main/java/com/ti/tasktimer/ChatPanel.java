@@ -83,13 +83,24 @@ public class ChatPanel {
         this.store = new TaskStore(act);
         msgs = ChatStore.load(act, historyKey);
         buildUi(container);
+        // v2.11.1：主线草稿跨宿主保持——输入即存 prefs，新建的主线面板
+        // （主页 bar／设置页 bar／聊聊页签）打开时接上同一份草稿；发送时
+        // 输入框清空、 watcher 自然把存档清掉。分键与只读面板不参与
+        if (ChatStore.MAIN.equals(historyKey) && !readOnly && input != null) {
+            String d = act.getSharedPreferences("chat_panel", Context.MODE_PRIVATE)
+                    .getString("draft_main", "");
+            if (d != null && !d.isEmpty()) {
+                input.setText(d);
+                input.setSelection(d.length());
+            }
+        }
         renderAll();
         if (ChatStore.MAIN.equals(historyKey)) ChatStore.addChangeListener(mainListener);
     }
 
     /** 本面板的落账：主线走 saveMain（带变更广播），分键历史只存盘。 */
     private void saveHistory() {
-        if (ChatStore.MAIN.equals(historyKey)) saveHistory();
+        if (ChatStore.MAIN.equals(historyKey)) ChatStore.saveMain(act, msgs);
         else ChatStore.save(act, historyKey, msgs);
     }
 
@@ -284,6 +295,10 @@ public class ChatPanel {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(android.text.Editable s) {
+                if (ChatStore.MAIN.equals(historyKey) && !readOnly) {
+                    act.getSharedPreferences("chat_panel", Context.MODE_PRIVATE)
+                            .edit().putString("draft_main", s.toString()).apply();
+                }
                 if (draftListener != null) draftListener.accept(s.toString());
             }
         });

@@ -1346,21 +1346,11 @@ public final class ZhiPage {
         r.addView(col);
     }
 
-    /** 页头行（v1.86.0）：左 ☰ 菜单钮＋标题，与其他页同款，点开同一抽屉。 */
+    /** 页头行：标题独占一行（v1.86.0 起曾带 ☰ 菜单钮，v2.11.1 随抽屉一并去掉）。 */
     private LinearLayout headRowWithBurger(View title) {
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView burger = new TextView(act);
-        burger.setText("☰");
-        burger.setTextSize(21);
-        burger.setTextColor(inkC());
-        burger.setGravity(Gravity.CENTER);
-        burger.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(40)));
-        burger.setOnClickListener(v -> {
-            if (act instanceof MainActivity) ((MainActivity) act).openDrawer();
-        });
-        row.addView(burger);
         row.addView(title);
         return row;
     }

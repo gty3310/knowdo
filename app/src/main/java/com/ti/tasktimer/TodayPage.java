@@ -95,14 +95,6 @@ public class TodayPage {
         LinearLayout headRow = new LinearLayout(act);
         headRow.setOrientation(LinearLayout.HORIZONTAL);
         headRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView burger = new TextView(act);
-        burger.setText("☰");
-        burger.setTextSize(21);
-        burger.setTextColor(inkC());
-        burger.setGravity(Gravity.CENTER);
-        burger.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(40)));
-        burger.setOnClickListener(v -> act.openDrawer());
-        headRow.addView(burger);
         TextView title = new TextView(act);
         title.setText(s("今天", "Today"));
         title.setTextSize(27);

@@ -65,10 +65,6 @@ public class MainActivity extends Activity {
     private HorizontalScrollView headerScroll;
     private HorizontalScrollView bodyHScroll;
     private boolean syncingScroll;
-    private FrameLayout drawerRoot;
-    private TextView drawerAccountTitle;
-    private TextView drawerAccountSub;
-    private TextView segLangZh, segLangEn, segThemeLight, segThemeDark;
     private FrameLayout calContainer;
     private CalendarPanel calendarPanel;
     private boolean calOpen;
@@ -487,8 +483,8 @@ public class MainActivity extends Activity {
         chatContainer.setVisibility(View.GONE);
         pages.addView(chatContainer, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        // v2.9.0：底部聊天 bar——装在 root 里、mainCol 之上、抽屉（buildDrawer 在
-        // buildUi 末尾才加）之下；切页签不重建，草稿/高度/场次保持不变
+        // v2.9.0：底部聊天 bar——装在 root 里、mainCol 之上；切页签不重建，
+        // 草稿/高度/场次保持不变（v2.11.1：抽屉已删除，本层之上只剩日历层）
         bottomChatBar = new BottomChatBar(this, root, pages, mainCol);
         // v2.11.0：聊天 bar 升起/收起 → 小王阳明进出「聆听」在场态
         bottomChatBar.setPresenceListener(
@@ -507,14 +503,6 @@ public class MainActivity extends Activity {
         topbar.setOrientation(LinearLayout.HORIZONTAL);
         topbar.setGravity(Gravity.CENTER_VERTICAL);
         topbar.setPadding(dp(6), dp(10), dp(12), dp(4));
-        TextView burger = new TextView(this);
-        burger.setText("☰");
-        burger.setTextSize(21);
-        burger.setTextColor(Ui.text(this));
-        burger.setGravity(Gravity.CENTER);
-        burger.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(40)));
-        burger.setOnClickListener(v -> openDrawer());
-        topbar.addView(burger);
         TextView wordmark = new TextView(this);
         wordmark.setText(Strings.tabSchedule());
         wordmark.setTextSize(19);
@@ -735,7 +723,6 @@ public class MainActivity extends Activity {
         scheduleWrap.addView(fab, flp); // FAB 只属于日程页（v1.16.0 起随页面切换显隐）
         fabView = fab;
 
-        buildDrawer(root);
         renderTable();
         refreshStatus();
     }
@@ -752,7 +739,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(8), dp(12), dp(6));
+        row.setPadding(dp(12), dp(14), dp(12), dp(10));
         mainCol.addView(row, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -766,12 +753,12 @@ public class MainActivity extends Activity {
         ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         ring.setStroke(Math.max(1, dp(1)), skinLine());
         avatar.setBackground(ring);
-        avatar.setPadding(dp(2), dp(2), dp(2), dp(2));
+        avatar.setPadding(dp(3), dp(3), dp(3), dp(3));
         avatar.setContentDescription(Strings.settings());
         avatar.setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
-        LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        avLp.rightMargin = dp(10);
+        LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(dp(56), dp(56));
+        avLp.rightMargin = dp(12);
         row.addView(avatar, avLp);
 
         // 悬浮胶囊组：浅底大胶囊容器，选中签由 paintTabs 垫浅底小胶囊＋微抬
@@ -781,14 +768,14 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable capBg =
                 new android.graphics.drawable.GradientDrawable();
         capBg.setColor(Ui.muted(this));
-        capBg.setCornerRadius(dp(24));
+        capBg.setCornerRadius(dp(28));
         capsule.setBackground(capBg);
-        capsule.setPadding(dp(3), dp(3), dp(3), dp(3));
+        capsule.setPadding(dp(4), dp(4), dp(4), dp(4));
         row.addView(capsule, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         tabSelBg = new android.graphics.drawable.GradientDrawable();
         tabSelBg.setColor(Ui.surface(this));
-        tabSelBg.setCornerRadius(dp(20));
+        tabSelBg.setCornerRadius(dp(22));
 
         String[] labels = {Strings.tabToday(), Strings.tabSchedule(), Strings.tabZhi(),
                 Strings.tabZhixing(), Strings.tabChat()};
@@ -801,35 +788,35 @@ public class MainActivity extends Activity {
             LinearLayout cell = new LinearLayout(this);
             cell.setOrientation(LinearLayout.HORIZONTAL);
             cell.setGravity(Gravity.CENTER);
-            cell.setPadding(dp(4), dp(6), dp(4), dp(6));
-            // v1.63.0 正式 VectorDrawable 图标两态沿用，顶部胶囊里用 20dp
+            cell.setPadding(dp(6), dp(10), dp(6), dp(10));
+            // v1.63.0 正式 VectorDrawable 图标两态沿用，顶部胶囊里用 24dp（v2.11.1 顶栏加高）
             ImageView ic = new ImageView(this);
             ic.setImageResource(TAB_ICON_UNSEL[i]);
-            cell.addView(ic, new LinearLayout.LayoutParams(dp(20), dp(20)));
+            cell.addView(ic, new LinearLayout.LayoutParams(dp(24), dp(24)));
             TextView lab = new TextView(this);
             lab.setText(labels[i]);
-            lab.setTextSize(13f);
+            lab.setTextSize(15f);
             lab.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            llp.setMarginStart(dp(4));
+            llp.setMarginStart(dp(5));
             cell.addView(lab, llp);
             wrap.addView(cell, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
             if (i == TAB_CHAT) {
                 // 未读角标：朱砂红小圆角标＋白字数字，克制地挂在胶囊右上角
                 chatBadge = new TextView(this);
-                chatBadge.setTextSize(9.5f);
+                chatBadge.setTextSize(11f);
                 chatBadge.setTextColor(android.graphics.Color.WHITE);
                 chatBadge.setTypeface(chatBadge.getTypeface(), android.graphics.Typeface.BOLD);
                 chatBadge.setGravity(Gravity.CENTER);
-                chatBadge.setMinWidth(dp(17));
-                chatBadge.setMinHeight(dp(17));
+                chatBadge.setMinWidth(dp(20));
+                chatBadge.setMinHeight(dp(20));
                 chatBadge.setPadding(dp(4), 0, dp(4), 0);
                 android.graphics.drawable.GradientDrawable bg =
                         new android.graphics.drawable.GradientDrawable();
                 bg.setColor(Ui.accent(this));
-                bg.setCornerRadius(dp(9));
+                bg.setCornerRadius(dp(10));
                 chatBadge.setBackground(bg);
                 chatBadge.setVisibility(View.GONE);
                 FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
@@ -939,195 +926,6 @@ public class MainActivity extends Activity {
     }
 
     // ---------------- 抽屉 ----------------
-
-    private void buildDrawer(FrameLayout root) {
-        drawerRoot = new FrameLayout(this);
-        drawerRoot.setVisibility(View.GONE);
-        root.addView(drawerRoot, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        View scrim = new View(this);
-        scrim.setBackgroundColor(android.graphics.Color.argb(90, 0, 0, 0));
-        scrim.setOnClickListener(v -> closeDrawer());
-        drawerRoot.addView(scrim, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(Ui.surface(this));
-        panel.setPadding(dp(20), dp(22), dp(18), dp(18));
-        panel.setOnClickListener(v -> { });
-        drawerRoot.addView(panel, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-        TextView wm = new TextView(this);
-        wm.setText(Strings.appFull());
-        wm.setTextSize(17);
-        wm.setTextColor(Ui.text(this));
-        wm.setTypeface(wm.getTypeface(), android.graphics.Typeface.BOLD);
-        panel.addView(wm);
-
-        // 账号区：点整块打开账号弹窗（复用 AccountUi，与设置页同一套）
-        LinearLayout acct = new LinearLayout(this);
-        acct.setOrientation(LinearLayout.VERTICAL);
-        acct.setPadding(0, dp(16), 0, dp(14));
-        drawerAccountTitle = new TextView(this);
-        drawerAccountTitle.setTextSize(16);
-        drawerAccountTitle.setTextColor(Ui.text(this));
-        drawerAccountTitle.setTypeface(drawerAccountTitle.getTypeface(), android.graphics.Typeface.BOLD);
-        acct.addView(drawerAccountTitle);
-        drawerAccountSub = new TextView(this);
-        drawerAccountSub.setTextSize(12);
-        drawerAccountSub.setTextColor(Ui.sub(this));
-        drawerAccountSub.setPadding(0, dp(3), 0, 0);
-        acct.addView(drawerAccountSub);
-        acct.setOnClickListener(v -> { closeDrawer(); dialogAccount(); });
-        panel.addView(acct);
-        panel.addView(drawerLine());
-
-        panel.addView(drawerLabel(Strings.language()));
-        LinearLayout langSeg = segRow();
-        segLangZh = segItem("中文");
-        segLangEn = segItem("EN");
-        segLangZh.setOnClickListener(v -> { Ui.setLangPref(this, "zh"); recreate(); });
-        segLangEn.setOnClickListener(v -> { Ui.setLangPref(this, "en"); recreate(); });
-        langSeg.addView(segLangZh);
-        langSeg.addView(segLangEn);
-        panel.addView(langSeg);
-
-        panel.addView(drawerLabel(Strings.appearance()));
-        LinearLayout themeSeg = segRow();
-        segThemeLight = segItem(Strings.light());
-        segThemeDark = segItem(Strings.dark());
-        segThemeLight.setOnClickListener(v -> { Ui.setThemePref(this, "light"); recreate(); });
-        segThemeDark.setOnClickListener(v -> { Ui.setThemePref(this, "dark"); recreate(); });
-        themeSeg.addView(segThemeLight);
-        themeSeg.addView(segThemeDark);
-        panel.addView(themeSeg);
-        panel.addView(drawerLine());
-
-        panel.addView(drawerRow(Strings.en() ? "Chat with AI" : "和 AI 聊聊", v -> {
-            closeDrawer();
-            switchTab(TAB_CHAT); // v1.24.0：聊天已是底部页签，抽屉入口改向页签（同一条主线）
-        }));
-        panel.addView(drawerRow(Strings.help(), v -> {
-            closeDrawer();
-            startActivity(new Intent(this, HelpActivity.class));
-        }));
-        panel.addView(drawerRow(Strings.settings(), v -> {
-            closeDrawer();
-            startActivity(new Intent(this, SettingsActivity.class));
-        }));
-        View spacer = new View(this);
-        panel.addView(spacer, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        TextView ver = new TextView(this);
-        ver.setText(Strings.versionLine());
-        ver.setTextSize(11);
-        ver.setTextColor(Ui.sub(this));
-        panel.addView(ver);
-        updateDrawerAccount();
-        refreshSegStates();
-    }
-
-    private View drawerLine() {
-        View line = new View(this);
-        line.setBackgroundColor(Ui.line(this));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 1);
-        lp.setMargins(0, dp(10), 0, dp(2));
-        line.setLayoutParams(lp);
-        return line;
-    }
-
-    private TextView drawerLabel(String s) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(12);
-        t.setTextColor(Ui.sub(this));
-        t.setPadding(0, dp(14), 0, dp(6));
-        return t;
-    }
-
-    private TextView drawerRow(String s, View.OnClickListener cl) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(15);
-        t.setTextColor(Ui.text(this));
-        t.setPadding(0, dp(11), 0, dp(11));
-        t.setOnClickListener(cl);
-        return t;
-    }
-
-    /** 分段控件外框（语言/外观共用）：圆角描边，选中项填强调色。 */
-    private LinearLayout segRow() {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setCornerRadius(dp(8));
-        bg.setStroke(1, Ui.line(this));
-        bg.setColor(Ui.surface(this));
-        r.setBackground(bg);
-        r.setPadding(dp(3), dp(3), dp(3), dp(3));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        r.setLayoutParams(lp);
-        return r;
-    }
-
-    private TextView segItem(String s) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(13);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(16), dp(5), dp(16), dp(5));
-        return t;
-    }
-
-    private void segPaint(TextView t, boolean selected) {
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setCornerRadius(dp(6));
-        bg.setColor(selected ? Ui.accent(this) : android.graphics.Color.TRANSPARENT);
-        t.setBackground(bg);
-        t.setTextColor(selected ? Ui.onAccent(this) : Ui.sub(this));
-    }
-
-    private void refreshSegStates() {
-        if (segLangZh == null) return;
-        boolean en = Ui.en(this);
-        segPaint(segLangZh, !en);
-        segPaint(segLangEn, en);
-        boolean dark = Ui.dark(this);
-        segPaint(segThemeLight, !dark);
-        segPaint(segThemeDark, dark);
-    }
-
-    private void updateDrawerAccount() {
-        if (drawerAccountTitle == null) return;
-        if (Supa.isLoggedIn(this)) {
-            drawerAccountTitle.setText(Supa.userEmail(this));
-            drawerAccountSub.setText(Strings.en()
-                    ? (SbSync.isSyncing() ? "Syncing…" : SbSync.pendingCount(this, store) > 0
-                        ? SbSync.pendingCount(this, store) + " pending" : "Synced")
-                    : SbSync.statusText(this, store));
-        } else {
-            drawerAccountTitle.setText(Strings.notLoggedIn());
-            drawerAccountSub.setText(Strings.loginHint());
-        }
-    }
-
-    void openDrawer() {
-        if (drawerRoot == null) return;
-        View panel = ((ViewGroup) drawerRoot).getChildAt(1);
-        int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.68f);
-        ViewGroup.LayoutParams lp = panel.getLayoutParams();
-        if (lp.width != w) { lp.width = w; panel.setLayoutParams(lp); }
-        updateDrawerAccount();
-        refreshSegStates();
-        drawerRoot.setVisibility(View.VISIBLE);
-    }
-
-    private void closeDrawer() {
-        if (drawerRoot != null) drawerRoot.setVisibility(View.GONE);
-    }
 
     // ---------------- 日历面板 ----------------
 
@@ -1386,7 +1184,6 @@ public class MainActivity extends Activity {
             liveLeftView.setText(mmss(Math.max(0, TimerState.endAt(this) - System.currentTimeMillis())));
         }
         updateNowPrinciple();
-        updateDrawerAccount();
         refreshHeadStats();
         if (actCardMode) updateActSummary();
     }
@@ -3409,15 +3206,7 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    // ---------------- 账号与同步（Supabase；v1.8.0 弹窗逻辑抽到 AccountUi，抽屉与设置页共用） ----------------
-    private void dialogAccount() {
-        AccountUi.show(this, store, () -> {
-            store.load();
-            if (adapter != null) adapter.notifyDataSetChanged();
-            refreshStatus();
-        });
-    }
-
+    // ---------------- 账号与同步（Supabase；账号弹窗在设置页「更多」里走 AccountUi.show） ----------------
     private void runSync(final boolean verbose) {
         new Thread(() -> {
             String result = SbSync.syncNow(this, store);

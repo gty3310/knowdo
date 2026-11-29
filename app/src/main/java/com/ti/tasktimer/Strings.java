@@ -484,6 +484,7 @@ public final class Strings {
     public static String chatBarSummaryEmpty() { return s("今天没有未做完的任务，难得清闲", "Nothing left open today — a rare quiet day"); }
     public static String chatBarCurrentLead() { return s("现在这件在这儿，点卡片就能改", "Here is the current one — tap the card to change it"); }
     public static String chatBarNoCurrent() { return s("现在没有正在做的任务", "No task is running right now"); }
+    public static String chatBarHalfPinned() { return s("已定为中间档", "Pinned as the middle height"); }
     public static String chatDemoDeleteAsk() { return s("删掉这段演示对话？删了不会再自己回来", "Delete this demo chat? It will not come back on its own"); }
 
     // ---------------- 心法（v2.5.0 demo） ----------------
