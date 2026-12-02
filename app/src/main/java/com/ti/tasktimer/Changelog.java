@@ -36,6 +36,20 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21700 = new Entry("v2.17.0", "2026-12-02");
+        e21700.add(new Group(s("新功能", "New"),
+                s("设置「提醒」页新添「熄屏时」一组，两个开关——允许声音（默认关）、允许震动（默认开）",
+                  "Settings → Reminders gains a Screen off group with two switches — allow sound (off by default) and allow vibration (on by default)"),
+                s("熄屏时普通提醒只震不出声，正在响的铃一熄屏立刻停",
+                  "With the screen off, ordinary alerts vibrate only and stay silent, and a bell that is already ringing stops the moment the screen goes off"),
+                s("任务自己设了「声音」的当闹钟用，不受这里管、照样响",
+                  "A task you set to Sound yourself works as an alarm clock: this group does not govern it, and it rings as always")));
+        e21700.why = s("熄屏时不想要声音、只要震动，但当闹钟用的任务必须能响",
+                "No sound wanted with the screen off, vibration only — but a task serving as an alarm clock still has to ring");
+        e21700.tryIt = s("设置→提醒→熄屏时，看两个开关；开个普通任务计时，熄屏等它结束，只震不响；铃响时按熄屏，声音立刻停；再给一个任务设「声音」闹钟，熄屏到点照样响",
+                "Settings → Reminders → Screen off, and look at the two switches; start timing an ordinary task, turn the screen off and wait for it to end — vibration only, no sound; press the power button while a bell rings and the sound stops at once; then set a task's alarm to Sound and let it go off with the screen off — it rings as always");
+        out.add(e21700);
+
         Entry e21600 = new Entry("v2.16.0", "2026-11-29");
         e21600.add(new Group(s("新功能", "New"),
                 s("点头像不再直进设置，先见到小王阳明本人：大头像、名字和状态行，下面三签——档案、陪修、设置。档案签上是他的来历、他眼里的你、说话的规矩、他最常提醒你的一句话，再加上心法，全在同一页；陪修签列你立的规矩、他陪你一起守的四件事，每件都能暂停；设置签把常用入口收齐，旧设置一项不少，末行还有「全部设置」回原设置页",

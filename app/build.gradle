@@ -13,8 +13,8 @@ android {
         applicationId 'com.ti.tasktimer'
         minSdk 26
         targetSdk 34
-        versionCode 164
-        versionName '2.16.0'
+        versionCode 165
+        versionName '2.17.0'
         ndk {
             // 只打 Pixel 在用的 arm64，避免 ONNX Runtime 四个 ABI 把包撑大
             abiFilters 'arm64-v8a'
