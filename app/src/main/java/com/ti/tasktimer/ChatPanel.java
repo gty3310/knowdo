@@ -50,6 +50,7 @@ public class ChatPanel {
     private final boolean readOnly;    // 只读回看（v2.6.0 demo 场次）：不发消息、不落账
     private final TaskStore store;
     private String taskId;                 // 当前在聊的任务（上下文），null＝没带任务
+    private String lastModelId;            // 本轮实际模型（onModel 回报；v2.17.1 出卡失败留存时带上）
     private List<ChatStore.Msg> msgs = new ArrayList<>();
 
     private LinearLayout msgCol;
@@ -1440,8 +1441,10 @@ public class ChatPanel {
                     : "消息没拼好，再试一次");
             return;
         }
+        lastModelId = null; // 本轮模型等 onModel 回报，没回报留存时如实注明
         ChatClient.sendRouted(act, payload, new ChatClient.Callback() {
             @Override public void onModel(String modelId) {
+                lastModelId = modelId;
                 modelLine.setText((en() ? "Current model: " : "当前模型：") + modelId);
             }
             @Override public void onDelta(String fullText) {
@@ -1534,11 +1537,18 @@ public class ChatPanel {
         // v2.13.2：围栏出现但最终没成提案，不再静默吞掉——打标＋正文尾行明说，
         // 渲染层据此出「重新生成」钮（此前用户只看到一篇长文、无从知晓卡没出来）
         boolean propFailed = false;
+        boolean fenceClosed = false; // v2.17.1：失败分类的输入（围栏闭没闭、JSON 解没解开）
+        boolean jsonParsed = false;
         if (start >= 0) {
             int jsonStart = text.indexOf('\n', start);
             int end = jsonStart < 0 ? -1 : text.indexOf(FENCE_MARK, jsonStart);
             if (jsonStart >= 0 && end > jsonStart) {
+                fenceClosed = true;
                 String json = text.substring(jsonStart + 1, end).trim();
+                // v2.17.1：先单独试解一次，只为分出「JSON 解不开」与「规范化没过」
+                // 两类失败；normalizeProposal 内部会自己再解，这次预试不改变
+                // 收卡/丢卡的任何结果（parseProposalJson 是纯函数、无副作用）
+                jsonParsed = parseProposalJson(json) != null;
                 proposal = normalizeProposal(kind, json);
                 if (proposal == null) propFailed = true;
                 text = text.substring(0, start) + text.substring(end + 3);
@@ -1556,6 +1566,14 @@ public class ChatPanel {
         if (propFailed) {
             m.propFailed = true;
             m.text = m.text + "\n" + Strings.chatPropFailedHint();
+            // v2.17.1：失败原文留存到本地（只存本地、绝不上云），下次再出事能定类；
+            // TimerState 事件日志只留一行指针，原文在 prop_failures.log 里
+            String failClass = PropFailLog.classify(true, fenceClosed, jsonParsed, false);
+            if (failClass != null) {
+                PropFailLog.record(act, failClass, kind, historyKey, taskId,
+                        lastModelId, fullText);
+                TimerState.logEvent(act, "出卡失败原文已留存，类＝" + failClass);
+            }
         }
         if (proposal != null) {
             if ("schedule".equals(kind)) {
