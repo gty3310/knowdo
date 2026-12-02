@@ -39,6 +39,7 @@ public final class AlarmOverlay implements BigOverlay.Content {
     private boolean stopped;
     private boolean proceededToCheck;
     private boolean ringFailed;
+    private boolean ringSuppressed; // 熄屏策略压掉的一轮：tick 不再补启（v2.17.0）
 
     /** 新一轮响铃先重置：停掉上一轮可能还在响的播放器，清全部状态位。 */
     void prepare(String newTaskId, String newTitle, boolean newThenCheck) {
@@ -49,6 +50,7 @@ public final class AlarmOverlay implements BigOverlay.Content {
         stopped = false;
         proceededToCheck = false;
         ringFailed = false;
+        ringSuppressed = false;
         ringStartMs = 0;
         showStartMs = 0;
     }
@@ -126,7 +128,7 @@ public final class AlarmOverlay implements BigOverlay.Content {
             releasePlayer();
             return false;
         }
-        if (player == null && !ringFailed) startRinging(c); // 复出重建后的补启
+        if (player == null && !ringFailed && !ringSuppressed) startRinging(c); // 复出重建后的补启
         if (player != null && ringStartMs > 0) {
             float v = Math.min(1f, (System.currentTimeMillis() - ringStartMs) / (float) RAMP_MS);
             try { player.setVolume(v, v); } catch (Exception ignored) { }
@@ -155,7 +157,25 @@ public final class AlarmOverlay implements BigOverlay.Content {
     }
 
     private void startRinging(Context c) {
-        if (player != null || ringFailed || stopped) return;
+        if (player != null || ringFailed || ringSuppressed || stopped) return;
+        // 熄屏策略（v2.17.0）：与 TaskAlarmActivity 同口径——闹钟例外照响；
+        // 普通任务熄屏不许声就不播，改按震动开关震一下，且本轮不再补启
+        boolean exception = ScreenOffPolicy.isSoundException(c, taskId);
+        ScreenOffPolicy.Decision d = ScreenOffPolicy.forNow(c, exception);
+        if (!d.sound) {
+            ringSuppressed = true;
+            if (d.vibrate) {
+                try {
+                    android.os.Vibrator vib = (android.os.Vibrator)
+                            c.getSystemService(Context.VIBRATOR_SERVICE);
+                    if (vib != null) {
+                        vib.vibrate(android.os.VibrationEffect.createWaveform(
+                                new long[]{0, 400, 200, 400}, -1));
+                    }
+                } catch (Exception ignored) { }
+            }
+            return;
+        }
         try {
             player = new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder()
@@ -175,6 +195,7 @@ public final class AlarmOverlay implements BigOverlay.Content {
             player.setVolume(0f, 0f);
             player.prepare();
             player.start();
+            ScreenOffPolicy.registerRing(player, exception);
             ringStartMs = System.currentTimeMillis();
         } catch (Exception e) {
             TimerState.logEvent(c, "任务闹钟铃声播放失败：" + e.getClass().getSimpleName());
@@ -185,6 +206,7 @@ public final class AlarmOverlay implements BigOverlay.Content {
 
     private void releasePlayer() {
         if (player == null) return;
+        ScreenOffPolicy.unregisterRing(player);
         try { player.stop(); } catch (Exception ignored) { }
         try { player.release(); } catch (Exception ignored) { }
         player = null;

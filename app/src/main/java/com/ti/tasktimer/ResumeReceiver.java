@@ -73,6 +73,8 @@ public class ResumeReceiver extends BroadcastReceiver {
 
     /** 到点短震一次：一小段节奏（约 0.8 秒），不长震（v1.11.0）。 */
     private void vibrateShort(Context c) {
+        // 熄屏策略（v2.17.0）：熄屏且不许震动就不震，亮屏不变
+        if (!ScreenOffPolicy.forNow(c, false).vibrate) return;
         try {
             Vibrator vib = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
             if (vib != null) {

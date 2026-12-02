@@ -48,7 +48,10 @@ public class FloatService extends Service {
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             if (i == null) return;
-            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) BystanderMute.onScreenOff(c);
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                BystanderMute.onScreenOff(c);
+                ScreenOffPolicy.onScreenOff(c); // 熄屏策略（v2.17.0）：停掉非例外的在播铃声
+            }
             else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) BystanderMute.onScreenOn(c);
         }
     };

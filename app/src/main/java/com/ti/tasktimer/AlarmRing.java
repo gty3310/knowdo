@@ -37,6 +37,11 @@ public final class AlarmRing {
 
     /** 按指定时长响铃：播放增益在 durationMs 内线性渐强到满，响满即自停。 */
     public static synchronized void start(Context c, long durationMs) {
+        // 熄屏策略（v2.17.0）：本铃没有任务声音例外，熄屏且不许出声就不开播
+        if (!ScreenOffPolicy.forNow(c, false).sound) {
+            TimerState.logEvent(c, "熄屏且不许出声，渐强闹铃未开播");
+            return;
+        }
         stopInternal();
         ringMs = Math.max(1_000L, durationMs);
         try {

@@ -476,6 +476,11 @@ public final class Strings {
     public static String setHardQuotaSub() { return s("只对困难难度生效", "Applies to Hard only"); }
     public static String setGrpJudge() { return s("判定与名单", "Verdicts & lists"); }
     public static String setGrpRemind() { return s("提醒", "Reminders"); }
+    public static String screenOffGrp() { return s("熄屏时", "When the screen is off"); }
+    public static String screenOffDesc() { return s("熄屏时提醒怎么响；任务自己设了「声音」的当闹钟用，不受这里管",
+            "How alerts behave while the screen is off; a task set to Sound is used as an alarm and is not governed here"); }
+    public static String screenOffSound() { return s("允许声音", "Allow sound"); }
+    public static String screenOffVibrate() { return s("允许震动", "Allow vibration"); }
     public static String setGrpAcc() { return s("问责", "Accountability"); }
     public static String setGrpUpdateAbout() { return s("更新与关于", "Updates & about"); }
     public static String setGrpMore() { return s("更多", "More"); }

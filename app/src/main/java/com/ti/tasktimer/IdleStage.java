@@ -30,7 +30,9 @@ public final class IdleStage {
         stopInternal();
         active = true;
         final Context app = c.getApplicationContext();
-        if (vibrateMs > 0) {
+        // 熄屏策略（v2.17.0）：熄屏且不许震动时只跳过震动本身，两段排期照旧
+        boolean canVibrate = ScreenOffPolicy.forNow(app, false).vibrate;
+        if (vibrateMs > 0 && canVibrate) {
             try {
                 vibrator = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
                 if (vibrator != null) {

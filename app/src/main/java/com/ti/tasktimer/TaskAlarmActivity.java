@@ -33,6 +33,7 @@ public class TaskAlarmActivity extends Activity {
     private static final long AUTO_STOP_MS = 10 * 60_000L;
 
     private MediaPlayer player;
+    private String taskId;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long ringStartMs;
     private boolean thenCheck;
@@ -60,7 +61,7 @@ public class TaskAlarmActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         AlertHelper.cancelTaskAlarm(this);
 
-        String taskId = getIntent().getStringExtra(EXTRA_TASK_ID);
+        taskId = getIntent().getStringExtra(EXTRA_TASK_ID);
         String title = getIntent().getStringExtra(EXTRA_TASK_TITLE);
         thenCheck = getIntent().getBooleanExtra(EXTRA_THEN_CHECK, false);
         TaskItem task = null;
@@ -126,6 +127,13 @@ public class TaskAlarmActivity extends Activity {
     }
 
     private void startRinging() {
+        // 熄屏策略（v2.17.0）：任务设了「声音」是闹钟例外；普通任务熄屏不许声就不播，改按震动开关震一下
+        boolean exception = ScreenOffPolicy.isSoundException(this, taskId);
+        ScreenOffPolicy.Decision d = ScreenOffPolicy.forNow(this, exception);
+        if (!d.sound) {
+            if (d.vibrate) vibrateOnce();
+            return;
+        }
         try {
             player = new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder()
@@ -144,6 +152,7 @@ public class TaskAlarmActivity extends Activity {
             player.setVolume(0f, 0f);
             player.prepare();
             player.start();
+            ScreenOffPolicy.registerRing(player, exception);
             ringStartMs = System.currentTimeMillis();
             handler.post(rampTick);
         } catch (Exception e) {
@@ -152,8 +161,19 @@ public class TaskAlarmActivity extends Activity {
         }
     }
 
+    /** 熄屏不许出声时的替代震动：与结束检查页同一套双段震。 */
+    private void vibrateOnce() {
+        try {
+            android.os.Vibrator vib = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+            if (vib != null) {
+                vib.vibrate(android.os.VibrationEffect.createWaveform(new long[]{0, 400, 200, 400}, -1));
+            }
+        } catch (Exception ignored) { }
+    }
+
     private void releasePlayer() {
         if (player == null) return;
+        ScreenOffPolicy.unregisterRing(player);
         try { player.stop(); } catch (Exception ignored) { }
         try { player.release(); } catch (Exception ignored) { }
         player = null;

@@ -715,6 +715,8 @@ public final class CheckOverlay implements BigOverlay.Content {
 
     /** 与 CheckActivity.vibrate 同：结束/子任务双段震，过半单震。 */
     private void vibrate(Context c) {
+        // 熄屏策略（v2.17.0）：熄屏且不许震动就不震，亮屏不变
+        if (!ScreenOffPolicy.forNow(c, false).vibrate) return;
         Vibrator vib = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
         if (vib == null) return;
         if (type == AlertHelper.TYPE_END || type == AlertHelper.TYPE_SUB) {

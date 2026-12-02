@@ -20,6 +20,10 @@ import android.provider.Settings;
 public final class AlertHelper {
     public static final String CHANNEL_RUNNING = "timer_running";
     public static final String CHANNEL_ALERTS = "timer_alerts";
+    // 熄屏策略专用渠道（v2.17.0）：安卓渠道的声音/震动建后不可改，故按组合另建——
+    // 只震不出声、无声无震；发送那一刻由 alertsChannel 按策略选
+    public static final String CHANNEL_ALERTS_VIB = "timer_alerts_vib";
+    public static final String CHANNEL_ALERTS_MUTE = "timer_alerts_mute";
     public static final String CHANNEL_HABIT = "habit_remind";
     public static final String CHANNEL_UPDATE_DL = "update_download";
     public static final String CHANNEL_UPDATE_READY = "update_ready";
@@ -57,6 +61,23 @@ public final class AlertHelper {
         alerts.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(alerts);
 
+        NotificationChannel alertsVib = new NotificationChannel(
+                CHANNEL_ALERTS_VIB, "计时提醒（全屏，只震动）", NotificationManager.IMPORTANCE_HIGH);
+        alertsVib.setDescription("过半与结束时的全屏提醒，熄屏只震不出声时走这条");
+        alertsVib.enableVibration(true);
+        alertsVib.setVibrationPattern(new long[]{0, 400, 200, 400});
+        alertsVib.setSound(null, null);
+        alertsVib.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(alertsVib);
+
+        NotificationChannel alertsMute = new NotificationChannel(
+                CHANNEL_ALERTS_MUTE, "计时提醒（全屏，无声无震）", NotificationManager.IMPORTANCE_HIGH);
+        alertsMute.setDescription("过半与结束时的全屏提醒，熄屏无声无震时走这条");
+        alertsMute.enableVibration(false);
+        alertsMute.setSound(null, null);
+        alertsMute.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(alertsMute);
+
         // 习惯提醒（v1.16.0）：每习惯独立提醒时间的本地通知，普通横幅即可
         NotificationChannel habit = new NotificationChannel(
                 CHANNEL_HABIT, "习惯提醒", NotificationManager.IMPORTANCE_DEFAULT);
@@ -74,6 +95,16 @@ public final class AlertHelper {
                 CHANNEL_UPDATE_READY, "软件更新已下好", NotificationManager.IMPORTANCE_DEFAULT);
         updateReady.setDescription("新版下载完成时提醒你安装");
         nm.createNotificationChannel(updateReady);
+    }
+
+    /**
+     * 本次提醒走哪条渠道（v2.17.0）：发送那一刻按熄屏策略选——能出声（亮屏／
+     * 任务声音例外／熄屏许声）走原渠道；熄屏不许声按震动开关走只震或无声无震。
+     */
+    static String alertsChannel(Context c, boolean taskSoundException) {
+        ScreenOffPolicy.Decision d = ScreenOffPolicy.forNow(c, taskSoundException);
+        if (d.sound) return CHANNEL_ALERTS;
+        return d.vibrate ? CHANNEL_ALERTS_VIB : CHANNEL_ALERTS_MUTE;
     }
 
     public static boolean canUseFullScreen(Context c) {
@@ -137,7 +168,8 @@ public final class AlertHelper {
                 ? "这个子任务做完了吗？点开确认，或开始下一个"
                 : "做完了吗？点开确认，或给自己加一点时间";
 
-        Notification.Builder b = new Notification.Builder(c, CHANNEL_ALERTS)
+        Notification.Builder b = new Notification.Builder(c,
+                alertsChannel(c, ScreenOffPolicy.isSoundException(c, TimerState.taskId(c))))
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle(title)
                 .setContentText(text)
@@ -267,7 +299,8 @@ public final class AlertHelper {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, NOTIF_TASK_ALARM, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(c, CHANNEL_ALERTS)
+        Notification.Builder b = new Notification.Builder(c,
+                alertsChannel(c, ScreenOffPolicy.isSoundException(c, taskId)))
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("⏰ " + title)
                 .setContentText(thenCheck ? "计时结束了，点开停铃" : "闹钟时间到了，点开停铃")
@@ -311,7 +344,7 @@ public final class AlertHelper {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, NOTIF_NEXT_TASK, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(c, CHANNEL_ALERTS)
+        Notification.Builder b = new Notification.Builder(c, alertsChannel(c, false))
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("接下来干什么？")
                 .setContentText("现在没有任务在计时，点开定下一个任务")
@@ -357,7 +390,7 @@ public final class AlertHelper {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, NOTIF_MORNING, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(c, CHANNEL_ALERTS)
+        Notification.Builder b = new Notification.Builder(c, alertsChannel(c, false))
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("先填晨间页，开启今天")
                 .setContentText("昨日习惯＋昨日小报＋晨间日记，填完才算开启今天")
@@ -401,7 +434,7 @@ public final class AlertHelper {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, NOTIF_THANKS, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(c, CHANNEL_ALERTS)
+        Notification.Builder b = new Notification.Builder(c, alertsChannel(c, false))
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("之前有人帮助你关掉消息了")
                 .setContentText("点开继续你的任务")
@@ -468,7 +501,7 @@ public final class AlertHelper {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, NOTIF_GUARD, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(c, CHANNEL_ALERTS)
+        Notification.Builder b = new Notification.Builder(c, alertsChannel(c, false))
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
                 .setContentTitle("你是在做正确的任务吗？")
                 .setContentText("检测到你打开了「" + AppLister.labelOf(c, fgPkg) + "」，点开确认")
@@ -515,7 +548,7 @@ public final class AlertHelper {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, NOTIF_BLOCK, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(c, CHANNEL_ALERTS)
+        Notification.Builder b = new Notification.Builder(c, alertsChannel(c, false))
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
                 .setContentTitle(Strings.blockTitle(appName))
                 .setContentText(Strings.blockTaskLine(TimerState.taskTitle(c)))
@@ -570,7 +603,7 @@ public final class AlertHelper {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, NOTIF_GUARD, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(c, CHANNEL_ALERTS)
+        Notification.Builder b = new Notification.Builder(c, alertsChannel(c, false))
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
                 .setContentTitle("屏幕内容守卫：检测到「" + label + "」")
                 .setContentText(detail + " 点开确认")

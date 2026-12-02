@@ -737,6 +737,8 @@ public class CheckActivity extends Activity {
     }
 
     private void vibrate() {
+        // 熄屏策略（v2.17.0）：熄屏且不许震动就不震，亮屏不变
+        if (!ScreenOffPolicy.forNow(this, false).vibrate) return;
         Vibrator vib = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         if (vib == null) return;
         if (type == AlertHelper.TYPE_END || type == AlertHelper.TYPE_SUB) {

@@ -1014,6 +1014,20 @@ public class SettingsActivity extends Activity {
                         + "隔多久再弹回来。你的个人设置，存云端同步",
                 arrowBtn(PromptRepop.label(PromptRepop.seconds(this)) + " ›"), v -> pickRepop());
         buildIdleNagRows();
+        buildScreenOffRows();
+    }
+
+    // ---------------- 熄屏时提醒（v2.17.0）：只存本地 prefs，本版不上云 ----------------
+
+    private void buildScreenOffRows() {
+        groupTitle(Strings.screenOffGrp());
+        row(Strings.screenOffDesc(), null, null, null);
+        Switch snd = mkSwitch(ScreenOffPolicy.soundAllowed(this));
+        snd.setOnCheckedChangeListener((b, on) -> ScreenOffPolicy.setSoundAllowed(this, on));
+        row(Strings.screenOffSound(), null, snd, null);
+        Switch vib = mkSwitch(ScreenOffPolicy.vibrateAllowed(this));
+        vib.setOnCheckedChangeListener((b, on) -> ScreenOffPolicy.setVibrateAllowed(this, on));
+        row(Strings.screenOffVibrate(), null, vib, null);
     }
 
 
