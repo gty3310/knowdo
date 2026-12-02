@@ -36,6 +36,16 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21701 = new Entry("v2.17.1", "2026-12-02");
+        e21701.add(new Group(s("修复", "Fixed"),
+                s("聊天出卡失败时，会把模型那次回复的原文存进手机本地日志，并标明坏在哪一类（没写完／格式坏了／对不上任务）；只存本地、不上云",
+                  "When a chat proposal card fails to build, the model's reply is now kept in a local on-device log, tagged with which of the three ways it broke (left unfinished / malformed / aimed at no real task); local only, never uploaded")));
+        e21701.why = s("以前失败原文当场就丢了，出事只能猜；先把证据留住",
+                "The failed text used to be thrown away on the spot, leaving every incident a guessing game; keep the evidence first");
+        e21701.tryIt = s("平时用起来没变化；下次再看到「这张卡没生成成功」，把情况告诉我，我按日志查原因",
+                "Nothing changes in daily use; next time you see \u201cthe card could not be built\u201d, tell me and I will read the cause from the log");
+        out.add(e21701);
+
         Entry e21700 = new Entry("v2.17.0", "2026-12-02");
         e21700.add(new Group(s("新功能", "New"),
                 s("设置「提醒」页新添「熄屏时」一组，两个开关——允许声音（默认关）、允许震动（默认开）",
