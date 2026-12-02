@@ -2,6 +2,32 @@
 
 本文件按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范维护：每版一个标题（版本＋ISO 日期），条目按 新增／改进／修复／移除 分类，每版附「为什么」一行与发布提交短号＋版本比较链接（自 v1.13.0 起严格执行，v1.9.0–v1.12.0 于 v1.13.0 发布时回补分类与追溯行，v1.8.0 及更早保留原始条目顺序、仅统一标题并补「为什么」）。新版本 append 在最上方；每个发布提交打同名标注标签（如 v1.13.0），App 内版本行带构建提交短号，与此处所记一致。（v1.6.0 及更早版本的记录见 git 提交历史。）
 
+## [2.17.0] - 2026-12-02（versionCode 165）
+
+设置「提醒」页新添「熄屏时」一组：允许声音（默认关）、允许震动（默认开）两个开关。熄屏时普通提醒只震不出声，正在响的铃一熄屏立刻停；任务自己设了「声音」的当闹钟用，不受这里管、照样响
+
+为什么：用户 2026-12-02 亲定——熄屏时不想要声音、只要震动；但他给任务单独设了「声音」的，一般就是当闹钟用，那种必须能响，所以闹钟任务是例外；声音正响时按熄屏（非例外）也要立刻停，而不是响完为止
+
+发布提交：`aac21cc`（本版 APK 的构建提交，应用内版本行短号与之一致）· [v2.16.0...v2.17.0 比较](https://github.com/gty3310/knowdo/compare/v2.16.0...v2.17.0)
+
+### 新增
+
+- 集中策略 ScreenOffPolicy：纯函数 decide 按（屏幕亮/熄、任务是否设了「声音」、允许声音、允许震动）出裁决——亮屏不拦；熄屏且任务是闹钟例外不拦（必须响）；其余按两开关组合出「出声＋震动／只出声／只震动／无声无震」；开��存本机 prefs `screen_off_policy`（声音默认关、震动默认开），只存本地、本版不做云端同步
+- 设置页「提醒」页（PAGE_REMIND）在空档催促组之后新增 `buildScreenOffRows()`：组标题「熄屏时」＋说明行＋两个开关，拨动即写 ScreenOffPolicy prefs
+- 通知渠道新增两条：`timer_alerts_vib`（只震不出声，振动模式同原渠道）与 `timer_alerts_mute`（无声无震），均 IMPORTANCE_HIGH＋锁屏可见；AlertHelper 新增 alertsChannel 在发送那一刻按策略选渠道（能出声→原 `timer_alerts`），8 个 builder 全部改走它——fireViaNotification 按当前计时任务、fireTaskAlarm 按其 taskId 查闹钟例外，其余六个按普通任务
+- 在播铃声的熄屏停声：FloatService 既有 ACTION_SCREEN_OFF 接收在 BystanderMute 之后加挂 ScreenOffPolicy.onScreenOff，停 AlarmRing 渐强闹铃与在播登记表里非例外的 MediaPlayer；TaskAlarmActivity/AlarmOverlay 开播成功登记播放器、释放时注销，被策略压掉的一轮不再反复补启
+- 开播前门控：AlarmRing.start、TaskAlarmActivity.startRinging、AlarmOverlay.startRinging 开播前先问策略，熄屏且不许声就不开播（TaskAlarm 许震时改震一下双段 (0, 400, 200, 400)）；AlarmRing 被压时记一条 TimerState 日志说明未开播原因
+- 震动点统一过策略：CheckActivity/CheckOverlay 的 vibrate()、IdleStage 震动段、ResumeReceiver 的 vibrateShort，熄屏且震动关时不震，亮屏不变；EndNag 升级链复用 IdleStage＋AlarmRing，「先震后响」两段同受管
+
+### 说明
+
+- 改动 13 个文件（开发提交 F：新增 ScreenOffPolicy、ScreenOffPolicyTest，改 Strings、SettingsActivity、AlertHelper、FloatService、AlarmRing、TaskAlarmActivity、AlarmOverlay、IdleStage、CheckActivity、CheckOverlay、ResumeReceiver）＋发布两提交；红线六文件零 diff；全量发布 diff 敏感扫描零命中；提交只按文件名纳入
+- 决策表 JVM 单测 4 条全过，覆盖决策表全部 6 行组合（亮屏 4 组参数、闹钟例外 4 组参数、普通任务 4 种开关组合）
+- 渠道口径边界：PauseLock、ResumeReceiver、StartReceiver 三处直接用 CHANNEL_ALERTS 建的通知不在本次定案清单内、未改路由（ResumeReceiver 只按定案管了它的震动），其通知在熄屏时仍走原渠道；设置只存本地，换机/重装后两个开关回默认（声音关、震动开），与亲定默认一致
+- 功能版未试模拟器、未做真机验证，不声称已在设备上验过；真机验收点见发版报告（熄屏只震不响、铃响熄屏立刻停、闹钟任务熄屏照样响等）
+
+试用：设置→提醒→熄屏时，看两个开关；开个普通任务计时，熄屏等它结束，只震不响；铃响时按熄屏，声音立刻停；再给一个任务设「声音」闹钟，熄屏到点照样响
+
 ## [2.16.0] - 2026-11-29（versionCode 164）
 
 点头像的页面全新改版：点头像不再直进设置，先见到小王阳明本人——大头像、名字、状态行「正在陪修 · 你的教练、助理、伙伴」，下面三签：档案（他的来历、他眼里的你、说话的规矩、他最常提醒你的一句话，外加心法，全在同一页）、陪修（你立的规矩、他陪你一起守的四件事，每件可暂停）、设置（常用入口收齐，旧设置一项不少）
