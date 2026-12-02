@@ -36,6 +36,16 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21702 = new Entry("v2.17.2", "2026-12-02");
+        e21702.add(new Group(s("改进", "Improved"),
+                s("小王阳明待机动画重做：眨眼回到自然节奏，全帧播放不再卡顿",
+                  "Little Wang Yangming's idle animation is redone: blinks are back to a natural rhythm and every frame plays, no more stutter")));
+        e21702.why = s("上一版靠拉长每帧时间来降速，眨眼被拖得又慢又卡，这次按眨眼的自然时长重新剪辑",
+                "The last version slowed the animation by stretching each frame's duration, which dragged every blink out slow and choppy; this time it is re-edited at the blink's natural length");
+        e21702.tryIt = s("打开软件看左上角小王阳明待机时的眨眼：隔几秒自然眨一下，动作流畅",
+                "Open the app and watch Little Wang Yangming's blinks while he idles at the top left: one natural blink every few seconds, moving smoothly");
+        out.add(e21702);
+
         Entry e21701 = new Entry("v2.17.1", "2026-12-02");
         e21701.add(new Group(s("修复", "Fixed"),
                 s("聊天出卡失败时，会把模型那次回复的原文存进手机本地日志，并标明坏在哪一类（没写完／格式坏了／对不上任务）；只存本地、不上云",
