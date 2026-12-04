@@ -36,6 +36,21 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22000 = new Entry("v2.20.0", "2026-12-04");
+        e22000.add(new Group(s("新功能", "New"),
+                s("行页多了第三个视图「便签」：整页就是一页渲染好的文档，没有卡片、没有分隔线——任务是带勾选框的文本行，行首一个圆钮点下去直接开始计时，必做的任务是朱砂红，时长是行尾一个淡色小字；中间可以起标题分段，也可以写留给自己的话，那些话不是任务、不计时、不进统计",
+                  "The Act page gains a third view, Note: the whole page is one rendered document with no cards and no dividers — a task is a text line with a checkbox, a round button at the line head starts its timer with one tap, must-do tasks are vermilion, the duration sits at the line end as small pale text; headings can split the page into sections and you can write notes to yourself between tasks, and those lines are not tasks — untimed and uncounted"),
+                s("点页面任意一处，同一页就地变回文档原文、像写文档一样改：回车新起一行默认就是一个任务，行尾用方括号写 [必] 和 [30分]，空行按一下删除就变回纯文字；写完一行另起一行时，AI 会顺手把上一行整理成一句标准说法；编辑时选字、复制、剪切、粘贴、全选都是系统那一套，和聊天框一个标准",
+                  "Tap anywhere on the page and the same page turns back into its source text to edit like a document: Enter starts a new line that is a task by default, priority and duration go in brackets at the line end, and deleting the prefix on an empty line turns it back into plain text; when you finish a line and start the next, AI tidies the line you left into a standard task title; selecting, copying, cutting, pasting and select-all use the standard system editing set, the same standard as the chat box")));
+        e22000.add(new Group(s("改进", "Improved"),
+                s("三个视图（卡片、列表、便签）切到哪个就一直停在哪个，关掉重开也不变；第一次装这个软件，行页默认就是便签这个最简单的样子",
+                  "Whichever of the three views (Cards, List, Note) you switch to stays selected, across restarts too; on a fresh install the Act page opens in Note, the simplest of the three")));
+        e22000.why = s("你想把行页变成一个笔记本：一页看全所有的任务和要紧信息，编辑起来像改一篇文章一样顺手，还能在任务中间写提示自己的话；卡片和列表都做不到这种一页纸的手感，所以照你点过头的样子做了这个便签视图，文档归文档、任务本体还是原来那一份，不另起一本账",
+                "You wanted the Act page to work like a notebook: every task and the important bits on one page, editing as smooth as revising a document, and room to write reminders to yourself between tasks; neither cards nor the list give that one-sheet feel, so this Note view follows the mockups you approved — the document is the document, and tasks stay single-sourced in the same task store with no second ledger");
+        e22000.tryIt = s("到行页点右上角的「便签」：应看到一页文档式的任务。点一行最前面的圆钮：那个任务开始计时。点方框：任务完成、划线变淡。再点页面空白处：整页变回原文，写一行新任务、按回车，看上一行被整理成标准说法，点右上角「完成」退回文档的样子。最后切到卡片再切回来：视图选择应被记住",
+                "On the Act page tap Note at the top right: you should see your tasks as one document. Tap the round button at a line head: that task starts timing. Tap the checkbox: the task completes, struck through and faded. Then tap a blank spot: the whole page turns into its source text — write a new task line, press Enter and watch the previous line get tidied into a standard title, then tap Done at the top right to return to the document. Finally switch to Cards and back: your view choice should be remembered");
+        out.add(e22000);
+
         Entry e21900 = new Entry("v2.19.0", "2026-12-04");
         e21900.add(new Group(s("新功能", "New"),
                 s("点一下自己发出去的消息，原文会回到下面的输入框里、光标停在最后，改一改就能当新的一条重新发出去；原来那条留着不动，历史也不改",
