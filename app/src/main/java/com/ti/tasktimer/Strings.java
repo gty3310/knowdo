@@ -489,6 +489,12 @@ public final class Strings {
     /** 弹框标题与设置页入口行共用；内容数据在 Changelog（最近 5 版）。 */
     public static String whatsNewEntry() { return s("更新日志", "What's new"); }
 
+    // ---------------- 安装提示弹框（v2.18.0：装前看内容与版本对照） ----------------
+    public static String updateWhatsIn() { return s("这一版更新了什么", "What's new in this version"); }
+    public static String updateCurrentTag() { return s("当前版本", "current version"); }
+    public static String updatePendingTag() { return s("待安装", "to install"); }
+    public static String updatePastTitle() { return s("过去 5 次更新", "The last 5 updates"); }
+
     // ---------------- 聊天记录 demo（v2.6.0） ----------------
     public static String chatSessionsEntry() { return s("聊天记录 ›", "Chat history ›"); }
     public static String chatSessionsTitle() { return s("聊天记录", "Chat history"); }

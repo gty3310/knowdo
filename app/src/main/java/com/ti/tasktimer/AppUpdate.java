@@ -55,7 +55,12 @@ import java.util.List;
  * 呈现纪律（用户 UI 定案：安静）：自动检查以实时新版信号为主路（v1.45.0），
  * 冷启动 30 分钟、回前台/重连 15 分钟节流兜底；
  * 下载只在设置页的更新行显示进度，不弹全屏、不出声；下好后一个普通对话框
- * 「新版 X 已下载好」＋安装按钮（每版只弹一次），或在设置页直接点安装。
+ * 「新版 X 已下载好」＋安装按钮，或在设置页直接点安装。
+ * v2.18.0 起（用户亲定）：安装弹框带内容——顶部是待装版的更新说明（清单
+ * notes 随待装记录落盘）、一行版本对照（当前版→待安装，朱砂红只点在
+ * 「待安装」标记上）、其下过去 5 版更新日志；复弹口径改为：首次下完弹一次，
+ * 点「先不装」后隔 24 小时可再弹，同一版本最多 3 次，满 3 次不再主动弹
+ * （计数只存本地，是弹窗节律、不是用户设置）。
  * 是否自动下载由 UpdatePrefs 决定：下载网络＝仅 Wi-Fi 时，流量下只记下
  * 「有新版」，等用户到设置页手动点下载。
  *
@@ -139,9 +144,13 @@ public final class AppUpdate {
     /** 清掉陈旧待安装记录（只清记录不删文件，与 doCheck 既有清理口径一致）。 */
     private static void clearStalePending(Context c) {
         if (!pendingStale(c)) return;
-        sp(c).edit().remove("pending_code").remove("pending_name").apply();
+        sp(c).edit().remove("pending_code").remove("pending_name")
+                .remove("pending_notes").remove("prompt_vc")
+                .remove("prompt_count").remove("prompt_last_ms").apply();
         if (state(c) == ST_READY) setState(c, ST_NONE);
     }
+    /** 待装版的更新说明（清单 notes，置待装时随记录落盘；没有为空串）。 */
+    public static String pendingNotes(Context c) { return sp(c).getString("pending_notes", ""); }
     public static long dlDone(Context c) { return sp(c).getLong("dl_done", 0); }
     public static long dlTotal(Context c) { return sp(c).getLong("dl_total", 0); }
     public static String lastError(Context c) { return sp(c).getString("last_error", ""); }
@@ -360,6 +369,7 @@ public final class AppUpdate {
         String releaseTag = "";
         long apkSize;
         String apkMd5 = "";
+        String notes = ""; // 本版更新说明（v2.18.0 接回：发版时写进清单，弹框顶部用）
         final List<String[]> shards = new ArrayList<>(); // {name, size, md5}
 
         /** 清单存进状态交给前台服务下载用（v1.53.0）。 */
@@ -371,6 +381,7 @@ public final class AppUpdate {
                 o.put("releaseTag", releaseTag);
                 o.put("apkSize", apkSize);
                 o.put("apkMd5", apkMd5);
+                o.put("notes", notes);
                 JSONArray sh = new JSONArray();
                 for (String[] s : shards) {
                     JSONObject x = new JSONObject();
@@ -393,6 +404,7 @@ public final class AppUpdate {
             m.releaseTag = o.optString("releaseTag", "");
             m.apkSize = o.optLong("apkSize", 0);
             m.apkMd5 = o.optString("apkMd5", "");
+            m.notes = o.optString("notes", "");
             JSONArray sh = o.optJSONArray("shards");
             if (sh != null) {
                 for (int i = 0; i < sh.length(); i++) {
@@ -444,7 +456,9 @@ public final class AppUpdate {
         if (m.versionCode <= currentCode(c)) {
             // 已是最新：若存着更旧的待安装包，清掉状态（不删文件，下次同名会复验）
             if (pendingCode(c) <= currentCode(c)) {
-                sp(c).edit().remove("pending_code").remove("pending_name").apply();
+                sp(c).edit().remove("pending_code").remove("pending_name")
+                        .remove("pending_notes").remove("prompt_vc")
+                        .remove("prompt_count").remove("prompt_last_ms").apply();
                 setState(c, ST_NONE);
             } else {
                 setState(c, ST_READY);
@@ -454,6 +468,7 @@ public final class AppUpdate {
         boolean samePending = pendingCode(c) == m.versionCode && pendingName(c).equals(m.versionName);
         sp(c).edit().putInt("pending_code", m.versionCode)
                 .putString("pending_name", m.versionName)
+                .putString("pending_notes", m.notes)
                 .putLong("pending_size", m.apkSize).apply();
         if (samePending && pendingReady(c)) {
             setState(c, ST_READY);
@@ -495,6 +510,7 @@ public final class AppUpdate {
         m.releaseTag = o.optString("releaseTag", "");
         m.apkSize = o.optLong("apkSize", 0);
         m.apkMd5 = o.optString("apkMd5", "");
+        m.notes = o.optString("notes", "");
         JSONArray sh = o.optJSONArray("shards");
         if (sh != null) {
             for (int i = 0; i < sh.length(); i++) {
@@ -796,35 +812,138 @@ public final class AppUpdate {
 
     // ---------------- 安装 ----------------
 
-    /** 下载完成时若正有前台页面，顺手弹一次「已下载好」对话框（每版只弹一次）。 */
+    /** 下载完成时若正有前台页面，顺手弹一次「已下载好」对话框（复弹口径见 maybePromptInstall）。 */
     private static void promptInstallIfForeground(final Context c) {
         final Activity a = KnowDoApp.resumedActivity();
         if (a == null) return;
         MAIN.post(() -> maybePromptInstall(a));
     }
 
+    /** 同一版本安装弹框最多主动弹几次（首次计入，v2.18.0 用户亲定）。 */
+    private static final int PROMPT_MAX = 3;
+    /** 点过「先不装」后，隔多久可再弹（24 小时，v2.18.0 用户亲定）。 */
+    private static final long PROMPT_GAP_MS = 24L * 60 * 60 * 1000;
+    /** 待安装标记的朱砂红（UI 三基色唯一点缀，本弹框只用在这一处）。 */
+    private static final int ACCENT = 0xFFD94B3A;
+
     /**
-     * 若有已下载好的新版且这一版还没弹过提示，就弹普通对话框（安装／稍后）。
-     * MainActivity.onResume 也调它：下载在后台完成、人当时不在软件里时，
-     * 下次回到主界面补弹一次。已弹过就不再弹（设置页里随时能装）。
+     * 有已下载好的新版时弹安装提示框（安装／先不装）。MainActivity.onResume
+     * 也调它：下载在后台完成、人当时不在软件里时，回主界面补弹。
+     * 复弹口径（v2.18.0，用户亲定，取代旧 prompted_vc 每版只弹一次）：
+     * 首次下完弹一次；点「先不装」后隔 24 小时可再弹；同一版本最多弹
+     * {@link #PROMPT_MAX} 次（首次计入），满了不再主动弹——设置页更新行
+     * 常驻入口照旧可手动装。计数（prompt_vc/prompt_count/prompt_last_ms）
+     * 只存本地：这是弹窗节律、不是用户设置，不上云；待装版本一变计数重置。
      */
     public static void maybePromptInstall(final Activity a) {
         if (a.isFinishing()) return;
         clearStalePending(a); // 陈旧包不弹窗（v1.44.0），顺手清掉记录
         if (!pendingReady(a)) return;
         int vc = pendingCode(a);
-        if (sp(a).getInt("prompted_vc", 0) >= vc) return;
-        sp(a).edit().putInt("prompted_vc", vc).apply();
+        SharedPreferences p = sp(a);
+        int count = p.getInt("prompt_vc", 0) == vc ? p.getInt("prompt_count", 0) : 0;
+        if (count >= PROMPT_MAX) return;
+        long now = System.currentTimeMillis();
+        if (count > 0 && now - p.getLong("prompt_last_ms", 0) < PROMPT_GAP_MS) return;
+        p.edit().putInt("prompt_vc", vc).putInt("prompt_count", count + 1)
+                .putLong("prompt_last_ms", now).apply();
         final boolean en = Strings.en();
+        android.widget.TextView tv = new android.widget.TextView(a);
+        float d = a.getResources().getDisplayMetrics().density;
+        int padX = (int) (22 * d), padY = (int) (14 * d);
+        tv.setPadding(padX, padY, padX, padY);
+        tv.setTextSize(15);
+        tv.setText(buildInstallPromptText(a), android.widget.TextView.BufferType.SPANNABLE);
+        android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        sv.addView(tv);
         new AlertDialog.Builder(a)
                 .setTitle(en ? "New version downloaded" : "新版已下载好")
-                .setMessage(en ? "KnowDo " + pendingName(a) + " is ready to install. "
-                                + "Installing keeps all your data."
-                        : "知行 " + pendingName(a) + " 已经下载好，点「安装」就会跳到系统安装确认。"
-                        + "覆盖安装，你的数据都还在")
-                .setPositiveButton(en ? "Install" : "安装", (d, w) -> launchInstall(a))
+                .setView(sv)
+                .setPositiveButton(en ? "Install" : "安装", (dg, w) -> launchInstall(a))
                 .setNegativeButton(en ? "Later" : "稍后", null)
                 .show();
+    }
+
+    /**
+     * 安装弹框正文（v2.18.0）：版本对照行（高亮）→ 待装版更新说明 →
+     * 过去 5 版更新日志。自上而下：
+     * - 对照行整行加粗：「当前 v{现版}（当前版本）→ 待安装 v{新版}（待安装）」，
+     *   朱砂红只落在「待安装」标记这一处；
+     * - 待装版内容来自清单 notes（随待装记录落盘，下完没网也能显示）；
+     *   notes 为空时退化为一句话，只点明待装版本号；
+     * - 过去 5 版复用 Changelog 数据（包内最近 5 条，渲染与 WhatsNew 同路数），
+     *   当前版那条在版本行后带「（当前版本）」记号。连同待装版共 6 个版本块。
+     */
+    private static CharSequence buildInstallPromptText(Activity a) {
+        final boolean en = Strings.en();
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        String cur = currentName(a);
+        String nw = pendingName(a);
+        // 1) 版本对照行
+        String curSeg = (en ? "Current v" : "当前 v") + cur
+                + (en ? " (" : "（") + Strings.updateCurrentTag() + (en ? ")" : "）");
+        String arrow = " → ";
+        String pendSeg = (en ? "To install v" : "待安装 v") + nw
+                + (en ? " (" : "（") + Strings.updatePendingTag() + (en ? ")" : "）");
+        int lineStart = sb.length();
+        sb.append(curSeg).append(arrow);
+        int tagStart = sb.length() + pendSeg.indexOf(en ? "(" : "（");
+        sb.append(pendSeg).append("\n\n");
+        sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                lineStart, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new android.text.style.ForegroundColorSpan(ACCENT),
+                tagStart, tagStart + (en ? "(to install)" : "（待安装）").length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        // 2) 待装版更新说明（notes 为空时退化为一句话）
+        boldLine(sb, Strings.updateWhatsIn());
+        String notes = pendingNotes(a);
+        if (notes != null && !notes.trim().isEmpty()) {
+            sb.append(notes.trim()).append("\n");
+        } else {
+            sb.append(en ? "KnowDo " + nw + " is ready to install. "
+                            + "Installing keeps all your data"
+                    : "知行 " + nw + " 已经下载好，点「安装」就会跳到系统安装确认。"
+                    + "覆盖安装，你的数据都还在").append("\n");
+        }
+        // 3) 过去 5 版（Changelog 最近 5 条，当前版带记号）
+        sb.append("\n");
+        boldLine(sb, Strings.updatePastTitle());
+        java.util.List<Changelog.Entry> entries = Changelog.entries();
+        int n = Math.min(5, entries.size());
+        for (int i = 0; i < n; i++) {
+            Changelog.Entry e = entries.get(i);
+            if (i > 0) sb.append("\n");
+            int start = sb.length();
+            sb.append(e.version).append(" · ").append(e.date);
+            if (e.version.equals("v" + cur)) {
+                sb.append(en ? " (current version)" : "（当前版本）");
+            }
+            sb.append("\n");
+            sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                    start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new android.text.style.RelativeSizeSpan(1.12f),
+                    start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            for (Changelog.Group g : e.groups) {
+                boldLine(sb, g.cat + (en ? "" : "："));
+                for (String item : g.items) sb.append("• ").append(item).append("\n");
+            }
+            if (e.why != null) {
+                boldLine(sb, en ? "Why: " : "为什么：");
+                sb.append(e.why).append("\n");
+            }
+            if (e.tryIt != null) {
+                boldLine(sb, en ? "Try it: " : "怎么试：");
+                sb.append(e.tryIt).append("\n");
+            }
+        }
+        return sb;
+    }
+
+    private static void boldLine(android.text.SpannableStringBuilder sb, String text) {
+        int start = sb.length();
+        sb.append(text);
+        sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
     /**
