@@ -36,6 +36,16 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21703 = new Entry("v2.17.3", "2026-12-04");
+        e21703.add(new Group(s("改进", "Improved"),
+                s("小王阳明待机动画按定版重做：眼睛睁得稍大一些、精神专注像在等你说话，嘴是合拢的微微笑；全程完全静止、没有呼吸起伏；约 13 秒只眨一次眼，一次约 0.4 秒、慢在睁开闭上的过渡里，闭眼只停一瞬",
+                  "Little Wang Yangming's idle animation is redone to the approved final cut: eyes a touch wider, attentive as if waiting for you to speak, and a gentle closed-lip smile; he stays completely still with no breathing motion; in a loop of about 13 seconds he blinks just once, about 0.4 seconds with the slowness in the opening and closing, the eyes shut only for a moment")));
+        e21703.why = s("上一版是剪接拼出来的，眨眼处有跳变；这次从一张定版底帧本身生成闭眼，全程同一张脸，不剪接、不拼段、也不靠拉长帧时长降速",
+                "The last cut was spliced together and jumped at the blinks; this time the closed eyes are generated from one approved base frame itself — the same face throughout, no splicing, no stitched segments, no slowing by stretching frame durations");
+        e21703.tryIt = s("打开软件看左上角小王阳明待机：应当全程安安静静不动，隔约 13 秒慢慢眨一次眼，眼睛精神、嘴角带一点合拢的微笑",
+                "Open the app and watch Little Wang Yangming idle at the top left: he should stay perfectly still, blink slowly once about every 13 seconds, eyes bright and a slight closed-lip smile");
+        out.add(e21703);
+
         Entry e21702 = new Entry("v2.17.2", "2026-12-02");
         e21702.add(new Group(s("改进", "Improved"),
                 s("小王阳明待机动画重做：眨眼回到自然节奏，全帧播放不再卡顿",
