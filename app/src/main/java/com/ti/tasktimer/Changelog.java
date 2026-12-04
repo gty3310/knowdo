@@ -36,6 +36,22 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22100 = new Entry("v2.21.0", "2026-12-04");
+        e22100.add(new Group(s("新功能", "New"),
+                s("任务到点弹出的检查页，整页变成了一个聊天室：在聊哪个任务写在最上面，聊天记录全都在、能一直往上翻；加时钮排在输入框上方（点之前照旧先问一句动机），红色大钮「做完了，做下一个任务」钉在最下面",
+                  "The task-end check page is now a full chat room: the task you are talking about is named at the top, the whole chat history is there and scrolls all the way back; the extend buttons sit in a row above the input box (still asking the motive question first, as before), and the big red Done, next task button is pinned at the bottom"),
+                s("在检查页聊天里说人话就能办事：说「开始 写家书」就真的切过去开始计时，还会留一张撤销卡给你反悔；说想换个任务，聊天里会摆出任务清单，点哪个开哪个；AI 自己提的建议照旧先出提案卡，你点应用才生效",
+                  "In the check-page chat you can just say things in plain words: say start writing the family letter and it really switches over and starts timing, leaving an undo card in case you change your mind; say you want to switch tasks and a task list appears in the chat — tap one to start it; suggestions the AI makes on its own still come as proposal cards that only apply when you tap"),
+                s("办成即退场：加时成功或者新任务开始，检查页自己消失，你落回正在跑的任务，聊天转到悬浮窗里接着聊同一场；在悬浮窗里把消息拉到顶再使劲拉，先补本场更早的消息，再拉出之前的对话（先是今天的），点一张卡就进那一场接着聊，左上有「回到当前对话」可以回来",
+                  "Once it is done, the page leaves on its own: a successful extend or a newly started task dismisses the check page, you land back on the running task, and the chat continues in the floating window on the same session; in the floating window, pull the messages to the top and keep pulling — first the earlier messages of this session load, then cards of previous chats appear (today first), tap a card to enter that chat and keep talking, with a back-to-current entry at the top"),
+                s("离线意图小样：没网时在检查页说「加 10 分钟」「开始 XX」「做完了」这类明确的话，本地就能办，不用等网络；听不懂的话先替你记下来，联网后接着聊；让它能听懂更多说法的小模型随后在「模型管理」里开放下载，约 1.1GB、只在 Wi-Fi 下下载",
+                  "Offline intent, first sample: with no connection, plain clear phrases in the check page — add 10 minutes, start X, done — are handled on-device with no network at all; anything it cannot understand is kept for you and sent when you are back online; the small model that understands a wider range of phrasing will open for download in Model Manager later, about 1.1 GB, Wi-Fi only")));
+        e22100.why = s("你定的规矩：知行里所有提示页以后都拼成聊天室的样子，检查页是第一个落地的；到点那一刻你只想说一句话就把事办了，不想在一排按钮里找来找去；书院里没网的时候也不该哑火，所以先把本地能听懂的部分做出来",
+                "Your rule: every prompt page in KnowDo becomes a chat room from now on, and the check page is the first to land; at the moment a task ends you want to just say one sentence and have it done, not hunt through rows of buttons; and when there is no signal at the academy it should not go mute, so the on-device understanding ships first");
+        e22100.tryIt = s("等一个任务到点进检查页，直接在输入框打「开始 写家书」（换成你自己的任务名）：应看到那个任务开始计时、检查页消失、悬浮窗里接着是同一场对话，卡上有「撤销切换」可以反悔；再打开悬浮窗，把消息拉到顶再拉：先补更早的消息，再拉出今天之前的对话卡，点一张进去，左上有「回到当前对话」",
+                "When a task ends and the check page opens, type start writing the family letter in the input box (use one of your own task names): that task should start timing, the check page should disappear, and the floating window should continue the same chat, with an undo-switch card if you change your mind; then open the floating window and pull the messages to the top and beyond: earlier messages load first, then today's earlier chat cards — tap one to enter it, and use back to current chat at the top to return");
+        out.add(e22100);
+
         Entry e22000 = new Entry("v2.20.0", "2026-12-04");
         e22000.add(new Group(s("新功能", "New"),
                 s("行页多了第三个视图「便签」：整页就是一页渲染好的文档，没有卡片、没有分隔线——任务是带勾选框的文本行，行首一个圆钮点下去直接开始计时，必做的任务是朱砂红，时长是行尾一个淡色小字；中间可以起标题分段，也可以写留给自己的话，那些话不是任务、不计时、不进统计",
