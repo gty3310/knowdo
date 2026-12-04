@@ -63,6 +63,7 @@ public class ChatPanel {
     private boolean streaming = false;
     private boolean pendingReload = false;
     private boolean commentInFlight = false; // 建任务后评价在飞标记（v2.7.0）：防连点重复出评
+    private Runnable hostFocusHook;        // v2.19.0：悬浮窗宿主（如 ChatOverlay）的置可聚焦钩子，消息选字/编辑重发前先调
     private Runnable onSendListener;       // v2.9.0：用户消息落账后回调（底部聊天 bar 据此涨高）
     private java.util.function.Consumer<String> draftListener; // v2.9.0：草稿变更回调（bar 收起态镜像草稿）
 
@@ -180,6 +181,21 @@ public class ChatPanel {
         if (input == null) return;
         input.setText(s == null ? "" : s);
         input.setSelection(input.getText().length());
+    }
+
+    /** 悬浮窗宿主注册：本面板所在的窗口若默认不可聚焦（ChatOverlay），宿主给一个「置为可聚焦」的钩子；消息长按选字与编辑重发聚焦前会先调它。Activity 宿主不用设。 */
+    public void setHostFocusHook(Runnable r) { hostFocusHook = r; }
+
+    /**
+     * 「编辑重发」（v2.19.0，用户亲定）：点自己已发的消息，把原文载回当前场
+     * 输入框并聚焦，改完按发送走既有路径作新一条发出；原消息保留不动、
+     * 不删不改历史。落点就是现有的草稿/输入框机制，不新开页面。
+     */
+    public void editResend(String text) {
+        if (readOnly || text == null || input == null) return;
+        if (hostFocusHook != null) hostFocusHook.run();
+        setDraft(text);
+        focusInput();
     }
 
     public void focusInput() {
@@ -434,7 +450,12 @@ public class ChatPanel {
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.leftMargin = dp(56);
             tv.setLayoutParams(lp);
-            MsgGestures.attach(act, tv, m.text); // 轻点复制浮层／长按选字（见 MsgGestures）
+            // 自己发的消息：轻点直接载回输入框改了重发（只读面板仍走复制浮层），长按选字同 AI 消息
+            if (readOnly) {
+                MsgGestures.attach(act, tv, m.text, hostFocusHook);
+            } else {
+                MsgGestures.attachOwn(act, tv, m.text, () -> editResend(m.text), hostFocusHook);
+            }
             wrap.addView(tv);
             msgCol.addView(wrap);
         } else {
@@ -456,7 +477,7 @@ public class ChatPanel {
             tv.setLineSpacing(0, 1.35f);
             tv.setPadding(dp(2), dp(4), dp(24), dp(6));
             tv.setMovementMethod(LinkMovementMethod.getInstance());
-            MsgGestures.attach(act, tv, m.text); // 轻点复制浮层／长按选字（见 MsgGestures）
+            MsgGestures.attach(act, tv, m.text, hostFocusHook); // 轻点复制浮层／长按选字（见 MsgGestures）
             msgCol.addView(tv);
             if (m.proposal != null) {
                 if ("schedule".equals(m.propKind)) msgCol.addView(buildScheduleCard(m));

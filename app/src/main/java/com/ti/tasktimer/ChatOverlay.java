@@ -123,6 +123,10 @@ public final class ChatOverlay {
         col.addView(host, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         panel = new ChatPanel(app, host, false);
+        // v2.19.0：消息长按选字/编辑重发需要窗口可聚焦——本窗默认
+        // FLAG_NOT_FOCUSABLE 起步，把 enterFocus 给面板当钩子，先置可聚焦
+        // 再走面板自己的选字/聚焦（enterFocus 顺带聚焦输入框、弹键盘）
+        panel.setHostFocusHook(() -> enterFocus(app));
         // v2.12.0：在当前任务上下文里聊，归这个任务的场；v2.13.1：「当前
         // 场」改走 FloatingWindow 的单一定义，与悬浮角标计数恒一致
         String sessionKey = FloatingWindow.currentChatSessionKey(app);

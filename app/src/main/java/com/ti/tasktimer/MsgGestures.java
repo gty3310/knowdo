@@ -17,21 +17,28 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * 聊天消息的手势（本版新增，用户 2026-11-29 定死口径，ChatPanel 与
- * TodayPlanActivity 的 AI 面板共用）：
+ * 聊天消息的手势（用户 2026-11-29 定死口径，v2.19.0 按 2026-12-04 亲定
+ * 五条修订；ChatPanel 与 TodayPlanActivity 的 AI 面板共用）：
  *
- * - 轻点一条消息 → 消息上方弹一个小浮层，只有一个「复制」钮，点它把这条
- *   消息的**落盘原文**整条复制到剪贴板（不是渲染后的可见文本——AI 回复
- *   复制到的是带 Markdown 标记的原文）。浮层点别处即收，不盖输入框
- *   （锚在被点消息的上方，消息区本身就在输入框之上）。
+ * - 轻点一条 AI 消息 → 消息上方弹一个小浮层，只有一个「复制」钮，点它把
+ *   这条消息的**落盘原文**整条复制到剪贴板（不是渲染后的可见文本——AI
+ *   回复复制到的是带 Markdown 标记的原文；剪贴板内容过 ChatCopyText，
+ *   只许正文、不带任何前缀）。浮层点别处即收，不盖输入框（锚在被点
+ *   消息的上方，消息区本身就在输入框之上）。
+ * - 轻点一条**自己发的**消息（面板可写时）→ 原文直接载回当前场输入框
+ *   （ChatPanel.editResend：光标置尾、输入框获焦），改完按发送作新一条
+ *   发出；原消息保留不动、不删不改历史。只读面板仍走复制浮层。
  * - 长按一条消息 → 这条消息进入文字选择状态：先整条选中、亮出系统选择
  *   手柄，用户可拖动手柄改成任意一段，再用系统浮动工具栏复制。选择状态
  *   只挂在这条消息的 TextView 上，消息列表一重画（renderAll）就复位。
+ * - 悬浮窗宿主（ChatOverlay）：宿主窗口默认 FLAG_NOT_FOCUSABLE，长按
+ *   选字前先经 onNeedFocus 钩子把窗口置为可聚焦，否则 requestFocus
+ *   落空、手柄与工具条出不来（Activity 宿主不设钩子）。
  *
  * 冲突处理：手势只挂在消息正文 TextView 上，提案卡、活卡片与「重新生成」
  * 钮都是独立 View、不在正文的触摸区里，互不误触；长按返回 true 吃掉事件，
- * 不会再触发轻点的复制浮层；链接点击走 URLSpan（LinkMovementMethod），
- * 点在链接外仍落到轻点手势上。
+ * 不会再触发轻点；链接点击走 URLSpan（LinkMovementMethod），点在链接外
+ * 仍落到轻点手势上。
  */
 public final class MsgGestures {
 
@@ -39,9 +46,34 @@ public final class MsgGestures {
 
     /** 给一条消息的正文 View 挂上轻点/长按手势；originalText 是落盘原文。 */
     public static void attach(final Context ctx, final TextView tv, final String originalText) {
+        attach(ctx, tv, originalText, null);
+    }
+
+    /**
+     * 带宿主聚焦钩子的重载：onNeedFocus != null 时（悬浮窗宿主），长按
+     * 选字之前先调它把宿主窗口置为可聚焦。
+     */
+    public static void attach(final Context ctx, final TextView tv, final String originalText,
+                              final Runnable onNeedFocus) {
         if (tv == null || originalText == null) return;
         tv.setOnClickListener(v -> showCopyPopup(ctx, tv, originalText));
         tv.setOnLongClickListener(v -> {
+            if (onNeedFocus != null) onNeedFocus.run();
+            enterSelection(tv);
+            return true;
+        });
+    }
+
+    /**
+     * 自己发的消息专用（v2.19.0）：轻点 → onTap（ChatPanel 把原文载回
+     * 输入框改了重发）；长按 → 与 AI 消息一致的整条可选拖选。
+     */
+    public static void attachOwn(final Context ctx, final TextView tv, final String originalText,
+                                 final Runnable onTap, final Runnable onNeedFocus) {
+        if (tv == null || originalText == null || onTap == null) return;
+        tv.setOnClickListener(v -> onTap.run());
+        tv.setOnLongClickListener(v -> {
+            if (onNeedFocus != null) onNeedFocus.run();
             enterSelection(tv);
             return true;
         });
@@ -87,7 +119,8 @@ public final class MsgGestures {
                 ClipboardManager cm = (ClipboardManager)
                         ctx.getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) {
-                    cm.setPrimaryClip(ClipData.newPlainText("knowdo", text));
+                    cm.setPrimaryClip(ClipData.newPlainText("knowdo",
+                            ChatCopyText.forMessage(text)));
                     Toast.makeText(ctx, Strings.chatCopied(), Toast.LENGTH_SHORT).show();
                 }
             } catch (Exception ignored) { }
