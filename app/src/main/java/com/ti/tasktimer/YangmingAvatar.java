@@ -21,8 +21,12 @@ import android.widget.ImageView;
  * 左上角小王阳明头像控制器（v2.11.0）：静态头像换成状态动画。
  *
  * 播放：动画 WebP 走平台原生 AnimatedImageDrawable（API 28+，硬解）；
- * API 26/27 降级为现行静态头像（圆裁 avatar_yangming），状态机照常走、
+ * API 26/27 降级为现行静态头像（圆角方裁 avatar_yangming），状态机照常走、
  * 只是画面不动——与 v2.10.0 的观感一致，不算坏。
+ *
+ * 显示形状（v2.18.0，用户亲定）：圆角方形（圆角半径约为边长的 22%）——
+ * 方形动画帧完整显示、不切边（旧圆形裁切会把帽翅与簪子切掉一截）；
+ * 裁切轮廓在本类统一出，宿主的描边背景须同为圆角方形、同半径口径。
  *
  * 状态机（口径见 AvatarState 类注释，全部是用户亲定的动作谱）：
  * - base 态：IDLE（静置）或 LISTENING（聊天在场：底部 bar 升起或停在
@@ -55,16 +59,18 @@ public final class YangmingAvatar implements AvatarState.Listener {
     public YangmingAvatar(Context ctx, ImageView view) {
         this.ctx = ctx;
         this.view = view;
-        // 圆形裁剪：轮廓椭圆＋clipToOutline，细圈描边仍由宿主的背景承担
+        // 圆角方形裁剪：轮廓圆角矩形＋clipToOutline，描边仍由宿主的背景承担；
+        // 半径口径＝边长（短边）的 22%，与宿主描边、静态降级位图三处一致
         view.setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View v, Outline outline) {
-                outline.setOval(0, 0, v.getWidth(), v.getHeight());
+                int w = v.getWidth(), h = v.getHeight();
+                outline.setRoundRect(0, 0, w, h, Math.min(w, h) * 0.22f);
             }
         });
         view.setClipToOutline(true);
         view.setScaleType(ImageView.ScaleType.CENTER_CROP);
         // 先垫静态头像：动画解码万一失败，头像也不空白（同 v2.10.0 观感）
-        view.setImageBitmap(circleBitmap());
+        view.setImageBitmap(roundedBitmap());
     }
 
     // ---------------- 宿主生命周期 ----------------
@@ -225,19 +231,20 @@ public final class YangmingAvatar implements AvatarState.Listener {
                 return null;
             }
         }
-        // API 26/27：静态降级——现行头像圆裁位图包成 Drawable
+        // API 26/27：静态降级——现行头像圆角方裁位图包成 Drawable
         return new android.graphics.drawable.BitmapDrawable(
-                ctx.getResources(), circleBitmap());
+                ctx.getResources(), roundedBitmap());
     }
 
-    private Bitmap circleBitmap() {
+    /** 静态备用头像的圆角方裁（半径＝边长 22%，与动画帧的轮廓裁切同口径）。 */
+    private Bitmap roundedBitmap() {
         Bitmap src = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.avatar_yangming);
         int s = Math.min(src.getWidth(), src.getHeight());
         Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(out);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setShader(new BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
-        canvas.drawCircle(s / 2f, s / 2f, s / 2f, paint);
+        canvas.drawRoundRect(0, 0, s, s, s * 0.22f, s * 0.22f, paint);
         return out;
     }
 

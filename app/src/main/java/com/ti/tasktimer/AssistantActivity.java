@@ -112,7 +112,8 @@ public class AssistantActivity extends Activity {
         yangming = new YangmingAvatar(this, avatar);
         AvatarState.register(yangming);
         GradientDrawable ring = new GradientDrawable();
-        ring.setShape(GradientDrawable.OVAL);
+        ring.setShape(GradientDrawable.RECTANGLE);
+        ring.setCornerRadius(dp(21)); // 圆角半径约为边长（96dp）的 22%，与 YangmingAvatar 裁切同口径
         ring.setStroke(Math.max(1, dp(1)), Ui.line(this));
         avatar.setBackground(ring);
         avatar.setPadding(dp(3), dp(3), dp(3), dp(3));

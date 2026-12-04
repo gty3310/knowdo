@@ -787,13 +787,14 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         // 左上角小王阳明头像：v2.11.0 起由 YangmingAvatar 驱动状态动画
-        // （静态图垫底，圆形裁剪在控制器里），圆形＋细圈，点进设置
+        // （静态图垫底，圆角方形裁剪在控制器里），圆角方形＋细描边，点进设置
         ImageView avatar = new ImageView(this);
         yangming = new YangmingAvatar(this, avatar);
         AvatarState.register(yangming);
         android.graphics.drawable.GradientDrawable ring =
                 new android.graphics.drawable.GradientDrawable();
-        ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        ring.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        ring.setCornerRadius(dp(12)); // 圆角半径约为边长（56dp）的 22%，与控制器裁切同口径
         ring.setStroke(Math.max(1, dp(1)), skinLine());
         avatar.setBackground(ring);
         avatar.setPadding(dp(3), dp(3), dp(3), dp(3));
