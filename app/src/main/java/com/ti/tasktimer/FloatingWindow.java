@@ -240,6 +240,12 @@ public class FloatingWindow {
                 : m == MODE_MINI ? (int) (262 * d)
                 : (int) (46 * d);
         if (m == MODE_DOCK) lp.x = dockX(c);
+        // v2.19.0：EDIT 态整段可聚焦——进编辑态就把窗口置为可聚焦，不再等
+        // 点中某个输入框才在手势半途翻标志＋改布局（那会打断长按选字、让
+        // 选择手柄/工具条出不来，正是用户 2026-11-20 报的「没法选择文字」）；
+        // 离开编辑态且不在输入中则恢复不可聚焦，与 endEditFocus 同口径双保险
+        if (m == MODE_EDIT) lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        else if (!editing) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         updateLayout();
     }
 
@@ -542,7 +548,10 @@ public class FloatingWindow {
         if (noteEdit != null) {
             String diskNote = d.task == null || d.task.note == null ? "" : d.task.note;
             boolean taskSwitched = cachedTaskId == null || !cachedTaskId.equals(displayTaskId);
-            if (taskSwitched || (!diskNote.equals(boundNoteText) && !(editing && noteDirty))) {
+            // v2.19.0：笔记框有焦点期间（正在打字或长按选字）不对它 setText——
+            // 同步回声会把选区/光标冲掉；失焦后下一轮 refresh 自然对齐，不丢数
+            boolean noteFocused = noteEdit.hasFocus();
+            if (taskSwitched || (!diskNote.equals(boundNoteText) && !(editing && noteDirty) && !noteFocused)) {
                 cachedTaskId = displayTaskId;
                 boundNoteText = diskNote;
                 settingText = true;
@@ -912,6 +921,7 @@ public class FloatingWindow {
         // 笔记区套一层 FrameLayout：右上角常驻「复制」按钮（v1.6.1），叠在编辑区之上、
         // 不随文字滚动消失；点它先把正在写的笔记落盘，再经 AiLaunchActivity 只复制
         // （剪贴板写入必须由前台 Activity 做，与 AI 按钮同一个中转页，但不打开助手）。
+        // v2.19.0 起复制的内容＝笔记框里的文字本身，不再是整份任务信息。
         FrameLayout noteWrap = new FrameLayout(c);
         noteEdit.setLayoutParams(new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
@@ -931,16 +941,20 @@ public class FloatingWindow {
         copyLp.setMargins(0, dp(c, 2), dp(c, 2), 0);
         copyBtn.setLayoutParams(copyLp);
         copyBtn.setOnClickListener(v -> {
-            Display dd = resolveDisplay(c);
-            if (dd.task == null) {
-                android.widget.Toast.makeText(c, "现在没有可复制的任务", android.widget.Toast.LENGTH_SHORT).show();
+            if (pendingSave != null) { ui.removeCallbacks(pendingSave); pendingSave = null; }
+            persistNote(c, false); // 先落盘，与框里现文字对齐
+            // v2.19.0（用户亲定）：只复制笔记框里的文字本身，不带任务名等
+            // 背景信息——走 AiLaunchActivity 的现成文本模式（剪贴板写入必须
+            // 由前台 Activity 做，这一点不变），不再按任务 id 拼整份任务信息
+            String note = noteEdit == null ? "" : noteEdit.getText().toString();
+            if (note.trim().isEmpty()) {
+                android.widget.Toast.makeText(c, "笔记是空的，先写点什么", android.widget.Toast.LENGTH_SHORT).show();
                 return;
             }
-            if (pendingSave != null) { ui.removeCallbacks(pendingSave); pendingSave = null; }
-            persistNote(c, false); // 先落盘，复制的文案里带上刚写的笔记
             Intent i = new Intent(c, AiLaunchActivity.class);
-            i.putExtra(AiLaunchActivity.EXTRA_TASK_ID, dd.task.id);
+            i.putExtra(AiLaunchActivity.EXTRA_TEXT, note);
             i.putExtra(AiLaunchActivity.EXTRA_COPY_ONLY, true);
+            i.putExtra(AiLaunchActivity.EXTRA_NOTE_COPY, true);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             c.startActivity(i);
         });
@@ -1159,12 +1173,24 @@ public class FloatingWindow {
     private static void beginEditFocus(Context c, android.widget.EditText focus) {
         if (rootView == null || focus == null) return;
         if (mode(c) != MODE_EDIT) setMode(c, MODE_EDIT);
+        boolean hadFocus = focus.hasFocus();
+        if (editing && (lp.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0) {
+            // v2.19.0：已在输入态且窗口可聚焦——只补焦点与键盘，不再改窗口
+            // 布局、不动选区；长按选字与拖动手柄不被半途的 updateLayout/
+            // 置尾打断（showSoftInput 不动光标与选区，键盘收起后再点要能回来）
+            if (!hadFocus) focus.requestFocus();
+            InputMethodManager imm0 = (InputMethodManager) c.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm0 != null) ui.postDelayed(() -> imm0.showSoftInput(focus, InputMethodManager.SHOW_IMPLICIT), 80);
+            return;
+        }
         editing = true;
         lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE;
         updateLayout();
         focus.requestFocus();
-        focus.setSelection(focus.getText().length());
+        // 仅程序化新获焦（如 openEdit 延迟调用）才把光标置末尾；用户点进来
+        // 的焦点位置由 EditText 自己的触摸处理决定，不许覆盖（v2.19.0）
+        if (!hadFocus) focus.setSelection(focus.getText().length());
         InputMethodManager imm = (InputMethodManager) c.getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null) ui.postDelayed(() -> imm.showSoftInput(focus, InputMethodManager.SHOW_IMPLICIT), 80);
     }

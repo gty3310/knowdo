@@ -3130,24 +3130,20 @@ public class MainActivity extends Activity {
         startTaskTimer(t);
     }
 
-    // ---------------- 复制任务信息（v1.6.1） ----------------
-    /** 把任务全字段文案复制到剪贴板（与 AI 按钮同一份 buildInfo）。noteOverride/ruleOverride
-     *  非空时用编辑框里的现行文字替换对应字段拼文案，拼完即恢复，不落盘、不改任务本身。 */
-    private void copyTaskInfo(final TaskItem t, String noteOverride, String ruleOverride) {
-        String oldNote = t.note, oldRule = t.focusRule;
-        if (noteOverride != null) t.note = noteOverride;
-        if (ruleOverride != null) t.focusRule = ruleOverride;
-        String info = AiLaunchActivity.buildInfo(this, t);
-        t.note = oldNote;
-        t.focusRule = oldRule;
+    // ---------------- 编辑框复制（v1.6.1 建，v2.19.0 改口径） ----------------
+    /** 只复制编辑框里的现行文字本身（ChatCopyText 钉住的口径）：v2.19.0 前
+     *  这里复制的是整份任务信息，用户 2026-11-20 点名只要框里的内容、
+     *  2026-12-04 再次亲定，故改掉；要整份任务信息另有 AI 按钮那条路。 */
+    private void copyEditBoxText(final EditText input) {
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("知行任务", info));
-        toast("已复制任务信息");
+        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("知行",
+                ChatCopyText.forEditBox(input.getText().toString())));
+        toast("已复制");
     }
 
     /** 给整段内容编辑框套一层 FrameLayout：右上方常驻一个「复制」按钮（v1.6.1），
      *  叠在编辑区右上角、不随文字滚动消失；编辑框右侧留位，长文字换行不钻到按钮底下。
-     *  kind="note" 时复制文案用编辑框现行文字作笔记；kind="rule" 时作专注规则。 */
+     *  复制内容＝编辑框现行文字本身（v2.19.0），kind 只留作调用点标识。 */
     private FrameLayout wrapWithCopyButton(final TaskItem t, final EditText input, final String kind) {
         FrameLayout wrap = new FrameLayout(this);
         wrap.addView(input, new FrameLayout.LayoutParams(
@@ -3164,11 +3160,7 @@ public class MainActivity extends Activity {
                 Gravity.TOP | Gravity.END);
         blp.setMargins(0, dp(4), dp(6), 0);
         btn.setLayoutParams(blp);
-        btn.setOnClickListener(v -> {
-            if ("note".equals(kind)) copyTaskInfo(t, input.getText().toString(), null);
-            else if ("rule".equals(kind)) copyTaskInfo(t, null, input.getText().toString());
-            else copyTaskInfo(t, null, null);
-        });
+        btn.setOnClickListener(v -> copyEditBoxText(input));
         wrap.addView(btn);
         return wrap;
     }

@@ -20,6 +20,7 @@ public static final String EXTRA_TASK_ID = "task_id";
 public static final String EXTRA_TEXT = "text";
 /** 只复制模式：只把任务信息复制到剪贴板并 Toast 提示，不打开助手（编辑框右上角「复制」按钮用，v1.6.1）。 */
 public static final String EXTRA_COPY_ONLY = "copy_only";
+public static final String EXTRA_NOTE_COPY = "note_copy"; // v2.19.0：复制的是笔记原文（悬浮窗笔记区复制钮），文案/标签按笔记走
 
 @Override
 protected void onCreate(Bundle savedInstanceState) {
@@ -40,10 +41,12 @@ return;
 }
 info = buildInfo(this, t);
 }
+boolean copyOnly = getIntent().getBooleanExtra(EXTRA_COPY_ONLY, false);
+boolean noteCopy = getIntent().getBooleanExtra(EXTRA_NOTE_COPY, false);
 ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-if (cm!= null) cm.setPrimaryClip(ClipData.newPlainText(textMode ? "知行日程" : "知行任务", info));
-if (getIntent().getBooleanExtra(EXTRA_COPY_ONLY, false)) {
-Toast.makeText(this, "已复制任务信息", Toast.LENGTH_SHORT).show();
+if (cm!= null) cm.setPrimaryClip(ClipData.newPlainText(textMode ? (noteCopy ? "知行笔记" : "知行日程") : "知行任务", info));
+if (copyOnly) {
+Toast.makeText(this, noteCopy ? "已复制笔记" : "已复制任务信息", Toast.LENGTH_SHORT).show();
 finish();
 return;
 }

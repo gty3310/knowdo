@@ -1508,17 +1508,12 @@ return null;
 }
 };
 
-/** 把任务全字段文案复制到剪贴板（与主页 copyTaskInfo 同一份 buildInfo 文案）。 */
-private void copyTaskInfo(final TaskItem t, String noteOverride, String ruleOverride) {
-String oldNote = t.note, oldRule = t.focusRule;
-if (noteOverride != null) t.note = noteOverride;
-if (ruleOverride != null) t.focusRule = ruleOverride;
-String info = AiLaunchActivity.buildInfo(ctx, t);
-t.note = oldNote;
-t.focusRule = oldRule;
+/** 只复制编辑框里的现行文字本身（v2.19.0，与主页同一口径，ChatCopyText 钉住）：
+ *  此前复制的是整份任务信息，用户点名只要框里的内容，故改掉。 */
+private void copyEditBoxText(final EditText input) {
 ClipboardManager cm = (ClipboardManager) ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("知行任务", info));
-toast("已复制任务信息");
+if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("知行", ChatCopyText.forEditBox(input.getText().toString())));
+toast("已复制");
 }
 
 /** 给整段内容编辑框套一层：右上方常驻「复制」按钮（与主页 v1.6.1 同一便利件）。 */
@@ -1538,11 +1533,7 @@ FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
 Gravity.TOP | Gravity.END);
 blp.setMargins(0, dp(4), dp(6), 0);
 btn.setLayoutParams(blp);
-btn.setOnClickListener(v -> {
-if ("note".equals(kind)) copyTaskInfo(t, input.getText().toString(), null);
-else if ("rule".equals(kind)) copyTaskInfo(t, null, input.getText().toString());
-else copyTaskInfo(t, null, null);
-});
+btn.setOnClickListener(v -> copyEditBoxText(input));
 wrap.addView(btn);
 return wrap;
 }
