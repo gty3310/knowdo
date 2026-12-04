@@ -36,6 +36,21 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21800 = new Entry("v2.18.0", "2026-12-04");
+        e21800.add(new Group(s("新功能", "New"),
+                s("新版下载好后的安装提示框换了样子：顶部写清这一版更新了什么，下面一行对照「当前版本 → 待安装」把两个版本号标得明明白白，再往下还能翻过去 5 次的更新内容，装不装当场就能掂量",
+                  "The install prompt that appears once a new version has downloaded is rebuilt: the top spells out what this version changes, a comparison line marks out the current version against the one to install, and the last 5 updates follow below — decide on the spot whether to install")));
+        e21800.add(new Group(s("改进", "Improved"),
+                s("点了「先不装」不再石沉大海：隔 24 小时它会再提醒一次，同一版本最多提醒 3 次；设置页的更新行也一直能点进去装",
+                  "Tapping Later no longer makes it vanish for good: it asks again after 24 hours, at most 3 times for the same version, and the Updates row in Settings can always install it"),
+                s("小王阳明的头像从圆形改成圆角方形：方形的动画帧完整显示，帽子两边的翅膀和朱砂簪子不再被圆边切掉一截",
+                  "Little Wang Yangming's avatar is a rounded square now instead of a circle: the square animation frames show in full, and the hat wings and the vermilion pin are no longer sliced by a round edge")));
+        e21800.why = s("你说弦歌那样下完自己弹、弹框里写清更新内容才方便；知行原来的弹框只有一句「已下载好」，点过先不装就再也不出现，清单里的本版说明发到了手机上也没人接。这次把说明接回来、把版本对照和过去 5 次更新一并摆进弹框，复弹的节奏也按你定的来；头像的圆边切图也是你指出的违和",
+                "You pointed at how Xiange pops up on its own with the changes written in the box; KnowDo's prompt carried a single line, never came back after Later, and the per-version notes in the manifest reached the phone and were dropped unread. This release wires the notes back in, puts the version comparison and the last 5 updates in the same box, and re-prompts on the rhythm you set; the round crop slicing the avatar was the other eyesore you flagged");
+        e21800.tryIt = s("看顶栏和点头像页的头像：应是圆角方形，帽翅和簪子完整不切边。再等下一版下载好后看安装弹框：顶部是新版的更新内容、对照行里「待安装」标着朱砂红、下面能翻过去 5 次更新；点「先不装」，把系统时间往后调一天再打开，弹框应再出现一次",
+                "Look at the avatar in the top bar and on the profile page: it should be a rounded square with the hat wings and pin whole. Then, when the next version has downloaded, read the install prompt: the new version's changes on top, the to-install tag in vermilion on the comparison line, the last 5 updates below; tap Later, move the system clock a day ahead and reopen — the prompt should appear once more");
+        out.add(e21800);
+
         Entry e21703 = new Entry("v2.17.3", "2026-12-04");
         e21703.add(new Group(s("改进", "Improved"),
                 s("小王阳明待机动画按定版重做：眼睛睁得稍大一些、精神专注像在等你说话，嘴是合拢的微微笑；全程完全静止、没有呼吸起伏；约 13 秒只眨一次眼，一次约 0.4 秒、慢在睁开闭上的过渡里，闭眼只停一瞬",
