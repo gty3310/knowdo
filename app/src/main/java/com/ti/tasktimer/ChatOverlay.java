@@ -44,6 +44,12 @@ public final class ChatOverlay {
     private static FrameLayout root;
     private static ChatPanel panel;
     private static EditText chatInput;
+    // v2.21.0：上拉调旧对话——场次卡片条与浏览态
+    private static LinearLayout sessionStrip;
+    private static LinearLayout backBar;
+    private static String originKey;      // 开窗时的本场（「回到当前」回这里）
+    private static java.util.List<java.util.List<ChatSessions.Session>> stripGroups;
+    private static int stripGroupIdx;
     private static boolean focusable = false;
     private static final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -56,7 +62,27 @@ public final class ChatOverlay {
         else show(c);
     }
 
-    public static void show(Context c) {
+    public static void show(Context c) { showInternal(c, null); }
+
+    /**
+     * v2.21.0：指定场打开（检查页办成退场后同场续聊用）。已在显时直接
+     * 换绑到该场，不重建窗。
+     */
+    public static void showForSession(Context c, String sessionKey) {
+        if (c == null || sessionKey == null) return;
+        if (isShowing() && panel != null) {
+            originKey = sessionKey;
+            panel.bindSession(sessionKey);
+            panel.setTaskContext(ChatStore.MAIN.equals(sessionKey) ? null : sessionKey);
+            panel.markSessionSeen();
+            panel.enablePaging();
+            resetStrip();
+            return;
+        }
+        showInternal(c, sessionKey);
+    }
+
+    private static void showInternal(Context c, String forcedKey) {
         if (c == null || root != null) return;
         if (!AlertHelper.canDrawOverlays(c)) {
             Toast.makeText(c, Strings.en()
@@ -117,6 +143,24 @@ public final class ChatOverlay {
         col.addView(header);
         title.setOnTouchListener(new MoveDragger(app));
 
+        // v2.21.0：场次卡片条（上拉到顶后出现，先藏着）＋回到当前条
+        backBar = new LinearLayout(app);
+        backBar.setOrientation(LinearLayout.HORIZONTAL);
+        backBar.setPadding(dp(app, 14), dp(app, 2), dp(app, 14), dp(app, 2));
+        backBar.setVisibility(View.GONE);
+        TextView backBtn = new TextView(app);
+        backBtn.setText(Strings.chatroomBackToCurrent());
+        backBtn.setTextSize(13);
+        backBtn.setTextColor(Ui.accent(app));
+        backBtn.setOnClickListener(v -> backToOrigin(app));
+        backBar.addView(backBtn);
+        col.addView(backBar);
+        sessionStrip = new LinearLayout(app);
+        sessionStrip.setOrientation(LinearLayout.VERTICAL);
+        sessionStrip.setPadding(dp(app, 10), dp(app, 2), dp(app, 10), dp(app, 6));
+        sessionStrip.setVisibility(View.GONE);
+        col.addView(sessionStrip);
+
         // 聊天本体：ChatPanel 填满剩余空间
         LinearLayout host = new LinearLayout(app);
         host.setOrientation(LinearLayout.VERTICAL);
@@ -129,12 +173,20 @@ public final class ChatOverlay {
         panel.setHostFocusHook(() -> enterFocus(app));
         // v2.12.0：在当前任务上下文里聊，归这个任务的场；v2.13.1：「当前
         // 场」改走 FloatingWindow 的单一定义，与悬浮角标计数恒一致
-        String sessionKey = FloatingWindow.currentChatSessionKey(app);
+        String sessionKey = forcedKey != null ? forcedKey
+                : FloatingWindow.currentChatSessionKey(app);
+        originKey = sessionKey;
         if (!ChatStore.MAIN.equals(sessionKey)) {
             panel.bindSession(sessionKey);
             panel.setTaskContext(sessionKey);
         }
         panel.markSessionSeen();
+        // v2.21.0：卡片动作（清单点选/切换撤销）与检查页聊天室共用同一份接线；
+        // 历史分页＋到顶出场次卡；本场离线留言联网时补送
+        ChatRoomModule.wireCardActions(app, panel);
+        panel.enablePaging();
+        panel.setOnTopReached(() -> onTopPulled(app));
+        ChatRoomModule.flushQueueIfOnline(app, panel);
         chatInput = findEditText(root);
         if (chatInput != null) {
             chatInput.setOnTouchListener((v, e) -> {
@@ -182,6 +234,8 @@ public final class ChatOverlay {
     }
 
     public static void hide() {
+        resetStrip();
+        originKey = null;
         if (panel != null) {
             panel.detach();
             panel = null;
@@ -195,6 +249,135 @@ public final class ChatOverlay {
         // 未读红点（v2.8.0）：大窗收起后 pill 红点回到未读口径（其后有新
         // 消息落账时由 ChatStore 监听实时亮起，这里先对齐一次现行状态）
         FloatingWindow.refreshChatBadge();
+    }
+
+    // ---------------- v2.21.0：上拉调旧对话 ----------------
+
+    private static void resetStrip() {
+        stripGroups = null;
+        stripGroupIdx = 0;
+        if (sessionStrip != null) {
+            sessionStrip.removeAllViews();
+            sessionStrip.setVisibility(View.GONE);
+        }
+        if (backBar != null) backBar.setVisibility(View.GONE);
+    }
+
+    /** 到顶再拉：先补本场更早消息；到本场开头了，再按天往外翻场次卡。 */
+    private static void onTopPulled(final Context app) {
+        if (panel == null) return;
+        if (panel.hasOlder()) {
+            panel.loadOlder();
+            panel.resetTopGuard();
+            return;
+        }
+        loadNextSessionGroup(app);
+        panel.resetTopGuard();
+    }
+
+    private static String logicalDayOf(long ts) {
+        return new java.text.SimpleDateFormat("yyyy-MM-dd",
+                java.util.Locale.US).format(new java.util.Date(ts - 4L * 3600L * 1000L));
+    }
+
+    private static void loadNextSessionGroup(final Context app) {
+        if (sessionStrip == null || panel == null) return;
+        if (stripGroups == null) {
+            java.util.List<ChatSessions.Session> all =
+                    ChatSessions.sorted(ChatSessions.sync(app));
+            stripGroups = new java.util.ArrayList<>();
+            String cur = null;
+            java.util.List<ChatSessions.Session> bucket = null;
+            for (ChatSessions.Session ss : all) {
+                if (ss.key != null && ss.key.equals(panel.sessionKey())) continue;
+                String day = logicalDayOf(ss.lastAt);
+                if (!day.equals(cur)) {
+                    cur = day;
+                    bucket = new java.util.ArrayList<>();
+                    stripGroups.add(bucket);
+                }
+                bucket.add(ss);
+            }
+            stripGroupIdx = 0;
+        }
+        if (stripGroupIdx >= stripGroups.size()) return;
+        java.util.List<ChatSessions.Session> group = stripGroups.get(stripGroupIdx++);
+        if (group.isEmpty()) return;
+        String today = Rollover.logicalToday(app);
+        String day = logicalDayOf(group.get(0).lastAt);
+        String label = day.equals(today) ? (Strings.en() ? "Today" : "今天")
+                : day.equals(logicalDayOf(System.currentTimeMillis() - 24L * 3600L * 1000L))
+                        ? (Strings.en() ? "Yesterday" : "昨天") : day;
+        TextView head = new TextView(app);
+        head.setText(label + " · " + Strings.chatroomSessionsHead());
+        head.setTextSize(12);
+        head.setTextColor(Ui.sub(app));
+        head.setPadding(dp(app, 4), dp(app, 6), 0, dp(app, 2));
+        sessionStrip.addView(head);
+        TaskStore store = new TaskStore(app);
+        for (final ChatSessions.Session ss : group) {
+            sessionStrip.addView(sessionCard(app, store, ss));
+        }
+        sessionStrip.setVisibility(View.VISIBLE);
+    }
+
+    private static View sessionCard(final Context app, TaskStore store,
+                                    final ChatSessions.Session ss) {
+        LinearLayout card = new LinearLayout(app);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(app, 10));
+        g.setColor(Ui.surface(app));
+        g.setStroke(1, Ui.line(app));
+        card.setBackground(g);
+        card.setPadding(dp(app, 12), dp(app, 8), dp(app, 12), dp(app, 8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(app, 3), 0, dp(app, 3));
+        card.setLayoutParams(lp);
+        TextView name = new TextView(app);
+        name.setText(ChatSessions.displayTitle(app, ss));
+        name.setTextSize(14.5f);
+        name.setTextColor(Ui.text(app));
+        card.addView(name);
+        java.util.List<ChatStore.Msg> msgs = ChatStore.load(app, ss.key);
+        String last = "";
+        for (int i = msgs.size() - 1; i >= 0; i--) {
+            if (msgs.get(i).text != null && !msgs.get(i).text.trim().isEmpty()) {
+                last = msgs.get(i).text.trim().replace("\n", " ");
+                break;
+            }
+        }
+        if (last.length() > 36) last = last.substring(0, 36) + "…";
+        TextView meta = new TextView(app);
+        meta.setText(Strings.chatroomMsgCount(msgs.size())
+                + (last.isEmpty() ? "" : " · " + last));
+        meta.setTextSize(12);
+        meta.setTextColor(Ui.sub(app));
+        card.addView(meta);
+        card.setOnClickListener(v -> enterSession(app, ss.key));
+        return card;
+    }
+
+    /** 点卡进场：换绑该场可看可续聊（发出去的话就落这一场），亮「回到当前」。 */
+    private static void enterSession(final Context app, String key) {
+        if (panel == null || key == null) return;
+        if (key.equals(panel.sessionKey())) return;
+        panel.bindSession(key);
+        panel.setTaskContext(ChatStore.MAIN.equals(key) ? null : key);
+        panel.markSessionSeen();
+        panel.enablePaging();
+        if (backBar != null && !key.equals(originKey)) backBar.setVisibility(View.VISIBLE);
+    }
+
+    private static void backToOrigin(final Context app) {
+        if (panel == null || originKey == null) return;
+        panel.bindSession(originKey);
+        panel.setTaskContext(ChatStore.MAIN.equals(originKey) ? null : originKey);
+        panel.markSessionSeen();
+        panel.enablePaging();
+        if (backBar != null) backBar.setVisibility(View.GONE);
     }
 
     // ---------------- 焦点（沿用 FloatingWindow.beginEditFocus 口径） ----------------

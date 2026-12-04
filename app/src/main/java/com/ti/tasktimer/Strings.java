@@ -519,6 +519,26 @@ public final class Strings {
     // v2.13.2 提案没生成时的明说与重发
     public static String chatPropFailedHint() { return s("这张卡没生成成功", "This card could not be generated"); }
     public static String chatRegenerate() { return s("重新生成", "Regenerate"); }
+
+    // ---- v2.21.0 检查页聊天室＋离线意图 ----
+    public static String chatroomPickTask() { return s("选一个开始", "Pick one to start"); }
+    public static String chatroomStart() { return s("开始", "Start"); }
+    public static String chatroomStarted() { return s("已开始", "Started"); }
+    public static String chatroomUndoSwitch() { return s("撤销切换", "Undo switch"); }
+    public static String chatroomUndone() { return s("已撤销", "Undone"); }
+    public static String chatroomStartedMsg(String title) { return s("已开始「" + title + "」", "Started \"" + title + "\""); }
+    public static String chatroomBackTo(String title) { return s("已切回「" + title + "」", "Back to \"" + title + "\""); }
+    public static String chatroomPausedMsg() { return s("已暂停，先歇一歇", "Paused — take a breath"); }
+    public static String chatroomQueuedMsg() { return s("现在没网，这句话先记下了，联网后接着聊", "No connection — saved this and will send it when you are back online"); }
+    public static String chatroomOfflineHint() { return s("现在没网，可以直接说「开始 XX」「加 10 分钟」，或点下面的按钮", "Offline — say \"start X\" or \"add 10 minutes\", or use the buttons below"); }
+    public static String chatroomCheckingTask(String title) { return s("正在聊的任务：" + title, "Talking about: " + title); }
+    public static String chatroomSessionsHead() { return s("之前的对话", "Earlier chats"); }
+    public static String chatroomBackToCurrent() { return s("回到当前对话", "Back to current chat"); }
+    public static String chatroomMsgCount(int n) { return s(n + " 句", n + " messages"); }
+    public static String intentModelName() { return s("离线意图小模型", "Offline intent model"); }
+    public static String intentModelDesc() { return s("没网时听懂「开始 XX」「加 10 分钟」这类话，约 1.1GB，只在 Wi-Fi 下下载", "Understands phrases like \"start X\" offline, about 1.1 GB, Wi-Fi download only"); }
+    public static String intentModelDownload() { return s("下载离线意图模型", "Download the offline intent model"); }
+    public static String intentModelNeedWifi() { return s("连上 Wi-Fi 再下载这个模型", "Connect to Wi-Fi to download this model"); }
     public static String chatCopy() { return s("复制", "Copy"); }
     public static String chatCopied() { return s("已复制", "Copied"); }
 

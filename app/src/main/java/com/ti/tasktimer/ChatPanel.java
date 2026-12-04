@@ -65,6 +65,24 @@ public class ChatPanel {
     private boolean commentInFlight = false; // 建任务后评价在飞标记（v2.7.0）：防连点重复出评
     private Runnable hostFocusHook;        // v2.19.0：悬浮窗宿主（如 ChatOverlay）的置可聚焦钩子，消息选字/编辑重发前先调
     private Runnable onSendListener;       // v2.9.0：用户消息落账后回调（底部聊天 bar 据此涨高）
+    // ---- v2.21.0 聊天室模块（ChatRoomModule）接入口 ----
+    private LinearLayout sceneSlot;        // 场景卡区（上下文行下、消息区上，宿主插入）
+    private LinearLayout actionSlot;       // 场景动作区（消息区与输入行之间，宿主插入）
+    private boolean paging;                // 历史分页（上拉补页）：非 compact 面板启用
+    private int renderFrom = 0;            // 分页渲染起点下标
+    private static final int PAGE = 30;
+    private Runnable onTopReached;         // 列表滚到顶回调（宿主补页或出场次卡）
+    private boolean keepScrollOnce;        // 补页重画时不滚到底（位置由 loadOlder 校正）
+    private boolean topGuard;              // 到顶回调防重入，宿主处理完调 resetTopGuard
+    private LocalIntentHandler localIntentHandler; // 本地意图先行钩子（检查页离线/直办）
+    private String scenePrompt = "";       // 场景上下文注入（拼进 system prompt 尾）
+    private TaskPickListener taskPickListener;     // 清单卡点选回调
+    private Runnable undoSwitchListener;           // 切换撤销卡回调
+
+    /** 本地意图先行钩子：用户消息落账后、走云端前先问一句；返回 true＝本地已办，不再发云端。 */
+    public interface LocalIntentHandler { boolean onUserText(String text); }
+    /** 任务清单卡点选回调（宿主执行开始）。 */
+    public interface TaskPickListener { void onPickTask(String taskId); }
     private java.util.function.Consumer<String> draftListener; // v2.9.0：草稿变更回调（bar 收起态镜像草稿）
 
     private final ChatStore.ChangeListener mainListener = () -> {
@@ -253,6 +271,145 @@ public class ChatPanel {
         }
     }
 
+    // ---------------- v2.21.0：聊天室模块接入口 ----------------
+
+    /** 场景卡区（消息区上方）：宿主把场景卡（如当前任务卡）插进来。 */
+    public LinearLayout sceneSlot() { return sceneSlot; }
+
+    /** 场景动作区（输入框上方）：宿主把动作钮排（如加时钮）插进来。 */
+    public LinearLayout actionSlot() { return actionSlot; }
+
+    /** 场景上下文注入：这段话拼进每次请求的 system prompt 末尾。 */
+    public void setScenePrompt(String p) { scenePrompt = p == null ? "" : p; }
+
+    public void setLocalIntentHandler(LocalIntentHandler h) { localIntentHandler = h; }
+    public void setTaskPickListener(TaskPickListener l) { taskPickListener = l; }
+    public void setUndoSwitchListener(Runnable r) { undoSwitchListener = r; }
+    public void setOnTopReached(Runnable r) { onTopReached = r; }
+
+    /** 到顶回调处理完调一下，允许下一次到顶再触发。 */
+    public void resetTopGuard() { topGuard = false; }
+
+    /** 启用历史分页：先只渲染最近一页，往上拉由宿主调 loadOlder 补页。 */
+    public void enablePaging() {
+        paging = true;
+        renderFrom = Math.max(0, msgs.size() - PAGE);
+        renderAll();
+    }
+
+    public boolean hasOlder() { return paging && renderFrom > 0; }
+    public boolean atHistoryStart() { return !paging || renderFrom <= 0; }
+    public int messageCount() { return msgs.size(); }
+
+    /** 往前补一页历史并保持阅读位置（新增高度补回滚动量）。 */
+    public void loadOlder() {
+        if (!paging || renderFrom <= 0) return;
+        final int hBefore = msgCol.getHeight();
+        renderFrom = Math.max(0, renderFrom - PAGE);
+        keepScrollOnce = true;
+        renderAll();
+        scroll.post(() -> scroll.scrollTo(0, Math.max(0, msgCol.getHeight() - hBefore)));
+    }
+
+    /**
+     * 追加一张本地活卡片（任务清单/切换撤销）：payload 是卡片数据 JSON 原文，
+     * 走 Msg.proposal 落账，按场存、重开还在。返回这条消息供宿主标记状态。
+     */
+    public ChatStore.Msg appendLocalCard(String text, String kind, String payloadJson) {
+        if (readOnly) return null;
+        ChatStore.Msg m = new ChatStore.Msg("assistant", text == null ? "" : text);
+        m.proposal = payloadJson;
+        m.propKind = kind;
+        m.propState = ChatStore.PROP_PENDING;
+        msgs.add(m);
+        trimHistory();
+        saveHistory();
+        renderAll();
+        return m;
+    }
+
+    /** 标记最近一张待办的某类卡片为已应用（清单点选/撤销后收起按钮）。 */
+    public void markLatestCardApplied(String kind) {
+        for (int i = msgs.size() - 1; i >= 0; i--) {
+            ChatStore.Msg m = msgs.get(i);
+            if (kind.equals(m.propKind) && m.propState == ChatStore.PROP_PENDING) {
+                m.propState = ChatStore.PROP_APPLIED;
+                saveHistory();
+                renderAll();
+                return;
+            }
+        }
+    }
+
+    /** 卡片动作已执行：标记已应用并重画（清单卡点过、撤销已点都走这里）。 */
+    public void markCardApplied(ChatStore.Msg m) {
+        if (m == null) return;
+        m.propState = ChatStore.PROP_APPLIED;
+        saveHistory();
+        renderAll();
+    }
+
+    /** 任务清单卡：点哪个开哪个（宿主经 TaskPickListener 执行）。 */
+    private View buildTaskListCard(final ChatStore.Msg m) {
+        LinearLayout card = newCard();
+        card.addView(cardHead(Strings.chatroomPickTask(), Ui.accent(act)));
+        try {
+            JSONObject data = new JSONObject(m.proposal == null ? "{}" : m.proposal);
+            JSONArray arr = data.optJSONArray("tasks");
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    final String id = o.optString("id", "");
+                    String title = o.optString("title", "");
+                    LinearLayout row = new LinearLayout(act);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(0, dp(4), 0, dp(4));
+                    TextView name = new TextView(act);
+                    name.setText(title);
+                    name.setTextSize(15);
+                    name.setTextColor(Ui.text(act));
+                    name.setLayoutParams(new LinearLayout.LayoutParams(0,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                    row.addView(name);
+                    if (m.propState != ChatStore.PROP_APPLIED && !readOnly) {
+                        TextView go = cardBtn(Strings.chatroomStart(), true);
+                        go.setOnClickListener(v -> {
+                            if (taskPickListener != null) taskPickListener.onPickTask(id);
+                        });
+                        row.addView(go);
+                    }
+                    card.addView(row);
+                }
+            }
+        } catch (Exception ignored) { }
+        if (m.propState == ChatStore.PROP_APPLIED) {
+            card.addView(stateText(Strings.chatroomStarted()));
+        }
+        return card;
+    }
+
+    /** 切换撤销卡：直办开始新任务后留的后悔药，点撤销回到切换前。 */
+    private View buildSwitchUndoCard(final ChatStore.Msg m) {
+        LinearLayout card = newCard();
+        if (m.text != null && !m.text.isEmpty()) cardLine(card, m.text, true);
+        if (m.propState == ChatStore.PROP_APPLIED) {
+            card.addView(stateText(Strings.chatroomUndone()));
+        } else if (!readOnly) {
+            TextView undo = cardBtn(Strings.chatroomUndoSwitch(), false);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, dp(6), 0, 0);
+            undo.setLayoutParams(lp);
+            undo.setOnClickListener(v -> {
+                if (undoSwitchListener != null) undoSwitchListener.run();
+            });
+            card.addView(undo);
+        }
+        return card;
+    }
+
     private void reloadIfChanged() {
         List<ChatStore.Msg> fresh = ChatStore.load(act, historyKey);
         if (sameTail(fresh)) return;
@@ -298,6 +455,11 @@ public class ChatPanel {
         root.addView(ctxLine);
         refreshCtxLine();
 
+        // v2.21.0：场景卡区（宿主如检查页把当前任务卡插这里）
+        sceneSlot = new LinearLayout(act);
+        sceneSlot.setOrientation(LinearLayout.VERTICAL);
+        root.addView(sceneSlot);
+
         modelLine = new TextView(act);
         modelLine.setText(en() ? "Replies appear as they are written"
                 : "回复会边写边显示");
@@ -324,7 +486,19 @@ public class ChatPanel {
         msgCol.setOrientation(LinearLayout.VERTICAL);
         msgCol.setPadding(dp(20), dp(12), dp(20), dp(16));
         scroll.addView(msgCol);
+        // v2.21.0：滚到顶通知宿主（分页补页/场次卡都挂这一个口，拖柄在窗外不经列表）
+        scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            if (y <= 0 && onTopReached != null && !topGuard) {
+                topGuard = true;
+                onTopReached.run();
+            }
+        });
         root.addView(scroll);
+
+        // v2.21.0：场景动作区（宿主如检查页把加时钮排插这里，在输入框上方）
+        actionSlot = new LinearLayout(act);
+        actionSlot.setOrientation(LinearLayout.VERTICAL);
+        root.addView(actionSlot);
 
         hintView = new TextView(act);
         hintView.setTextSize(14);
@@ -420,10 +594,12 @@ public class ChatPanel {
     private void renderAll() {
         msgCol.removeAllViews();
         if (hintView.getParent() != null) ((ViewGroup) hintView.getParent()).removeView(hintView);
-        int from = compact ? Math.max(0, msgs.size() - COMPACT_VISIBLE) : 0;
+        int from = compact ? Math.max(0, msgs.size() - COMPACT_VISIBLE)
+                : (paging ? renderFrom : 0);
         for (int i = from; i < msgs.size(); i++) renderMsg(msgs.get(i));
         refreshHint();
-        scrollToBottom();
+        if (!keepScrollOnce) scrollToBottom();
+        keepScrollOnce = false;
     }
 
     private TextView bubbleUser(String text) {
@@ -482,6 +658,8 @@ public class ChatPanel {
             if (m.proposal != null) {
                 if ("schedule".equals(m.propKind)) msgCol.addView(buildScheduleCard(m));
                 else if ("setting".equals(m.propKind)) msgCol.addView(buildSettingCard(m));
+                else if ("tasklist".equals(m.propKind)) msgCol.addView(buildTaskListCard(m));
+                else if ("switch_undo".equals(m.propKind)) msgCol.addView(buildSwitchUndoCard(m));
                 else msgCol.addView(buildProposalCard(m));
             }
             // v2.13.2：围栏出现但卡没生成——正文尾行已明说，这里再给一个
@@ -911,6 +1089,9 @@ public class ChatPanel {
         }
         if (o.optBoolean("failed", false)) {
             sb.append(en() ? " — could not be created" : " —— 这件没建成");
+        }
+        if (scenePrompt != null && !scenePrompt.isEmpty()) {
+            sb.append("\n\n").append(scenePrompt);
         }
         return sb.toString();
     }
@@ -1441,7 +1622,29 @@ public class ChatPanel {
         renderAll();
         if (onSendListener != null) onSendListener.run();
         AvatarState.userSent(); // v2.11.0：小王阳明先点头、再思考等回复
+        // v2.21.0：本地意图先行（检查页聊天室）——用户亲口点名直办/离线管线
+        // 在这里截下；钩子返回 true 表示已本地处理，本条不再走云端
+        if (localIntentHandler != null && localIntentHandler.onUserText(text)) return;
+        streamReply(text);
+    }
 
+    /**
+     * v2.21.0：本地钩子先异步裁决、结论是「不办」时由模块调这里——
+     * 最后一条用户消息已在历史里，不重复落账，直接接着走云端流式。
+     */
+    public void resumeCloudReply() {
+        if (readOnly || streaming) return;
+        for (int i = msgs.size() - 1; i >= 0; i--) {
+            ChatStore.Msg u = msgs.get(i);
+            if ("user".equals(u.role) && u.text != null && !u.text.trim().isEmpty()) {
+                streamReply(u.text);
+                return;
+            }
+        }
+    }
+
+    /** 云端流式回复本体（sendUserText 落账后与 resumeCloudReply 共用）。 */
+    private void streamReply(String text) {
         // 流式占位：先放一个空的回复视图，增量到了整段替换
         final TextView live = new TextView(act);
         live.setText("…");

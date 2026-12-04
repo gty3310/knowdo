@@ -36,6 +36,13 @@ public class CheckActivity extends Activity {
     private Runnable primaryAction; // 回车触发的主按钮动作（当前阶段的主按钮）
     private Runnable keyQ, keyW, keyE; // 结束页前三个加时选项
     private ChatPanel endChatPanel; // 结束页内嵌聊天区（v1.24.0，只在 showEnd 里建）
+    // v2.21.0：结束页聊天室模式（与 CheckOverlay 镜像，ChatRoomModule 宿主）
+    private ScrollView scrollPage;
+    private LinearLayout roomHolder;
+    private View roomView;
+    private ChatRoomModule endRoom;
+    private boolean endRoomMode;
+    private String endSessionKey;
     // 加时动机门（v1.72.0）：本页本次是否已过门、过半页加时区状态
     private boolean motivePassed;
     // 原则陪跑问询（v1.75.0，F3）：本页（本次完成）是否已答、答了什么——
@@ -82,6 +89,7 @@ public class CheckActivity extends Activity {
         // v1.24.0：整页套一层纵向滚动——结束页要内嵌聊天区，内容变长后
         // 保证「做完了/加时」等原有按钮在小屏上也够得着（短内容时视觉不变）。
         ScrollView sv = new ScrollView(this);
+        scrollPage = sv;
         sv.setBackgroundColor(Ui.bg(this));
         sv.setFillViewport(true);
         root.setLayoutParams(new android.view.ViewGroup.LayoutParams(
@@ -101,6 +109,13 @@ public class CheckActivity extends Activity {
         footer.setPadding(pad, dp(8), pad, pad);
         footer.setVisibility(View.GONE);
         page.addView(footer);
+        // v2.21.0：聊天室容器（结束页专用，与滚动页/页脚二选一显示）
+        roomHolder = new LinearLayout(this);
+        roomHolder.setOrientation(LinearLayout.VERTICAL);
+        roomHolder.setBackgroundColor(Ui.bg(this));
+        roomHolder.setVisibility(View.GONE);
+        page.addView(roomHolder, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(page);
 
         if (type == AlertHelper.TYPE_HALF) showHalfStage1();
@@ -126,6 +141,7 @@ public class CheckActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (endChatPanel != null) endChatPanel.detach();
+        if (endRoom != null) endRoom.detach();
         try { unregisterReceiver(timerRemoteReceiver); } catch (Exception ignored) { }
         FloatingWindow.unsuppressAndShow(this);
         super.onDestroy();
@@ -442,47 +458,111 @@ public class CheckActivity extends Activity {
         // 升级链（锚点＝展示时刻）；直达路径在 fire 时已武装，这里只续排无-op
         EndNag.noteEndPageShown(this);
         // 超时陪聊（v1.24.0）：真到点了才往聊天主线落一条 AI 开场消息
-        // （同一轮结束只落一条，手动提前打开本页不落），下方再内嵌聊天区当场聊
+        // （同一轮结束只落一条，手动提前打开本页不落）
         ChatHooks.onTaskEndPageShown(this);
-        title(Strings.chkEndTitle());
-        subtitle(Strings.chkEndSub(taskName()));
-        addAspiration();
-        addPrincipleCheck();
-        addChatZone();
-        Runnable doneAct = this::completeWholeTask;
+        enterEndRoom();
+    }
+
+    /**
+     * 结束页聊天室（v2.21.0，与 CheckOverlay.enterEndRoom 镜像）：整页＝
+     * 完整聊天（全历史）＋场景卡（志向/原则问询）＋动作区（加时钮排，
+     * 仍过动机门）＋底部红色「做完了」大钮。键盘口径保留：Enter＝做完了，
+     * Q/W/E＝前三个加时选项。
+     */
+    private void enterEndRoom() {
+        endRoomMode = true;
+        scrollPage.setVisibility(View.GONE);
+        footer.setVisibility(View.GONE);
+        roomHolder.setVisibility(View.VISIBLE);
+        roomHolder.removeAllViews();
+
+        final String endTid = TimerState.taskId(this);
+        final String sessionKey = (endTid != null && !endTid.isEmpty())
+                ? endTid : ChatStore.MAIN;
+        endSessionKey = sessionKey;
+
+        LinearLayout room = new LinearLayout(this);
+        room.setOrientation(LinearLayout.VERTICAL);
+        room.setBackgroundColor(Ui.bg(this));
+        roomView = room;
+        roomHolder.addView(room, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT));
+
+        LinearLayout moduleHolder = new LinearLayout(this);
+        moduleHolder.setOrientation(LinearLayout.VERTICAL);
+        room.addView(moduleHolder, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        if (endRoom != null) endRoom.detach();
+        endRoom = new ChatRoomModule(this, moduleHolder, sessionKey, endRoomHost());
+        ChatPanel panel = endRoom.panel();
+        if (endTid != null && !endTid.isEmpty()) panel.setTaskContext(endTid);
+        endRoom.attach();
+        panel.presentTaskCard(endTid, Strings.en()
+                ? "This task just ended — keep going, mark it done, or switch?"
+                : "这个任务到点了——继续、做完去下一个、还是换一个");
+
+        View asp = Aspiration.makeView(this, Ui.dark(this));
+        if (asp != null) panel.sceneSlot().addView(asp);
+        addPrincipleCheckInto(panel.sceneSlot());
+
+        buildExtendRow(panel.actionSlot());
+
         Button done = bigButton(Strings.chkDone(), true, "Enter");
-        done.setOnClickListener(v -> doneAct.run());
-        primaryAction = doneAct;
-        pinFooter(done);
-        spacer();
+        done.setOnClickListener(v -> completeWholeTask());
+        primaryAction = this::completeWholeTask;
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        dlp.setMargins(dp(28), dp(10), dp(28), dp(16));
+        done.setLayoutParams(dlp);
+        room.addView(done);
+    }
+
+    /** 加时动作排（聊天室动作区版）：+50% / +5 / +10 / +15 / 自定义，全走 gatedExtend。 */
+    private void buildExtendRow(LinearLayout slot) {
         TextView label = new TextView(this);
         label.setText(Strings.chkExtendLabel());
-        label.setTextSize(16);
+        label.setTextSize(14);
         label.setTextColor(Ui.sub(this));
-        label.setGravity(Gravity.CENTER);
-        root.addView(label);
-        spacerSmall();
-        int totalMin = Math.max(1, TimerState.totalSec(this) / 60);
+        label.setPadding(dp(20), dp(8), dp(20), dp(4));
+        slot.addView(label);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(dp(16), 0, dp(16), dp(4));
+        slot.addView(row);
+        final int totalMin = Math.max(1, TimerState.totalSec(this) / 60);
         final int halfSec = Math.max(1, totalMin / 2) * 60;
-        root.addView(extendButton(Strings.chkPlus50(Math.max(1, totalMin / 2)), halfSec, "Q"));
+        String[] texts = {Strings.chkPlus50(Math.max(1, totalMin / 2)),
+                Strings.chkPlus5(), Strings.chkPlus10(), Strings.chkPlus15()};
+        int[] secs = {halfSec, 300, 600, 900};
+        for (int i = 0; i < texts.length; i++) {
+            final int addSec = secs[i];
+            Button b = bigButton(texts[i], false, null);
+            b.setOnClickListener(v -> gatedExtend(addSec));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.leftMargin = dp(8);
+            b.setLayoutParams(lp);
+            row.addView(b);
+        }
         keyQ = () -> gatedExtend(halfSec);
-        spacerSmall();
-        root.addView(extendButton(Strings.chkPlus5(), 300, "W"));
         keyW = () -> gatedExtend(300);
-        spacerSmall();
-        root.addView(extendButton(Strings.chkPlus10(), 600, "E"));
         keyE = () -> gatedExtend(600);
-        spacerSmall();
-        root.addView(extendButton(Strings.chkPlus15(), 900, null));
-        spacerSmall();
+        LinearLayout crow = new LinearLayout(this);
+        crow.setOrientation(LinearLayout.HORIZONTAL);
+        crow.setPadding(dp(16), dp(4), dp(16), dp(8));
+        slot.addView(crow);
         final EditText custom = new EditText(this);
         custom.setHint(Strings.chkCustomHint());
         custom.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        custom.setTextSize(17);
+        custom.setTextSize(16);
         custom.setTextColor(Ui.text(this));
         custom.setHintTextColor(Ui.sub(this));
-        custom.setGravity(Gravity.CENTER);
-        root.addView(custom);
+        custom.setLayoutParams(new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        crow.addView(custom);
         Button customBtn = bigButton(Strings.chkCustomBtn(), false, null);
         customBtn.setOnClickListener(v -> {
             try {
@@ -490,7 +570,51 @@ public class CheckActivity extends Activity {
                 if (min > 0) gatedExtend(min * 60);
             } catch (NumberFormatException ignored) { }
         });
-        root.addView(customBtn);
+        crow.addView(customBtn);
+    }
+
+    /** 聊天室宿主口（与 CheckOverlay 镜像）：场景提示、加时转 gatedExtend、办成退场续聊。 */
+    private ChatRoomModule.Host endRoomHost() {
+        return new ChatRoomModule.Host() {
+            @Override public String scenePrompt() {
+                return Strings.en()
+                        ? "Scene: the task-end check page. The user just finished (or ran out of time on) the task in context. Help them decide: extend and keep going, mark it done and move to the next task, or switch to another task. Tasks the user names themselves are started directly by the app; your own suggestions still go through proposal cards as usual"
+                        : "场景：任务结束检查页。用户刚做完（或到点）了上下文里这个任务。陪他决定：加时继续、标记完成去下一个、还是换个任务。用户亲口点名要开始的任务，软件会直接执行，不用出提案卡；你自己提议的改动，仍按平时的提案卡规矩来";
+            }
+            @Override public void onAddTimeRequested(int addSec, int addPercent) {
+                int sec = addSec;
+                if (addPercent > 0) {
+                    sec = Math.max(60, TimerState.totalSec(CheckActivity.this) * addPercent / 100);
+                }
+                if (sec > 0) gatedExtend(sec);
+            }
+            @Override public void onDoneNextRequested() { completeWholeTask(); }
+            @Override public void onStopAllRequested() { stopAllAndExit(); }
+            @Override public void onActionCompleted(String what) {
+                if ("start_task".equals(what) || "pause_current".equals(what)) {
+                    exitWithChat();
+                }
+            }
+        };
+    }
+
+    /** 今天到此为止：停表＋衔接（不标完成），落回下一个任务页口径。 */
+    private void stopAllAndExit() {
+        TimerState.logEvent(this, "结束检查[" + taskName() + "]：今天到此为止");
+        TimerService.stopTimer(this);
+        FindNextTimer.start(this);
+        MainActivity.openXing(this);
+        finish();
+    }
+
+    /** 办成即退场：检查页消失，聊天转悬浮窗同场续聊。 */
+    private void exitWithChat() {
+        final String key = endSessionKey;
+        finish();
+        if (key != null && !key.isEmpty() && !ChatStore.MAIN.equals(key)) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                    () -> ChatOverlay.showForSession(this, key), 350);
+        }
     }
 
     /**
@@ -501,14 +625,17 @@ public class CheckActivity extends Activity {
      * 入待同步队列、本地先行；「没考虑」同时撤掉这条误判关联）。本页本次
      * 只问一次（答后换已记态）；没有主原则的任务整段不出现。
      */
-    private void addPrincipleCheck() {
+    private void addPrincipleCheck() { addPrincipleCheckInto(root); }
+
+    /** 原则陪跑问询的落点可换：旧页进 root，聊天室进场景卡区，问询本体同一份。 */
+    private void addPrincipleCheckInto(LinearLayout parent) {
         final String taskId = TimerState.taskId(this);
         if (taskId == null || taskId.isEmpty()) return;
         final ZhiPage.TaskPrinciple tp = ZhiPage.mainPrincipleForTask(this, taskId);
         if (tp == null || tp.name == null || tp.name.isEmpty()) return;
         final LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        root.addView(box);
+        parent.addView(box);
         buildPrincipleCheck(box, tp, taskId);
     }
 
@@ -573,32 +700,6 @@ public class CheckActivity extends Activity {
      * 都实时进同一条主线，回页签能接着看。原有按钮（做完了/加时）位置与行为不动，
      * 聊天区只是夹在志与按钮之间的一段；代理没部署时发送走既有友好报错，不假装发出。
      */
-    private void addChatZone() {
-        TextView cap = new TextView(this);
-        cap.setText(Strings.en() ? "Talk it over with AI first" : "先跟 AI 聊聊");
-        cap.setTextSize(14);
-        cap.setTextColor(Ui.sub(this));
-        cap.setGravity(Gravity.CENTER);
-        cap.setPadding(0, 0, 0, dp(6));
-        root.addView(cap);
-        LinearLayout holder = new LinearLayout(this);
-        holder.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(14));
-        g.setColor(Ui.surface(this));
-        g.setStroke(1, Ui.line(this));
-        holder.setBackground(g);
-        root.addView(holder, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        if (endChatPanel != null) endChatPanel.detach();
-        endChatPanel = new ChatPanel(this, holder, true);
-        // v2.12.0：结束页的对话归到点任务的场（超时开场消息就落在这场）
-        String endTid = TimerState.taskId(this);
-        if (endTid != null && !endTid.isEmpty()) endChatPanel.bindSession(endTid);
-        endChatPanel.setTaskContext(TimerState.taskId(this));
-        spacer();
-    }
-
     private Button extendButton(String text, final int addSec, String kbd) {
         Button b = bigButton(text, false, kbd);
         b.setOnClickListener(v -> gatedExtend(addSec));
@@ -614,6 +715,31 @@ public class CheckActivity extends Activity {
      * 同样不生效（keyQ 等已清空）。
      */
     private void gateThen(final Runnable afterGate) {
+        if (endRoomMode) {
+            // 聊天室里过门：整间换成自问层，答完回聊天室再执行（门一步不省）
+            final View keep = roomView;
+            LinearLayout gateBox = new LinearLayout(this);
+            gateBox.setOrientation(LinearLayout.VERTICAL);
+            gateBox.setBackgroundColor(Ui.bg(this));
+            gateBox.setPadding(dp(28), dp(56), dp(28), dp(28));
+            roomHolder.removeAllViews();
+            roomHolder.addView(gateBox, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT));
+            primaryAction = null;
+            keyQ = keyW = keyE = null;
+            MotiveGate.buildInto(this, gateBox, () -> {
+                motivePassed = true;
+                roomHolder.removeAllViews();
+                if (keep != null) roomHolder.addView(keep);
+                keyQ = () -> gatedExtend(Math.max(60, TimerState.totalSec(this) / 2));
+                keyW = () -> gatedExtend(300);
+                keyE = () -> gatedExtend(600);
+                primaryAction = this::completeWholeTask;
+                afterGate.run();
+            });
+            return;
+        }
         clear();
         primaryAction = null;
         keyQ = keyW = keyE = null;
@@ -632,6 +758,7 @@ public class CheckActivity extends Activity {
     private void doExtend(int addSec) {
         TimerState.logEvent(this, "结束检查[" + taskName() + "]：加时 " + (addSec / 60) + " 分钟");
         TimerService.extendTimer(this, addSec);
+        if (endRoomMode) { exitWithChat(); return; }
         finish();
     }
 
@@ -646,6 +773,9 @@ public class CheckActivity extends Activity {
 
     // ---------- 小件 ----------
     private void clear() {
+        endRoomMode = false;
+        if (roomHolder != null) roomHolder.setVisibility(View.GONE);
+        if (scrollPage != null) scrollPage.setVisibility(View.VISIBLE);
         root.removeAllViews();
         if (footer != null) {
             footer.removeAllViews();

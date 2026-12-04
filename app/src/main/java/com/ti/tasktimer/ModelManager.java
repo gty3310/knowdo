@@ -44,6 +44,7 @@ import java.util.List;
  */
 public final class ModelManager {
     public static final String ID_NUDENET = "nudenet320n";
+    public static final String ID_INTENT = "intent-llm";
     public static final String ID_EMBED = "embed-semantic";
 
     private static final String OWNER = "gty3310";

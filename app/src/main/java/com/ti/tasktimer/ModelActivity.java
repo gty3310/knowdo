@@ -112,6 +112,7 @@ public class ModelActivity extends Activity {
     private String displayName(ModelManager.Model m) {
         if (ModelManager.ID_NUDENET.equals(m.id)) return en() ? "Image model" : "黄色识别模型";
         if (ModelManager.ID_EMBED.equals(m.id)) return en() ? "Semantic model" : "语义小模型";
+        if (ModelManager.ID_INTENT.equals(m.id)) return Strings.intentModelName();
         return m.id;
     }
 
@@ -119,6 +120,7 @@ public class ModelActivity extends Activity {
         if (en()) {
             if (ModelManager.ID_NUDENET.equals(m.id)) return "Spots explicit or barely-dressed images for the screen-content guard";
             if (ModelManager.ID_EMBED.equals(m.id)) return "Compares screen text with your task on-device, and settles verdicts when the cloud is unreachable";
+            if (ModelManager.ID_INTENT.equals(m.id)) return "Understands phrases like start X or add 10 minutes when you are offline";
         }
         return m.purpose;
     }
