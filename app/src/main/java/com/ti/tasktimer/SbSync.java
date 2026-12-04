@@ -306,6 +306,7 @@ public final class SbSync {
         boolean hasPatch = probeUserStateCol(c, "cloud_patch"); // v1.52.0：云端补丁（云端协助整理的数据改动落地用），列未就绪不读、行为与旧版一字不差
         boolean hasAdvice = probeUserStateCol(c, "today_advice"); // v1.85.0：AI 建议（云端写、App 只读），列未就绪不碰此键
         boolean hasHealth = probeUserStateCol(c, "health_data"); // v2.0.0：健康汇总（设置/今晚/话语/每日汇总），列未就绪只用本地、绝不碰此键；该列暂不进 USER_STATE_COLS——列由发版流程在服务端新建，未就绪时进拉取清单会让整份 user_state 拉取被服务端拒掉，故本列单独探测＋单独拉取（见下方合并段）
+        boolean hasActDoc = probeUserStateCol(c, "act_doc"); // v2.20.0：行页便签文档段落表，同 health_data 纪律——单独探测＋单独拉取，列未就绪只用本地、绝不碰此键
         // 注：reschedule_request 的 App 侧接线已于 v1.26.0 撤除（日历页「问 AI 重排」
         // 按钮下线，重排改由用户在对话里直接吩咐＋本地自动排程），本方法不再碰
         // 该列；v1.98.1 起该列改作崩溃上报落点，由 CrashReporter 在 doSync 里
@@ -531,6 +532,34 @@ public final class SbSync {
                     }
                 }
             }
+            if (hasActDoc) {
+                // 行页便签文档段落表合并（v2.20.0，同 health_data 纪律，只动 act_doc 一个键）：
+                // 单独拉这一列（不在 USER_STATE_COLS 里，理由见上方探测处注释）；
+                // 本机从未存过且云端有值→整份采用；本机有值→ActDoc.merge 按
+                // updated_at 新者整份胜出（单用户单文档，见 ActDoc 类头）；结果
+                // 变了先落本地、与云端不同才回写。任务本体在 tasks 表，这里只存
+                // 非任务行与顺序，绝不碰任务行。
+                JSONObject remoteDoc = null;
+                try {
+                    JSONArray dArr = Supa.restGet(c, "user_state?select=act_doc");
+                    if (dArr.length() > 0 && !dArr.getJSONObject(0).isNull("act_doc")) {
+                        remoteDoc = dArr.getJSONObject(0).optJSONObject("act_doc");
+                    }
+                } catch (Exception ignored) { }
+                if (!ActDoc.hasLocal(c) && remoteDoc != null) {
+                    ActDoc.adopt(c, remoteDoc);
+                } else if (ActDoc.hasLocal(c)) {
+                    JSONObject localDoc = ActDoc.load(c);
+                    JSONObject mergedDoc = ActDoc.merge(localDoc, remoteDoc);
+                    if (!HabitData.contentEquals(mergedDoc, localDoc)) {
+                        ActDoc.saveQuiet(c, mergedDoc);
+                    }
+                    if (!HabitData.contentEquals(mergedDoc, remoteDoc)) {
+                        write.put("act_doc", mergedDoc);
+                        needWrite = true;
+                    }
+                }
+            }
             if (!urow.isNull("timer_state")) {
                 SbTimerSync.onRemoteState(c, urow.optJSONObject("timer_state"));
             }
@@ -599,6 +628,10 @@ public final class SbSync {
             }
             if (hasHealth && HealthStore.hasLocal(c)) {
                 write.put("health_data", HealthStore.load(c));
+                needWrite = true;
+            }
+            if (hasActDoc && ActDoc.hasLocal(c)) {
+                write.put("act_doc", ActDoc.load(c));
                 needWrite = true;
             }
         }

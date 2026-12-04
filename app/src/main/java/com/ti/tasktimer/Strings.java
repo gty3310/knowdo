@@ -223,6 +223,9 @@ public final class Strings {
     // ---------- v2.4.0 行页卡片式 ----------
     public static String actCardMode() { return s("卡片", "Cards"); }
     public static String actListMode() { return s("列表", "List"); }
+    // ---------- v2.20.0 行页便签视图 ----------
+    public static String actNoteMode() { return s("便签", "Note"); }
+    public static String actNoteEmpty() { return s("点这里开始写", "Tap here to start writing"); }
     public static String actPickDate() { return s("挑选日期", "Pick date"); }
     public static String actClearDeadline() { return s("取消截止", "Clear"); }
     public static String actUnfinished() { return s("未完成还剩 ", "Unfinished "); }

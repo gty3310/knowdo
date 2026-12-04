@@ -77,12 +77,26 @@ public class MainActivity extends Activity {
     private int assigneeFilter = 0;
     private final TextView[] asgFilterChips = new TextView[3];
     // ---- v2.4.0 行页卡片式：卡片/列表一键切换（默认卡片，选择持久化） ----
+    // ---- v2.20.0 行页三视图：0 卡片／1 列表／2 便签；actCardMode 保留为「当前是否卡片」的派生值 ----
     private static final String PREF_ACT_CARD_MODE = "act_card_mode";
+    private static final String PREF_ACT_VIEW_MODE = "act_view_mode";
+    private int actViewMode = 2;
     private boolean actCardMode = true;
-    private final TextView[] actModeChips = new TextView[2];
+    private final TextView[] actModeChips = new TextView[3];
     private LinearLayout tableColView;      // 列表式整套（表头＋表格体），卡片式时隐藏
     private ScrollView cardScrollView;      // 卡片式滚动区，与 tableColView 同位互斥
     private LinearLayout cardInner;
+    // ---- v2.20.0 行页便签视图 ----
+    private FrameLayout noteWrap;           // 便签整套（展示 ScrollView＋编辑层），与上两者同位互斥
+    private ScrollView noteScrollView;
+    private LinearLayout noteInner;         // 展示态文档容器
+    private LinearLayout noteEditWrap;      // 编辑态（编辑条＋原生 EditText）
+    private android.widget.EditText noteEditText;
+    private boolean noteEditing;
+    private java.util.List<ActDoc.Seg> noteSegs; // 本轮展示的段落（reconcile 后），编辑态进出都以它为账
+    private boolean noteWatcherBusy;        // 编辑态 TextWatcher 自改文本时的防递归标志
+    private int notePendingNewlineAt = -1;  // 待办的回车位置（onTextChanged 记、afterTextChanged 办）
+    private boolean notePendingDelete;      // 待办的一次删字（同上）
     private String expandedCardId;          // 卡片式：当前展开成编辑大卡的任务 id（一次一张）
     private boolean historyFoldOpen;        // 「更早已完成的任务」折叠条是否已点开加载
     private String pendingWeeklyTaskId;     // 卡内改重复：待选星期的任务（选第一个星期才落盘每周）
@@ -469,8 +483,18 @@ public class MainActivity extends Activity {
 
     private void buildUi() {
         adapter = new TaskAdapter();
-        actCardMode = getSharedPreferences("ui_prefs", MODE_PRIVATE)
-                .getBoolean(PREF_ACT_CARD_MODE, true);
+        // 视图三态（v2.20.0）：新键 act_view_mode 优先；只有旧键时按旧值迁移
+        // （卡片→0、列表→1）；两者皆无＝新装，默认便签（2，用户亲定最简单的打头）
+        android.content.SharedPreferences uiPrefs = getSharedPreferences("ui_prefs", MODE_PRIVATE);
+        if (uiPrefs.contains(PREF_ACT_VIEW_MODE)) {
+            actViewMode = uiPrefs.getInt(PREF_ACT_VIEW_MODE, 2);
+        } else if (uiPrefs.contains(PREF_ACT_CARD_MODE)) {
+            actViewMode = uiPrefs.getBoolean(PREF_ACT_CARD_MODE, true) ? 0 : 1;
+        } else {
+            actViewMode = 2;
+        }
+        if (actViewMode < 0 || actViewMode > 2) actViewMode = 2;
+        actCardMode = actViewMode == 0;
         FrameLayout root = new FrameLayout(this);
         rootFrame = root;
         root.setBackgroundColor(Ui.bg(this));
@@ -628,23 +652,27 @@ public class MainActivity extends Activity {
             });
             asgFilterRow.addView(asgFilterChips[i]);
         }
-        // 视图切换（v2.4.0；行页改版并入筛选同一行）：卡片／列表一键切换，
-        // 与筛选同款 chip、靠右放；选择持久化（ui_prefs act_card_mode 不变）。
+        // 视图切换（v2.4.0 卡片/列表；v2.20.0 加便签第三档，并入筛选同一行）：
+        // 与筛选同款 chip、靠右放；选择持久化（ui_prefs act_view_mode，旧
+        // act_card_mode 同步回写保旧版降级读得到）。
         View asgSpacer = new View(this);
         asgFilterRow.addView(asgSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        final String[] actModeNames = {Strings.actCardMode(), Strings.actListMode()};
-        for (int i = 0; i < 2; i++) {
-            final boolean card = i == 0;
-            actModeChips[i] = chip(actModeNames[i], actCardMode == card, v -> {
-                if (actCardMode == card) return;
-                actCardMode = card;
+        final String[] actModeNames = {Strings.actCardMode(), Strings.actListMode(), Strings.actNoteMode()};
+        for (int i = 0; i < 3; i++) {
+            final int mode = i;
+            actModeChips[i] = chip(actModeNames[i], actViewMode == mode, v -> {
+                if (actViewMode == mode) return;
+                if (noteEditing) finishNoteEdit(true); // 切视图前先把在编的文档落盘，不丢字
+                actViewMode = mode;
+                actCardMode = mode == 0;
                 getSharedPreferences("ui_prefs", MODE_PRIVATE).edit()
-                        .putBoolean(PREF_ACT_CARD_MODE, card).apply();
+                        .putInt(PREF_ACT_VIEW_MODE, mode)
+                        .putBoolean(PREF_ACT_CARD_MODE, mode == 0).apply();
                 paintActModeChips();
                 renderTable();
             });
             LinearLayout.LayoutParams mlp = (LinearLayout.LayoutParams) actModeChips[i].getLayoutParams();
-            mlp.setMargins(card ? 0 : dp(8), 0, 0, 0);
+            mlp.setMargins(i == 0 ? 0 : dp(8), 0, 0, 0);
             actModeChips[i].setLayoutParams(mlp);
             asgFilterRow.addView(actModeChips[i]);
         }
@@ -680,9 +708,83 @@ public class MainActivity extends Activity {
         cardInner.setPadding(dp(12), dp(4), dp(12), dp(12));
         cardScrollView.addView(cardInner, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        cardScrollView.setVisibility(actCardMode ? View.VISIBLE : View.GONE);
-        tableCol.setVisibility(actCardMode ? View.GONE : View.VISIBLE);
+        cardScrollView.setVisibility(actViewMode == 0 ? View.VISIBLE : View.GONE);
+        tableCol.setVisibility(actViewMode == 1 ? View.VISIBLE : View.GONE);
         tableArea.addView(cardScrollView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        // 便签式整套（v2.20.0）：与列表/卡片同位互斥，显隐由 renderTable 按模式切换
+        noteWrap = new FrameLayout(this);
+        noteScrollView = new ScrollView(this);
+        noteScrollView.setFillViewport(true);
+        noteInner = new LinearLayout(this);
+        noteInner.setOrientation(LinearLayout.VERTICAL);
+        noteInner.setPadding(dp(20), dp(10), dp(20), dp(28));
+        noteInner.setOnClickListener(v -> enterNoteEdit(-1)); // 点文档空白处进编辑（光标落文末）
+        noteScrollView.addView(noteInner, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        noteWrap.addView(noteScrollView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        // 编辑层：顶部编辑条（取消＝弃改、完成＝解析回写）＋一个原生 EditText。
+        // 选字口径同 v2.19.0 硬规矩：不装任何选择回调、不禁长按，系统标准
+        // 选字菜单（复制/剪切/全选/粘贴＋手柄）原样可用，代码层留此为证。
+        noteEditWrap = new LinearLayout(this);
+        noteEditWrap.setOrientation(LinearLayout.VERTICAL);
+        noteEditWrap.setVisibility(View.GONE);
+        LinearLayout noteEditBar = new LinearLayout(this);
+        noteEditBar.setOrientation(LinearLayout.HORIZONTAL);
+        noteEditBar.setGravity(Gravity.CENTER_VERTICAL);
+        noteEditBar.setPadding(dp(16), dp(6), dp(16), dp(6));
+        TextView noteCancelBtn = smallCardBtn(Strings.dynCancel());
+        noteCancelBtn.setOnClickListener(v -> finishNoteEdit(false));
+        noteEditBar.addView(noteCancelBtn);
+        View noteBarSpacer = new View(this);
+        noteEditBar.addView(noteBarSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView noteDoneBtn = smallCardBtn(Strings.actDoneBtn());
+        android.graphics.drawable.GradientDrawable ndbg = new android.graphics.drawable.GradientDrawable();
+        ndbg.setCornerRadius(dp(15));
+        ndbg.setColor(Ui.accent(this));
+        noteDoneBtn.setBackground(ndbg);
+        noteDoneBtn.setTextColor(Ui.onAccent(this));
+        noteDoneBtn.setOnClickListener(v -> finishNoteEdit(true));
+        noteEditBar.addView(noteDoneBtn);
+        noteEditWrap.addView(noteEditBar);
+        noteEditText = new android.widget.EditText(this);
+        noteEditText.setTextSize(14);
+        noteEditText.setTypeface(android.graphics.Typeface.MONOSPACE);
+        noteEditText.setTextColor(Ui.text(this));
+        noteEditText.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        noteEditText.setGravity(Gravity.TOP | Gravity.START);
+        noteEditText.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        noteEditText.setPadding(dp(20), dp(8), dp(20), dp(24));
+        noteEditText.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (noteWatcherBusy) return;
+                if (count == 1 && before == 0 && start < s.length() && s.charAt(start) == '\n') {
+                    notePendingNewlineAt = start;
+                } else if (before == 1 && count == 0) {
+                    notePendingDelete = true;
+                }
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                if (noteWatcherBusy) return;
+                if (notePendingNewlineAt >= 0) {
+                    int at = notePendingNewlineAt;
+                    notePendingNewlineAt = -1;
+                    onNoteNewline(at);
+                } else if (notePendingDelete) {
+                    notePendingDelete = false;
+                    onNoteMaybeStripPrefix();
+                }
+            }
+        });
+        noteEditWrap.addView(noteEditText, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        noteWrap.addView(noteEditWrap, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        noteWrap.setVisibility(actViewMode == 2 ? View.VISIBLE : View.GONE);
+        tableArea.addView(noteWrap, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         headerScroll = new HorizontalScrollView(this);
         headerScroll.setHorizontalScrollBarEnabled(false);
@@ -728,7 +830,7 @@ public class MainActivity extends Activity {
         // 齿轮：sticky 在表格区右上角（盖在表头滚动区之上，不随横向滚动跑）
         Button gear = new Button(this);
         colGearBtn = gear;
-        if (actCardMode) gear.setVisibility(View.GONE);
+        if (actViewMode != 1) gear.setVisibility(View.GONE);
         gear.setBackground(new Ui.GearDrawable(Ui.sub(this), Ui.surface(this)));
         gear.setOnClickListener(v -> dialogColumns());
         FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(34), dp(38));
@@ -1459,7 +1561,9 @@ public class MainActivity extends Activity {
         refreshDayStrip(); // v2.13.0：排程变化/完成/改时间都经这里，时段条顺手跟上
         rebuildSplitScheduled();
         rebuildListMeta();
-        if (actCardMode) { renderCards(); return; }
+        if (actViewMode == 2) { renderNote(); return; }
+        if (noteWrap != null) noteWrap.setVisibility(View.GONE);
+        if (actViewMode == 0) { renderCards(); return; }
         if (tableColView != null) tableColView.setVisibility(View.VISIBLE);
         if (cardScrollView != null) cardScrollView.setVisibility(View.GONE);
         if (colGearBtn != null) colGearBtn.setVisibility(View.VISIBLE);
@@ -1487,6 +1591,7 @@ public class MainActivity extends Activity {
     private void renderCards() {
         if (tableColView != null) tableColView.setVisibility(View.GONE);
         if (colGearBtn != null) colGearBtn.setVisibility(View.GONE);
+        if (noteWrap != null) noteWrap.setVisibility(View.GONE);
         if (cardScrollView != null) cardScrollView.setVisibility(View.VISIBLE);
         if (cardInner == null) return;
         liveLeftView = null;
@@ -1510,6 +1615,452 @@ public class MainActivity extends Activity {
                 cardInner.addView(taskCardView(r.t));
             }
         }
+    }
+
+    // ---------------- 便签式渲染（v2.20.0） ----------------
+    // 与列表/卡片共用同一条任务库：任务集合与 listPageSorted 同口径（未完成＋
+    // 今日已完成），只是呈现与排列按 ActDoc 的文档顺序；文档段落表只存非任务
+    // 行与顺序，任务本体永远在 tasks 表。行内开始/完成/编辑都接回既有入口
+    // （onPlay／markDone 语义／TaskEditSheet），无平行逻辑。
+
+    /** 便签文档的任务集：与 listPageSorted 同排序口径、仅不带「做任务的人」
+     * 筛选——筛选是列表/卡片的呈现过滤，不该把任务挤出整页文档。 */
+    private java.util.List<TaskItem> docSortedTasks() {
+        java.util.List<TaskItem> v = store.visibleSorted();
+        final String lt = listLogicToday != null ? listLogicToday : Rollover.logicalToday(this);
+        v.sort((a, b) -> {
+            int da = a.isDoneToday() ? 1 : 0, db = b.isDoneToday() ? 1 : 0;
+            if (da != db) return da - db;
+            String ea = listEffDate(a, lt), eb = listEffDate(b, lt);
+            if (ea == null && eb != null) return 1;
+            if (ea != null && eb == null) return -1;
+            if (ea != null && !ea.equals(eb)) return ea.compareTo(eb);
+            int pa = TaskItem.priorityRank(a.priority), pb = TaskItem.priorityRank(b.priority);
+            if (pa != pb) return pa - pb;
+            return Long.compare(a.createdAtMs, b.createdAtMs);
+        });
+        return v;
+    }
+
+    private void renderNote() {
+        if (noteEditing) return; // 编辑中不重画：同步刷新不许冲掉正在写的文档
+        if (tableColView != null) tableColView.setVisibility(View.GONE);
+        if (cardScrollView != null) cardScrollView.setVisibility(View.GONE);
+        if (colGearBtn != null) colGearBtn.setVisibility(View.GONE);
+        if (noteWrap != null) noteWrap.setVisibility(View.VISIBLE);
+        if (noteEditWrap != null) noteEditWrap.setVisibility(View.GONE);
+        if (noteScrollView != null) noteScrollView.setVisibility(View.VISIBLE);
+        if (noteInner == null) return;
+        java.util.List<TaskItem> tasks = docSortedTasks();
+        java.util.Map<String, TaskItem> byId = new java.util.HashMap<>();
+        java.util.List<String> ids = new ArrayList<>();
+        for (TaskItem t : tasks) { byId.put(t.id, t); ids.add(t.id); }
+        java.util.List<ActDoc.Seg> segs = ActDoc.loadSegs(this);
+        java.util.List<ActDoc.Seg> rec = ActDoc.reconcile(segs, ids);
+        if (!ActDoc.segsEqual(rec, segs)) ActDoc.saveSegs(this, rec); // 对账变了才落盘，不无谓 bump 同步
+        noteSegs = rec;
+        noteInner.removeAllViews();
+        for (int i = 0; i < rec.size(); i++) {
+            ActDoc.Seg s = rec.get(i);
+            final int lineIdx = i;
+            switch (s.type) {
+                case ActDoc.T_H1: noteInner.addView(noteHeadingView(s.text, 1, lineIdx)); break;
+                case ActDoc.T_H2: noteInner.addView(noteHeadingView(s.text, 2, lineIdx)); break;
+                case ActDoc.T_BULLET: noteInner.addView(noteBulletView(s.text, lineIdx)); break;
+                case ActDoc.T_TASK: {
+                    TaskItem t = byId.get(s.taskId);
+                    if (t != null) noteInner.addView(noteTaskRowView(t));
+                    break;
+                }
+                default: noteInner.addView(noteParaView(s.text, lineIdx)); break;
+            }
+        }
+        if (rec.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(Strings.actNoteEmpty());
+            empty.setTextSize(14.5f);
+            empty.setTextColor(skinSub());
+            empty.setPadding(0, dp(24), 0, dp(24));
+            empty.setOnClickListener(v -> enterNoteEdit(-1));
+            noteInner.addView(empty);
+        }
+        // 文档不满一屏时把可点空白撑满：点文档下方空白同样进编辑
+        noteInner.post(() -> {
+            if (noteScrollView != null) noteInner.setMinimumHeight(noteScrollView.getHeight());
+        });
+    }
+
+    private TextView noteHeadingView(String text, int level, final int lineIdx) {
+        TextView v = new TextView(this);
+        v.setText(text == null ? "" : text);
+        v.setTextSize(level == 1 ? 20 : 16.5f);
+        v.setTypeface(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD);
+        v.setTextColor(Ui.text(this));
+        v.setPadding(0, dp(level == 1 ? 14 : 10), 0, dp(3));
+        v.setOnClickListener(x -> enterNoteEdit(lineIdx));
+        return v;
+    }
+
+    private TextView noteParaView(String text, final int lineIdx) {
+        TextView v = new TextView(this);
+        CharSequence rendered = MdText.render(this, text == null ? "" : text);
+        v.setText(rendered != null ? rendered : (text == null ? "" : text));
+        v.setTextSize(14.5f);
+        v.setTextColor(skinSub());
+        v.setLineSpacing(0, 1.3f);
+        v.setPadding(0, dp(3), 0, dp(3));
+        v.setOnClickListener(x -> enterNoteEdit(lineIdx));
+        return v;
+    }
+
+    private TextView noteBulletView(String text, final int lineIdx) {
+        TextView v = new TextView(this);
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder("•  ");
+        CharSequence rendered = MdText.render(this, text == null ? "" : text);
+        sb.append(rendered != null ? rendered : (text == null ? "" : text));
+        v.setText(sb);
+        v.setTextSize(14.5f);
+        v.setTextColor(Ui.text(this));
+        v.setLineSpacing(0, 1.3f);
+        v.setPadding(dp(2), dp(3), 0, dp(3));
+        v.setOnClickListener(x -> enterNoteEdit(lineIdx));
+        return v;
+    }
+
+    private View noteTaskRowView(final TaskItem t) {
+        final boolean done = t.isDoneToday();
+        final boolean isRunningThis = TimerState.isRunning(this) && t.id.equals(TimerState.taskId(this));
+        final boolean isPausedThis = !TimerState.isRunning(this) && t.id.equals(TimerState.pausedTaskId(this));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.TOP);
+        row.setPadding(0, dp(5), 0, dp(5));
+
+        // 行首 play（圆形）：点它走 onPlay，与卡片/分屏行同一路径同一切换语义；
+        // 给 AI 做的任务不画（不可计时）、留等宽占位保文档对齐；已完成变淡，
+        // 点它同 onPlay 的既有重做口径（按剩余接着倒数/重新开始由计时层裁定）
+        if (!t.isAi() || isRunningThis || isPausedThis) {
+            TextView play = new TextView(this);
+            play.setText(isRunningThis ? "❚❚" : "▶");
+            play.setTextSize(10);
+            play.setGravity(Gravity.CENTER);
+            android.graphics.drawable.GradientDrawable pbg = new android.graphics.drawable.GradientDrawable();
+            pbg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            if (done) { pbg.setColor(skinLine()); play.setTextColor(skinSub()); }
+            else if (isRunningThis) { pbg.setColor(Ui.accent(this)); play.setTextColor(android.graphics.Color.WHITE); }
+            else { pbg.setColor(Ui.text(this)); play.setTextColor(Ui.bg(this)); }
+            play.setBackground(pbg);
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(22), dp(22));
+            plp.setMargins(0, dp(1), dp(9), 0);
+            play.setLayoutParams(plp);
+            play.setOnClickListener(v -> onPlay(t));
+            row.addView(play);
+        } else {
+            View spacer = new View(this);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(22), dp(22));
+            slp.setMargins(0, dp(1), dp(9), 0);
+            spacer.setLayoutParams(slp);
+            row.addView(spacer);
+        }
+
+        // 方形勾选框（文档风）：点它切换完成，与列表行同一套写回
+        TextView box = new TextView(this);
+        box.setText(done ? "✓" : "");
+        box.setTextSize(12);
+        box.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable bbg = new android.graphics.drawable.GradientDrawable();
+        bbg.setCornerRadius(dp(4));
+        if (done) { bbg.setColor(Ui.text(this)); box.setTextColor(Ui.bg(this)); }
+        else { bbg.setStroke(dp(1), Ui.text(this)); box.setTextColor(Ui.text(this)); }
+        box.setBackground(bbg);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(19), dp(19));
+        blp.setMargins(0, dp(2), dp(9), 0);
+        box.setLayoutParams(blp);
+        box.setOnClickListener(v -> {
+            boolean nowDone = !done;
+            if (nowDone) { t.markDone(); StartBaseline.markCompleted(this, t.id); AvatarState.taskCompleted(); }
+            else { t.markUndone(); StartBaseline.clearCompleted(this, t.id); }
+            store.save();
+            SbSync.pushDoneAsync(this, t.id);
+            adapter.notifyDataSetChanged();
+            refreshStatus();
+            if (nowDone) fireGuardAfterManualDone();
+        });
+        row.addView(box);
+
+        // 标题＋行尾淡色小字时长（同一 TextView 拼接，形态照定稿小样）：
+        // 必做朱砂红、已完成删除线变淡；点标题区浮起 TaskEditSheet 精细编辑
+        TextView title = new TextView(this);
+        title.setTextSize(15);
+        title.setTypeface(android.graphics.Typeface.SERIF);
+        title.setLineSpacing(0, 1.15f);
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        sb.append(t.title).append(isPausedThis ? Strings.pausedTag() : "");
+        int nameEnd = sb.length();
+        sb.append("  ").append(Strings.fmtMin(t.durationMinutes));
+        boolean must = TaskItem.priorityRank(t.priority) == 0;
+        sb.setSpan(new android.text.style.ForegroundColorSpan(
+                        done ? skinSub() : must ? Ui.accent(this) : Ui.text(this)),
+                0, nameEnd, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (done) sb.setSpan(new android.text.style.StrikethroughSpan(),
+                0, nameEnd, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new android.text.style.ForegroundColorSpan(skinSub()),
+                nameEnd, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new android.text.style.RelativeSizeSpan(0.78f),
+                nameEnd, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        title.setText(sb);
+        title.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        title.setOnClickListener(v -> TaskEditSheet.showEdit(this, store, t, taskEditHost()));
+        row.addView(title);
+        return row;
+    }
+
+    // ---------------- 便签编辑态 ----------------
+
+    /** 进编辑：整页就地变 Markdown 原文（段与行一一对应），光标落到点中的那一行行首。 */
+    private void enterNoteEdit(int lineIndex) {
+        if (noteEditing) return;
+        if (noteSegs == null) { renderNote(); if (noteSegs == null) return; }
+        java.util.Map<String, ActDoc.TaskLine> byId = new java.util.HashMap<>();
+        for (TaskItem t : docSortedTasks()) {
+            byId.put(t.id, new ActDoc.TaskLine(t.id, t.title, t.priority,
+                    t.durationMinutes, t.isDoneToday()));
+        }
+        String md = ActDoc.toMarkdown(noteSegs, byId);
+        noteEditing = true;
+        noteEditText.setText(md);
+        int pos = md.length();
+        if (lineIndex >= 0) {
+            int idx = 0, cur = 0;
+            while (cur < lineIndex) {
+                int nl = md.indexOf('\n', idx);
+                if (nl < 0) { idx = -1; break; }
+                idx = nl + 1;
+                cur++;
+            }
+            if (idx >= 0) pos = idx;
+        }
+        noteEditText.setSelection(pos);
+        if (noteScrollView != null) noteScrollView.setVisibility(View.GONE);
+        if (noteEditWrap != null) noteEditWrap.setVisibility(View.VISIBLE);
+        noteEditText.requestFocus();
+        noteEditText.post(() -> {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(noteEditText, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
+    }
+
+    /** 退编辑：save＝解析全文回写任务库与段落表；不 save＝弃改。两路都重画展示态。 */
+    private void finishNoteEdit(boolean save) {
+        if (!noteEditing) return;
+        if (save) applyNoteEdit();
+        noteEditing = false;
+        android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null && noteEditText != null) {
+            imm.hideSoftInputFromWindow(noteEditText.getWindowToken(), 0);
+        }
+        if (noteEditWrap != null) noteEditWrap.setVisibility(View.GONE);
+        if (noteScrollView != null) noteScrollView.setVisibility(View.VISIBLE);
+        renderTable();
+    }
+
+    @Override public void onBackPressed() {
+        if (noteEditing) { finishNoteEdit(true); return; } // 编辑中按返回＝先落盘再退，不丢字
+        super.onBackPressed();
+    }
+
+    /** 编辑态全文回写：任务行认回旧任务（ActDoc.bindTasks）后只改标题/优先级/
+     * 时长/完成态四样（touch＋store.save，走 App 既有同步，不整行覆盖云端）；
+     * 认不回的建新任务；空标题任务行整行丢弃。段落序列存 ActDoc。 */
+    private void applyNoteEdit() {
+        String md = noteEditText.getText().toString();
+        java.util.List<ActDoc.Seg> parsed = ActDoc.parseMarkdown(md);
+        java.util.Map<String, TaskItem> byId = new java.util.HashMap<>();
+        for (TaskItem t : docSortedTasks()) byId.put(t.id, t);
+        java.util.List<ActDoc.TaskLine> oldTasks = new ArrayList<>();
+        if (noteSegs != null) {
+            for (ActDoc.Seg s : noteSegs) {
+                if (!ActDoc.T_TASK.equals(s.type)) continue;
+                TaskItem t = byId.get(s.taskId);
+                if (t != null) oldTasks.add(new ActDoc.TaskLine(t.id, t.title, t.priority,
+                        t.durationMinutes, t.isDoneToday()));
+            }
+        }
+        java.util.List<String> bind = ActDoc.bindTasks(parsed, oldTasks);
+        boolean storeDirty = false;
+        java.util.List<String> doneChangedIds = new ArrayList<>();
+        for (int i = 0; i < parsed.size(); i++) {
+            ActDoc.Seg s = parsed.get(i);
+            if (!ActDoc.T_TASK.equals(s.type)) continue;
+            if (s.pTitle == null || s.pTitle.isEmpty()) { s.taskId = null; continue; }
+            String bid = bind.get(i);
+            TaskItem t = bid == null ? null : byId.get(bid);
+            if (t != null) {
+                s.taskId = t.id;
+                boolean changed = false;
+                if (!s.pTitle.equals(t.title)) { t.title = s.pTitle; changed = true; }
+                if (TaskItem.priorityRank(s.pPriority) != TaskItem.priorityRank(t.priority)) {
+                    t.priority = s.pPriority;
+                    changed = true;
+                }
+                if (s.pDuration > 0 && s.pDuration != t.durationMinutes) {
+                    t.durationMinutes = s.pDuration;
+                    changed = true;
+                }
+                if (s.pDone != t.isDoneToday()) {
+                    if (s.pDone) { t.markDone(); StartBaseline.markCompleted(this, t.id); AvatarState.taskCompleted(); }
+                    else { t.markUndone(); StartBaseline.clearCompleted(this, t.id); }
+                    doneChangedIds.add(t.id);
+                    changed = true;
+                }
+                if (changed) { t.touch(); storeDirty = true; }
+            } else {
+                TaskItem nt = TaskItem.create(s.pTitle);
+                nt.priority = s.pPriority;
+                if (s.pDuration > 0) nt.durationMinutes = s.pDuration;
+                store.add(nt);
+                if (s.pDone) {
+                    nt.markDone();
+                    StartBaseline.markCompleted(this, nt.id);
+                    AvatarState.taskCompleted();
+                    doneChangedIds.add(nt.id);
+                    storeDirty = true;
+                }
+                s.taskId = nt.id;
+                byId.put(nt.id, nt);
+            }
+        }
+        parsed.removeIf(s -> ActDoc.T_TASK.equals(s.type) && s.taskId == null);
+        if (storeDirty) store.save();
+        for (String id : doneChangedIds) SbSync.pushDoneAsync(this, id);
+        ActDoc.saveSegs(this, parsed);
+        noteSegs = parsed;
+    }
+
+    /** 回车（TextWatcher 在 onTextChanged 记下位置、afterTextChanged 转到这里）：
+     * 新行默认给 `- [ ] ` 任务行前缀；刚离开的那一行若是任务行，送 AI 整理。 */
+    private void onNoteNewline(final int newlinePos) {
+        if (!noteEditing || noteEditText == null) return;
+        final String all = noteEditText.getText().toString();
+        int lineStart = newlinePos <= 0 ? 0 : all.lastIndexOf('\n', newlinePos - 1) + 1;
+        final String completedLine = newlinePos >= lineStart
+                ? all.substring(lineStart, newlinePos) : "";
+        noteEditText.post(() -> {
+            if (!noteEditing || noteEditText == null) return;
+            android.text.Editable s = noteEditText.getText();
+            int insertAt = newlinePos + 1;
+            if (insertAt > s.length()) return;
+            int lineEnd = insertAt;
+            while (lineEnd < s.length() && s.charAt(lineEnd) != '\n') lineEnd++;
+            String head = s.subSequence(insertAt, Math.min(lineEnd, insertAt + 2)).toString();
+            if (!head.startsWith("- ") && !head.startsWith("#")) {
+                noteWatcherBusy = true;
+                try { s.insert(insertAt, "- [ ] "); } finally { noteWatcherBusy = false; }
+            }
+            maybeTidyNoteLine(completedLine);
+        });
+    }
+
+    /** 空任务行删字：整行只剩前缀残形时整段清掉，该行变纯文字行（用户亲定口径）。 */
+    private void onNoteMaybeStripPrefix() {
+        if (!noteEditing || noteEditText == null) return;
+        final android.text.Editable s = noteEditText.getText();
+        int sel = noteEditText.getSelectionStart();
+        if (sel < 0 || sel > s.length()) return;
+        final int lineStart = sel == 0 ? 0 : lastNewlineBefore(s, sel - 1) + 1;
+        int le = sel;
+        while (le < s.length() && s.charAt(le) != '\n') le++;
+        final int lineEnd = le;
+        if (!isBareTaskPrefix(s.subSequence(lineStart, lineEnd).toString())) return;
+        noteEditText.post(() -> {
+            if (!noteEditing || noteEditText == null) return;
+            android.text.Editable cur = noteEditText.getText();
+            if (lineEnd > cur.length()) return;
+            if (!isBareTaskPrefix(cur.subSequence(lineStart, lineEnd).toString())) return;
+            noteWatcherBusy = true;
+            try { cur.delete(lineStart, lineEnd); } finally { noteWatcherBusy = false; }
+        });
+    }
+
+    private static int lastNewlineBefore(CharSequence s, int from) {
+        for (int i = Math.min(from, s.length() - 1); i >= 0; i--) {
+            if (s.charAt(i) == '\n') return i;
+        }
+        return -1;
+    }
+
+    private static boolean isBareTaskPrefix(String line) {
+        return line.equals("-") || line.equals("- ") || line.equals("- [")
+                || line.matches("- \\[[ xX]?\\]?");
+    }
+
+    /** AI 整理行：离开一行的任务行把标题原文异步送现有云端聊天通道（解析线）
+     * 整理成标准说法；回填只换标题段、标记段照原样。失败/没网/原文已被改/
+     * 光标回到该行——一律静默跳过，原文不动、不弹错、不阻塞打字。 */
+    private void maybeTidyNoteLine(final String rawLine) {
+        java.util.List<ActDoc.Seg> one = ActDoc.parseMarkdown(rawLine);
+        if (one.size() != 1 || !ActDoc.T_TASK.equals(one.get(0).type)) return;
+        final ActDoc.Seg seg = one.get(0);
+        if (seg.pTitle == null || seg.pTitle.length() < 3) return;
+        org.json.JSONArray msgs = new org.json.JSONArray();
+        try {
+            org.json.JSONObject sys = new org.json.JSONObject();
+            sys.put("role", "system");
+            sys.put("content", "把用户随口写的一句任务原文整理成一句简洁标准的任务标题，只输出标题本身，不要解释、不要引号、不要加任何标记");
+            org.json.JSONObject usr = new org.json.JSONObject();
+            usr.put("role", "user");
+            usr.put("content", seg.pTitle);
+            msgs.put(sys);
+            msgs.put(usr);
+        } catch (Exception e) { return; }
+        ChatClient.sendRouted(this, msgs, new ChatClient.Callback() {
+            @Override public void onModel(String modelId) { }
+            @Override public void onDelta(String fullText) { }
+            @Override public void onError(String friendlyMsg) { /* 静默保留原文 */ }
+            @Override public void onDone(String fullText) {
+                String tidied = cleanTidiedTitle(fullText, seg.pTitle);
+                if (tidied != null) applyTidiedNoteTitle(rawLine, seg, tidied);
+            }
+        }, true);
+    }
+
+    private static String cleanTidiedTitle(String full, String rawTitle) {
+        if (full == null) return null;
+        String t = full.trim();
+        int nl = t.indexOf('\n');
+        if (nl >= 0) t = t.substring(0, nl).trim();
+        if (t.length() > 2 && t.startsWith("「") && t.endsWith("」")) t = t.substring(1, t.length() - 1);
+        if (t.length() > 2 && t.startsWith("\"") && t.endsWith("\"")) t = t.substring(1, t.length() - 1);
+        if (t.endsWith("。") || t.endsWith(".")) t = t.substring(0, t.length() - 1);
+        if (t.isEmpty() || t.length() > 80 || t.equals(rawTitle)) return null;
+        if (t.contains("[") || t.contains("]")) return null; // 整理结果不许夹带标记
+        return t;
+    }
+
+    private void applyTidiedNoteTitle(String rawLine, ActDoc.Seg seg, String tidied) {
+        if (!noteEditing || noteEditText == null) return;
+        String all = noteEditText.getText().toString();
+        // 整行精确匹配且全篇唯一才回填（防串行）；行已被改/光标回到该行都跳过
+        int idx = -1, count = 0, from = 0;
+        for (;;) {
+            int hit = all.indexOf(rawLine, from);
+            if (hit < 0) break;
+            int end = hit + rawLine.length();
+            boolean leftOk = hit == 0 || all.charAt(hit - 1) == '\n';
+            boolean rightOk = end == all.length() || all.charAt(end) == '\n';
+            if (leftOk && rightOk) { count++; idx = hit; }
+            from = hit + 1;
+        }
+        if (count != 1) return;
+        int sel = noteEditText.getSelectionStart();
+        if (sel >= idx && sel <= idx + rawLine.length()) return;
+        String newLine = ActDoc.taskLineText(tidied, seg.pPriority, seg.pDuration, seg.pDone);
+        noteWatcherBusy = true;
+        try { noteEditText.getText().replace(idx, idx + rawLine.length(), newLine); }
+        finally { noteWatcherBusy = false; }
     }
 
     private View taskCardView(final TaskItem t) {
@@ -2858,12 +3409,12 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 卡片/列表切换 chips 的选中态重画（与 paintAsgFilter 同款）。 */
+    /** 卡片/列表/便签切换 chips 的选中态重画（与 paintAsgFilter 同款）。 */
     private void paintActModeChips() {
         for (int i = 0; i < actModeChips.length; i++) {
             TextView c = actModeChips[i];
             if (c == null) continue;
-            boolean on = (i == 0) == actCardMode;
+            boolean on = actViewMode == i;
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
             g.setCornerRadius(dp(17));
             if (on) {
