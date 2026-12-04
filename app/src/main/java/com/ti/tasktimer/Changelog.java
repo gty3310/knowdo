@@ -36,6 +36,23 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e21900 = new Entry("v2.19.0", "2026-12-04");
+        e21900.add(new Group(s("新功能", "New"),
+                s("点一下自己发出去的消息，原文会回到下面的输入框里、光标停在最后，改一改就能当新的一条重新发出去；原来那条留着不动，历史也不改",
+                  "Tap a message you sent and its original text lands back in the input box with the cursor at the end — edit it and send it as a new message; the original stays put and history is untouched"),
+                s("聊天里的文字能好好选了：输入框长按就是普通聊天软件那套，复制、剪切、全选、粘贴和选择手柄都在；AI 的回复轻点弹复制、长按整条选中还能拖手柄改选区，主页面和大号悬浮窗里都一样",
+                  "Text in chat is properly selectable now: long-press in the input box brings the standard editing set — copy, cut, select all, paste and selection handles; an AI reply copies from the tap popup and long-press selects the whole message with draggable handles, in the main pages and in the big floating window alike")));
+        e21900.add(new Group(s("改进", "Improved"),
+                s("复制变干净了：点复制只有内容本身，不再夹带任务名这些背景信息；悬浮窗笔记区和任务编辑页的「复制」钮以前复制出整份任务信息，现在只复制框里写的字",
+                  "Copy is clean now: copying gives you the content itself with no task names or other background wrapped around it; the Copy buttons over the floating-window note area and the task editor used to copy the whole task info sheet and now copy just the words in the box"),
+                s("悬浮窗里写笔记不再被打断：同步刷新不会再冲掉正在写的光标和选区，进编辑状态时长按选字也不会被半路的窗口调整打断",
+                  "Writing notes in the floating window is no longer interrupted: sync refreshes stop wiping the cursor and selection mid-edit, and long-press selection is not broken up by window adjustments on the way into edit mode")));
+        e21900.why = s("你在电话里把聊天编辑这五条一条条说清：编辑框要能像普通聊天框那样选字复制，AI 的消息轻点能复制、长按能选，自己发的消息点一下就能拿回来改，复制只复制正文、不要背景信息，大号悬浮窗的「聊一聊」留着不动；大窗里选不了字、复制夹带整份任务信息，是你 11 月 20 号就提过的问题，这次一并收口",
+                "On the call you spelled out five things for chat editing: the input box should select and copy text like any normal chat box, AI replies should copy on tap and select on long-press, a message you sent should come back for editing with one tap, copying should carry the content only with no background attached, and the big floating window's Chat button stays as it is; text that could not be selected in the big window and copies that dragged a whole task sheet along were first raised on Nov 20, and this release closes both");
+        e21900.tryIt = s("随便发一条消息，再点它一下：应回到输入框里、能改、改完点发送是新的一条。在输入框里长按：应出现复制、剪切、全选、粘贴。长按一条 AI 回复：应整条选中、能拖手柄。再打开悬浮窗写两行笔记点「复制」，到别处粘贴：应只有笔记那几行字。最后点悬浮窗的「聊一聊」：大窗照常打开",
+                "Send any message, then tap it: it should be back in the input box, editable, and sending makes a new message. Long-press in the input box: copy, cut, select all and paste should appear. Long-press an AI reply: the whole message selects and the handles drag. Then write two lines in the floating-window note area, tap Copy and paste somewhere: only those lines should come out. Finally tap the floating window's Chat button: the big window opens as before");
+        out.add(e21900);
+
         Entry e21800 = new Entry("v2.18.0", "2026-12-04");
         e21800.add(new Group(s("新功能", "New"),
                 s("新版下载好后的安装提示框换了样子：顶部写清这一版更新了什么，下面一行对照「当前版本 → 待安装」把两个版本号标得明明白白，再往下还能翻过去 5 次的更新内容，装不装当场就能掂量",
