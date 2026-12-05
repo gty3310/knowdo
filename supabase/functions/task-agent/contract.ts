@@ -72,7 +72,7 @@ export const PARAMETERS_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["action", "reply", "ref", "title", "durationMinutes", "deadline",
-    "nextStartAt", "priority", "subtasks", "tasks"],
+    "nextStartAt", "priority", "subtasks", "tasks", "candidates"],
   properties: {
     action: {
       type: "string",
@@ -94,6 +94,11 @@ export const PARAMETERS_SCHEMA = {
       type: ["array", "null"],
       description: "只在 create_batch 时给，每件一个对象；其余 action 填 null",
       items: batchItemSchema,
+    },
+    candidates: {
+      type: ["array", "null"],
+      items: { type: "integer" },
+      description: "只在 ask_clarify 时给：清单里最可能是用户所指的几件的序号（最多 5 个，没有就给空数组）；其余 action 填 null",
     },
   },
 };
@@ -118,6 +123,7 @@ export interface TaskRef {
   durationMinutes?: number | null;
   priority?: string | null;
   repeat?: string | null;
+  running?: boolean;
 }
 
 export interface AgentContext {
@@ -136,8 +142,8 @@ export function buildSystemPrompt(ctx: AgentContext): string {
   lines.push("判断规则：");
   lines.push("1. 要新建一件事（可带子任务）→ create；一次说了几件独立的事 → create_batch，一次出完。");
   lines.push("2. 要改或删清单里的某件 → update/delete，ref 只能填下面清单里的序号。");
-  lines.push("3. 要改/删的那件在清单里找不到、或说不清是哪件 → ask_clarify，reply 里用一句话问清是哪件，不要乱选。");
-  lines.push("4. 用户没说清的字段一律填 null，不要替他编截止日期或时长。");
+  lines.push("3. 要改/删的那件在清单里找不到、或说不清是哪件 → ask_clarify，reply 里用一句话问清是哪件，candidates 填最可能的几件的序号，不要乱选。");
+  lines.push("4. 用户没说清的字段一律填 null，不要替他编截止日期或时长。说「加/减 X 分钟」就是改那件的计划时长：update，durationMinutes 填原时长加减后的结果；「正在做的那个」指标了正在计时的那件。");
   lines.push("5. 这句话其实只是聊天、提问、反思，不是要动任务 → none。");
   lines.push("6. reply 只写一句话，用用户说话的语言。");
   if (ctx.currentRef != null) {
@@ -149,6 +155,7 @@ export function buildSystemPrompt(ctx: AgentContext): string {
   } else {
     for (const t of ctx.tasks) {
       const bits: string[] = [];
+      if (t.running) bits.push("正在计时");
       if (t.done) bits.push("今天已完成");
       if (t.deadline) bits.push("截止 " + t.deadline);
       if (t.durationMinutes) bits.push(t.durationMinutes + " 分钟");
@@ -204,6 +211,8 @@ export interface ValidateResult {
   errors: string[];
   /** 校验通过后的 App 提案（与 knowdo-proposal 同口径，去掉 null；update/delete 带 ref）。 */
   proposal?: Obj;
+  /** ask_clarify 的候选序号（已滤掉清单外的、去重、最多 5 个）。 */
+  candidates?: number[];
   action?: string;
   reply?: string;
 }
@@ -221,7 +230,11 @@ export function validateArgs(raw: unknown, ctx: AgentContext): ValidateResult {
   if (action === "none") return { ok: true, errors: [], action: "none", reply };
   if (action === "ask_clarify") {
     if (!reply) return { ok: false, errors: ["ask_clarify 必须在 reply 里写一句反问"] };
-    return { ok: true, errors: [], action: "ask_clarify", reply };
+    // 候选序号只是提示：清单外的静默丢掉、不算校验失败（App 在为空时自己摆清单）
+    const valid = new Set(ctx.tasks.map((t) => t.ref));
+    const raw = Array.isArray(a.candidates) ? a.candidates : [];
+    const candidates = [...new Set(raw.filter((r) => isInt(r) && valid.has(r)))].slice(0, 5) as number[];
+    return { ok: true, errors: [], action: "ask_clarify", reply, candidates };
   }
 
   const refs = new Set(ctx.tasks.map((t) => t.ref));

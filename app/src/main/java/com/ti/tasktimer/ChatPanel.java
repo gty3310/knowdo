@@ -659,6 +659,7 @@ public class ChatPanel {
                 if ("schedule".equals(m.propKind)) msgCol.addView(buildScheduleCard(m));
                 else if ("setting".equals(m.propKind)) msgCol.addView(buildSettingCard(m));
                 else if ("tasklist".equals(m.propKind)) msgCol.addView(buildTaskListCard(m));
+                else if ("clarify".equals(m.propKind)) msgCol.addView(buildClarifyCard(m));
                 else if ("switch_undo".equals(m.propKind)) msgCol.addView(buildSwitchUndoCard(m));
                 else msgCol.addView(buildProposalCard(m));
             }
@@ -1650,10 +1651,19 @@ public class ChatPanel {
      * 判定不是任务（none）或通道不可用/fail-closed 就退回老的流式聊天通道。
      */
     private void streamReply(String text) {
-        if (!looksLikeTaskWork(text) || !TaskAgentClient.available()) {
+        agentReply(text, false, null);
+    }
+
+    /**
+     * 任务 Agent 路由本体。force=true 跳过关键词判断（点选清单后的追问一定是任务操作）；
+     * focusTaskId 非空时把它当「当前在聊的任务」下发（currentRef），用户点选的那件即目标。
+     */
+    private void agentReply(String text, boolean force, final String focusTaskId) {
+        if ((!force && !looksLikeTaskWork(text)) || !TaskAgentClient.available()) {
             streamCloud(text);
             return;
         }
+        final String focusId = focusTaskId != null ? focusTaskId : taskId;
         final TextView live = new TextView(act);
         live.setText(en() ? "Drafting a task card…" : "正在整理成任务卡…");
         live.setTextSize(16);
@@ -1669,8 +1679,15 @@ public class ChatPanel {
         JSONObject req = new JSONObject();
         try {
             store.load();
-            req.put("tasks", TaskAgentClient.buildTaskList(store, taskId, refs, 40));
-            int cur = taskId == null ? -1 : refs.refOf(taskId);
+            String runningId = null;
+            try {
+                if (TimerState.isRunning(act)) {
+                    String rid = TimerState.taskId(act);
+                    if (rid != null && !rid.isEmpty()) runningId = rid;
+                }
+            } catch (Exception ignored) { }
+            req.put("tasks", TaskAgentClient.buildTaskList(store, focusId, runningId, refs, 40));
+            int cur = focusId == null ? -1 : refs.refOf(focusId);
             req.put("currentRef", cur > 0 ? (Object) cur : JSONObject.NULL);
             req.put("today", TaskItem.today());
             req.put("now", new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
@@ -1717,11 +1734,15 @@ public class ChatPanel {
                 if (body.isEmpty()) body = en() ? "Here is my suggestion:" : "我的建议在这张卡里：";
                 land(modelId, body, normalized);
             }
-            @Override public void onClarify(String modelId, String reply) {
-                // 目标找不到/指代不清：只回一句反问、不出卡，也不退回老通道（老通道正是会乱出/不出卡的那条）
-                land(modelId, reply.trim(), null);
+            @Override public void onClarify(String modelId, String reply,
+                                            java.util.List<Integer> candidateRefs) {
+                // 目标找不到/指代不清：反问＋点选清单卡（kind=clarify），不出提案卡、不退回老通道
+                land(modelId, reply.trim(), clarifyPayload(userText, candidateRefs, refs), "clarify");
             }
             private void land(String modelId, String body, String proposalJson) {
+                land(modelId, body, proposalJson, "task");
+            }
+            private void land(String modelId, String body, String proposalJson, String kind) {
                 streaming = false;
                 sendBtn.setTextColor(Ui.accent(act));
                 msgCol.removeView(live);
@@ -1732,7 +1753,7 @@ public class ChatPanel {
                 ChatStore.Msg am = new ChatStore.Msg("assistant", body);
                 if (proposalJson != null) {
                     am.proposal = proposalJson;
-                    am.propKind = "task";
+                    am.propKind = kind;
                     am.propState = ChatStore.PROP_PENDING;
                 }
                 msgs.add(am);
@@ -1753,6 +1774,97 @@ public class ChatPanel {
                 streamCloud(userText);
             }
         });
+    }
+
+    /** 点选清单最多摆几件（模型没给候选时按可见排序取未完成的）。 */
+    private static final int CLARIFY_MAX = 8;
+
+    /**
+     * 点选清单卡的数据：{"ask":原话,"tasks":[{id,title}]}。优先用模型给的候选序号
+     * （映射回真实 id）；一个都映射不上时，按 store 可见排序摆今天未完成的前几件。
+     */
+    private String clarifyPayload(String ask, java.util.List<Integer> candidateRefs,
+                                  TaskAgentClient.Refs refs) {
+        try {
+            JSONArray arr = new JSONArray();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            if (candidateRefs != null) {
+                for (int r : candidateRefs) {
+                    String id = refs.idOf(r);
+                    TaskItem t = id == null ? null : store.byId(id);
+                    if (t == null || t.deleted || !seen.add(id)) continue;
+                    arr.put(new JSONObject().put("id", id).put("title", t.title));
+                }
+            }
+            if (arr.length() == 0) {
+                for (TaskItem t : store.visibleSorted()) {
+                    if (arr.length() >= CLARIFY_MAX) break;
+                    if (t.isDoneToday() || !seen.add(t.id)) continue;
+                    arr.put(new JSONObject().put("id", t.id).put("title", t.title));
+                }
+            }
+            if (arr.length() == 0) return null; // 一件都没有：只留反问那句话
+            return new JSONObject().put("ask", ask == null ? "" : ask).put("tasks", arr).toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 点选清单卡：每件一行「就是这件」，点了把它当目标再走一次任务 Agent。 */
+    private View buildClarifyCard(final ChatStore.Msg m) {
+        LinearLayout card = newCard();
+        card.addView(cardHead(en() ? "Which one do you mean?" : "你说的是哪一件？", Ui.accent(act)));
+        String picked = null;
+        try {
+            final JSONObject data = new JSONObject(m.proposal == null ? "{}" : m.proposal);
+            picked = data.optString("picked", null);
+            JSONArray arr = data.optJSONArray("tasks");
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    final String id = o.optString("id", "");
+                    final String title = o.optString("title", "");
+                    LinearLayout row = new LinearLayout(act);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(0, dp(4), 0, dp(4));
+                    TextView name = new TextView(act);
+                    name.setText(title);
+                    name.setTextSize(15);
+                    name.setTextColor(id.equals(picked) ? Ui.accent(act) : Ui.text(act));
+                    name.setLayoutParams(new LinearLayout.LayoutParams(0,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                    row.addView(name);
+                    if (m.propState != ChatStore.PROP_APPLIED && !readOnly) {
+                        TextView go = cardBtn(en() ? "This one" : "就是这件", true);
+                        go.setOnClickListener(v -> onClarifyPick(m, data, id, title));
+                        row.addView(go);
+                    }
+                    card.addView(row);
+                }
+            }
+        } catch (Exception ignored) { }
+        if (m.propState == ChatStore.PROP_APPLIED) {
+            card.addView(stateText(en() ? "Picked" : "已选"));
+        }
+        return card;
+    }
+
+    /** 点了清单里的某件：卡片收起并记下选了谁，落一句用户话，再以它为目标走任务 Agent。 */
+    private void onClarifyPick(ChatStore.Msg m, JSONObject data, String id, String title) {
+        if (readOnly || streaming) return;
+        if (store.byId(id) == null) {
+            toast(en() ? "That task no longer exists" : "这件任务已经不在了");
+            return;
+        }
+        try { data.put("picked", id); m.proposal = data.toString(); } catch (Exception ignored) { }
+        m.propState = ChatStore.PROP_APPLIED;
+        String text = en() ? "I mean \"" + title + "\"" : "我说的是「" + title + "」";
+        msgs.add(new ChatStore.Msg("user", text));
+        trimHistory();
+        saveHistory();
+        renderAll();
+        agentReply(text, true, id);
     }
 
     /** 老的云端流式回复本体（chat-proxy，正文里可能带 knowdo-* 围栏提案）。 */
@@ -1812,12 +1924,17 @@ public class ChatPanel {
      * 走默认极速线。只是关键词启发式，判错了也只是模型选得不最优，不影响
      * 提案卡「点确认才生效」的纪律。
      */
+    private static final java.util.regex.Pattern ADJUST_TIME = java.util.regex.Pattern.compile(
+            "(加|多给|延长|减|缩短)[^，。,.!?！？]{0,4}?([0-9]+|[一二两三四五六七八九十百半]+)\\s*个?\\s*(分钟|分|小时|钟头)");
+
     private static boolean looksLikeTaskWork(String text) {
         if (text == null) return false;
         String t = text.toLowerCase();
         String[] zh = {"新建", "创建", "加上", "加一", "添加", "建个", "建一",
                 "删掉", "删除", "改成", "改到", "改名", "排程", "重排", "排一下", "排进"};
         for (String k : zh) if (t.contains(k)) return true;
+        // 加时/减时说法（如「给它加15分钟」「多给半小时」「减十分钟」）：改计划时长，走任务 Agent 出 update 卡
+        if (ADJUST_TIME.matcher(t).find()) return true;
         String[] en = {"create", "add a", "add the", "delete", "rename", "reschedule", "schedule"};
         for (String k : en) if (t.contains(k)) return true;
         return false;

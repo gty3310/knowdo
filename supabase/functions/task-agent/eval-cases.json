@@ -1,0 +1,40 @@
+{
+  "today": "2026-12-05",
+  "now": "10:00",
+  "tasks": [
+    { "ref": 1, "title": "写周报", "durationMinutes": 30, "deadline": "2026-12-05", "running": true },
+    { "ref": 2, "title": "读《论语》", "durationMinutes": 20, "repeat": "daily" },
+    { "ref": 3, "title": "回微信消息", "durationMinutes": 15 },
+    { "ref": 4, "title": "整理录音", "durationMinutes": 40 },
+    { "ref": 5, "title": "整理录制内容", "durationMinutes": 40 },
+    { "ref": 6, "title": "给爸爸发文章", "durationMinutes": 10, "deadline": "2026-12-06" },
+    { "ref": 7, "title": "站桩", "durationMinutes": 30, "repeat": "daily" }
+  ],
+  "cases": [
+    { "id": "C01", "text": "帮我建个任务：周六下午写家书", "expect": { "action": "create", "titleHas": "家书" } },
+    { "id": "C02", "text": "新建一个任务，明天交房租，必做", "expect": { "action": "create", "titleHas": "房租", "deadline": "2026-12-06", "priority": "must" } },
+    { "id": "C03", "text": "添加：准备周一的分享会，拆成列提纲、做幻灯片、演练三步", "expect": { "action": "create", "titleHas": "分享会", "hasSubtasks": true } },
+    { "id": "C04", "text": "加一个45分钟的跑步", "expect": { "action": "create", "titleHas": "跑", "durationMinutes": 45 } },
+    { "id": "C05", "text": "创建任务 去超市买菜", "expect": { "action": "create", "titleHas": "买菜" } },
+    { "id": "C06", "text": "帮我建三件事：洗衣服、打扫房间、给妈妈打电话", "expect": { "action": "create_batch", "count": 3 } },
+    { "id": "C07", "text": "添加这几个：每周一三五健身，每天背单词，还有周日去看电影", "expect": { "action": "create_batch", "count": 3 } },
+    { "id": "C08", "text": "新建两个任务，写日记和冥想，冥想交给 AI 做", "expect": { "action": "create_batch", "count": 2 } },
+    { "id": "U01", "text": "把写周报改成45分钟", "expect": { "action": "update", "ref": 1, "durationMinutes": 45 } },
+    { "id": "U02", "text": "给爸爸发文章改到下周一", "expect": { "action": "update", "ref": 6, "deadline": "2026-12-07" } },
+    { "id": "U03", "text": "回微信消息改成必做", "expect": { "action": "update", "ref": 3, "priority": "must" } },
+    { "id": "U04", "text": "把站桩改名叫晨练站桩", "expect": { "action": "update", "ref": 7, "titleHas": "晨练" } },
+    { "id": "U05", "text": "给正在做的任务加15分钟", "expect": { "action": "update", "ref": 1, "durationMinutes": 45 } },
+    { "id": "U06", "text": "读论语减十分钟", "expect": { "action": "update", "ref": 2, "durationMinutes": 10 } },
+    { "id": "U07", "text": "把回微信那个改到明天上午九点开始", "expect": { "action": "update", "ref": 3, "nextStartAt": "2026-12-06T09:00" } },
+    { "id": "D01", "text": "删掉站桩", "expect": { "action": "delete", "ref": 7 } },
+    { "id": "D02", "text": "把给爸爸发文章那个删除", "expect": { "action": "delete", "ref": 6 } },
+    { "id": "Q01", "text": "把整理那个改到明天", "expect": { "action": "ask_clarify", "candidatesInclude": [4, 5] } },
+    { "id": "Q02", "text": "删掉健身房那个任务", "expect": { "action": "ask_clarify" } },
+    { "id": "Q03", "text": "把学吉他改成一小时", "expect": { "action": "ask_clarify" } },
+    { "id": "N01", "text": "我今天有点累，不想做事", "expect": { "action": "none" } },
+    { "id": "N02", "text": "写周报为什么总是拖延", "expect": { "action": "none" } },
+    { "id": "N03", "text": "排程是什么意思", "expect": { "action": "none" } },
+    { "id": "N04", "text": "我想新建一个习惯，但还没想好是什么", "expect": { "action": "none" } },
+    { "id": "N05", "text": "删除任务的按钮在哪里", "expect": { "action": "none" } }
+  ]
+}
