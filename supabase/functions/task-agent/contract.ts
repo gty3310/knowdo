@@ -11,10 +11,14 @@
 // 都能直接跑，单测见 contract.test.ts。调研文档建议用 Zod 作 schema 真源，这里
 // 先用「一份 JSON Schema + 手写校验」落地：功能等价、可单测、无额外依赖；
 // 以后要换 Zod，只换本文件，index.ts 与 App 侧协议不变。
+//
+// 同一份合同的另一半在 App 侧：ChatPanel.normalizeProposal / normalizeBatch /
+// applyFieldsTo（字段口径、优先级枚举、weekly 星期几、BATCH_MAX）。改这里的字段
+// 规则时务必同步改那边，否则会出现「函数说合规、App 说不合规」的静默退回。
 
 export const TOOL_NAME = "propose_task_action";
 
-export const ACTIONS = ["create", "update", "delete", "create_batch", "none"] as const;
+export const ACTIONS = ["create", "update", "delete", "create_batch", "ask_clarify", "none"] as const;
 export const PRIORITIES = ["must", "important", "secondary", "leisure"] as const;
 export const BATCH_MAX = 30;
 
@@ -73,12 +77,12 @@ export const PARAMETERS_SCHEMA = {
     action: {
       type: "string",
       enum: [...ACTIONS],
-      description: "create=新建一件；update=改既有任务；delete=删既有任务；create_batch=一次新建多件独立的事；none=这句话其实不是要动任务",
+      description: "create=新建一件；update=改既有任务；delete=删既有任务；create_batch=一次新建多件独立的事；ask_clarify=要改/删的任务在清单里找不到或指代不清，reply 里反问用户；none=这句话其实不是要动任务",
     },
-    reply: { type: "string", description: "给用户看的一句话，交代你要做什么；不复述字段" },
+    reply: { type: "string", description: "给用户看的一句话：交代你要做什么；ask_clarify 时写反问；不复述字段" },
     ref: {
       ...nullable("integer"),
-      description: "update/delete 的目标：任务清单里的序号（只能从清单里选）；create/create_batch/none 填 null",
+      description: "update/delete 的目标：任务清单里的序号（只能从清单里选，delete 必须明确给出）；其余 action 填 null",
     },
     title: { ...nullable("string"), description: "create 必填；update 要改标题才填；否则 null" },
     durationMinutes: { ...nullable("integer"), description: "计划分钟数 1–1440；不改填 null" },
@@ -131,12 +135,13 @@ export function buildSystemPrompt(ctx: AgentContext): string {
   lines.push(`今天是 ${ctx.today}${ctx.now ? "，现在 " + ctx.now : ""}。说「明天」「周六」等相对日期时按今天换算成 YYYY-MM-DD。`);
   lines.push("判断规则：");
   lines.push("1. 要新建一件事（可带子任务）→ create；一次说了几件独立的事 → create_batch，一次出完。");
-  lines.push("2. 要改或删清单里的某件 → update/delete，ref 只能填下面清单里的序号，清单里没有就不要 update/delete。");
-  lines.push("3. 用户没说清的字段一律填 null，不要替他编截止日期或时长。");
-  lines.push("4. 这句话其实只是聊天、提问、反思，不是要动任务 → none。");
-  lines.push("5. reply 只写一句话交代你要做什么，用用户说话的语言。");
+  lines.push("2. 要改或删清单里的某件 → update/delete，ref 只能填下面清单里的序号。");
+  lines.push("3. 要改/删的那件在清单里找不到、或说不清是哪件 → ask_clarify，reply 里用一句话问清是哪件，不要乱选。");
+  lines.push("4. 用户没说清的字段一律填 null，不要替他编截止日期或时长。");
+  lines.push("5. 这句话其实只是聊天、提问、反思，不是要动任务 → none。");
+  lines.push("6. reply 只写一句话，用用户说话的语言。");
   if (ctx.currentRef != null) {
-    lines.push(`当前在聊的任务是序号 ${ctx.currentRef}：用户说「它」「这个」时指它。`);
+    lines.push(`当前在聊的任务是序号 ${ctx.currentRef}：用户说「它」「这个」时指它（删除也要把这个序号明确填进 ref）。`);
   }
   lines.push("任务清单（序号. 标题）：");
   if (ctx.tasks.length === 0) {
@@ -214,6 +219,10 @@ export function validateArgs(raw: unknown, ctx: AgentContext): ValidateResult {
   }
   const reply = typeof a.reply === "string" ? a.reply.trim() : "";
   if (action === "none") return { ok: true, errors: [], action: "none", reply };
+  if (action === "ask_clarify") {
+    if (!reply) return { ok: false, errors: ["ask_clarify 必须在 reply 里写一句反问"] };
+    return { ok: true, errors: [], action: "ask_clarify", reply };
+  }
 
   const refs = new Set(ctx.tasks.map((t) => t.ref));
   checkDuration(errs, "durationMinutes", a.durationMinutes);
@@ -235,7 +244,10 @@ export function validateArgs(raw: unknown, ctx: AgentContext): ValidateResult {
     ["title", "durationMinutes", "deadline", "nextStartAt", "priority", "subtasks"].forEach(copy);
   } else if (action === "update" || action === "delete") {
     let ref = a.ref;
-    if ((ref === null || ref === undefined) && ctx.currentRef != null) ref = ctx.currentRef;
+    // 只有 update 吃「当前在聊的任务」兜底；delete 是重动作，必须模型显式给 ref
+    if (action === "update" && (ref === null || ref === undefined) && ctx.currentRef != null) {
+      ref = ctx.currentRef;
+    }
     if (!isInt(ref) || !refs.has(ref)) {
       errs.push(`${action} 的 ref 必须是任务清单里的序号（可选：${[...refs].join("、") || "清单为空，不能 " + action}）`);
     } else {

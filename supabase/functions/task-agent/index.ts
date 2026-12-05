@@ -13,6 +13,7 @@
 //   真实任务 id 从不下发给模型；App 自己保存 ref→taskId 映射。
 // - 成功：200 { ok:true, model, action, reply, proposal|null, attempts }
 //   action=none 表示模型判定不是任务操作（proposal 为 null），App 改走普通聊天。
+//   action=ask_clarify 表示要改/删的任务找不到或指代不清（proposal 为 null），reply 是反问，App 只显示这句、不出卡。
 // - 失败（校验两次不过/上游全败/未配置）：200 { ok:false, reason, model?, errors? } 或 4xx/5xx。
 // - 模型线：gpt-oss-120b 优先（OpenRouter 上 strict/tools 支持最广），qwen3-32b 兜底；
 //   provider.require_parameters=true 防 tools/strict 被静默忽略；data_collection=deny；

@@ -47,6 +47,19 @@ test("update falls back to currentRef", () => {
   assert.deepEqual(v.proposal, { action: "update", ref: 2, durationMinutes: 20 });
 });
 
+test("delete does NOT fall back to currentRef", () => {
+  const v = validateArgs({ ...blank, action: "delete", reply: "" }, { ...ctx, currentRef: 2 });
+  assert.equal(v.ok, false);
+});
+
+test("ask_clarify passes with a question, fails without", () => {
+  const v = validateArgs({ ...blank, action: "ask_clarify", reply: "你说的是哪一件？" }, ctx);
+  assert.equal(v.ok, true);
+  assert.equal(v.action, "ask_clarify");
+  assert.equal(v.proposal, undefined);
+  assert.equal(validateArgs({ ...blank, action: "ask_clarify", reply: " " }, ctx).ok, false);
+});
+
 test("update with no fields fails", () => {
   const v = validateArgs({ ...blank, action: "update", reply: "", ref: 1 }, ctx);
   assert.equal(v.ok, false);

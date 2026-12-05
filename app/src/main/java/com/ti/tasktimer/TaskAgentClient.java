@@ -32,6 +32,8 @@ public final class TaskAgentClient {
     public interface Callback {
         /** 模型出了提案（proposal 已带 ref，调用方用 Refs 映射成 taskId 再校验）。 */
         void onProposal(String modelId, String reply, JSONObject proposal);
+        /** 要改/删的任务找不到或指代不清（action=ask_clarify）：reply 是给用户的一句反问，不出卡。 */
+        void onClarify(String modelId, String reply);
         /** 模型判定这句不是任务操作（action=none）：调用方改走普通聊天。 */
         void onNotTask(String modelId);
         /** 通道不可用或 fail-closed：调用方退回老通道。why 只用于留痕。 */
@@ -138,7 +140,9 @@ public final class TaskAgentClient {
                 final String action = res.optString("action", "none");
                 final String reply = res.optString("reply", "");
                 final JSONObject proposal = res.optJSONObject("proposal");
-                if ("none".equals(action) || proposal == null) {
+                if ("ask_clarify".equals(action) && !reply.trim().isEmpty()) {
+                    post(main, () -> cb.onClarify(model, reply));
+                } else if ("none".equals(action) || proposal == null) {
                     post(main, () -> cb.onNotTask(model));
                 } else {
                     post(main, () -> cb.onProposal(model, reply, proposal));

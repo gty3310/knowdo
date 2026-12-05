@@ -1713,6 +1713,15 @@ public class ChatPanel {
                     retreat("local_invalid");
                     return;
                 }
+                String body = reply == null ? "" : reply.trim();
+                if (body.isEmpty()) body = en() ? "Here is my suggestion:" : "我的建议在这张卡里：";
+                land(modelId, body, normalized);
+            }
+            @Override public void onClarify(String modelId, String reply) {
+                // 目标找不到/指代不清：只回一句反问、不出卡，也不退回老通道（老通道正是会乱出/不出卡的那条）
+                land(modelId, reply.trim(), null);
+            }
+            private void land(String modelId, String body, String proposalJson) {
                 streaming = false;
                 sendBtn.setTextColor(Ui.accent(act));
                 msgCol.removeView(live);
@@ -1720,12 +1729,12 @@ public class ChatPanel {
                 if (modelId != null && !modelId.isEmpty()) {
                     modelLine.setText((en() ? "Current model: " : "当前模型：") + modelId);
                 }
-                String body = reply == null ? "" : reply.trim();
-                if (body.isEmpty()) body = en() ? "Here is my suggestion:" : "我的建议在这张卡里：";
                 ChatStore.Msg am = new ChatStore.Msg("assistant", body);
-                am.proposal = normalized;
-                am.propKind = "task";
-                am.propState = ChatStore.PROP_PENDING;
+                if (proposalJson != null) {
+                    am.proposal = proposalJson;
+                    am.propKind = "task";
+                    am.propState = ChatStore.PROP_PENDING;
+                }
                 msgs.add(am);
                 trimHistory();
                 saveHistory();
@@ -1984,7 +1993,9 @@ public class ChatPanel {
         return out.toString();
     }
 
-    /** 提案 JSON 校验＋规范化：不合法返回 null（当普通回复收，代码块原文也不展示）。 */
+    /** 提案 JSON 校验＋规范化：不合法返回 null（当普通回复收，代码块原文也不展示）。
+     *  同一份合同的另一半在 supabase/functions/task-agent/contract.ts（validateArgs）：
+     *  这里与 normalizeBatch/applyFieldsTo 的字段口径改了，那边要同步改，反之亦然。 */
     private String normalizeProposal(String kind, String json) {
         JSONObject p = parseProposalJson(json);
         if (p == null) return null;
