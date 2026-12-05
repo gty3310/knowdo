@@ -32,8 +32,9 @@ public final class TaskAgentClient {
     public interface Callback {
         /** 模型出了提案（proposal 已带 ref，调用方用 Refs 映射成 taskId 再校验）。 */
         void onProposal(String modelId, String reply, JSONObject proposal);
-        /** 要改/删的任务找不到或指代不清（action=ask_clarify）：reply 是给用户的一句反问，不出卡。 */
-        void onClarify(String modelId, String reply);
+        /** 要改/删的任务找不到或指代不清（action=ask_clarify）：reply 是给用户的一句反问，
+         *  candidateRefs 是模型认为最可能的几件的序号（可能为空），不出提案卡。 */
+        void onClarify(String modelId, String reply, List<Integer> candidateRefs);
         /** 模型判定这句不是任务操作（action=none）：调用方改走普通聊天。 */
         void onNotTask(String modelId);
         /** 通道不可用或 fail-closed：调用方退回老通道。why 只用于留痕。 */
@@ -69,24 +70,40 @@ public final class TaskAgentClient {
      * 返回的 JSONArray 只含 ref/标题/少量属性，不含真实 id。
      */
     public static JSONArray buildTaskList(TaskStore store, String currentTaskId, Refs refs, int max) {
+        return buildTaskList(store, currentTaskId, null, refs, max);
+    }
+
+    /**
+     * runningTaskId 非空时那件标 running:true（正在计时），并排在当前任务之后、其余之前，
+     * 让「正在做的那个」「这个计时」能落到它身上（只是上下文，不新增任何运行时动作）。
+     */
+    public static JSONArray buildTaskList(TaskStore store, String currentTaskId,
+                                          String runningTaskId, Refs refs, int max) {
         JSONArray arr = new JSONArray();
         try {
             if (currentTaskId != null) {
                 TaskItem cur = store.byId(currentTaskId);
-                if (cur != null && !cur.deleted) arr.put(taskJson(cur, refs.add(cur.id)));
+                if (cur != null && !cur.deleted) {
+                    arr.put(taskJson(cur, refs.add(cur.id), cur.id.equals(runningTaskId)));
+                }
+            }
+            if (runningTaskId != null && !runningTaskId.equals(currentTaskId)) {
+                TaskItem run = store.byId(runningTaskId);
+                if (run != null && !run.deleted) arr.put(taskJson(run, refs.add(run.id), true));
             }
             for (TaskItem t : store.visibleSorted()) {
                 if (arr.length() >= max) break;
-                if (t.id.equals(currentTaskId)) continue;
-                arr.put(taskJson(t, refs.add(t.id)));
+                if (t.id.equals(currentTaskId) || t.id.equals(runningTaskId)) continue;
+                arr.put(taskJson(t, refs.add(t.id), false));
             }
         } catch (Exception ignored) { }
         return arr;
     }
 
-    private static JSONObject taskJson(TaskItem t, int ref) throws Exception {
+    private static JSONObject taskJson(TaskItem t, int ref, boolean running) throws Exception {
         JSONObject o = new JSONObject();
         o.put("ref", ref);
+        if (running) o.put("running", true);
         o.put("title", t.title == null ? "" : t.title);
         o.put("done", t.isDoneToday());
         if (t.deadline != null) o.put("deadline", t.deadline);
@@ -141,7 +158,15 @@ public final class TaskAgentClient {
                 final String reply = res.optString("reply", "");
                 final JSONObject proposal = res.optJSONObject("proposal");
                 if ("ask_clarify".equals(action) && !reply.trim().isEmpty()) {
-                    post(main, () -> cb.onClarify(model, reply));
+                    final List<Integer> cands = new ArrayList<>();
+                    JSONArray ca = res.optJSONArray("candidates");
+                    if (ca != null) {
+                        for (int i = 0; i < ca.length(); i++) {
+                            int r = ca.optInt(i, -1);
+                            if (r > 0 && !cands.contains(r)) cands.add(r);
+                        }
+                    }
+                    post(main, () -> cb.onClarify(model, reply, cands));
                 } else if ("none".equals(action) || proposal == null) {
                     post(main, () -> cb.onNotTask(model));
                 } else {

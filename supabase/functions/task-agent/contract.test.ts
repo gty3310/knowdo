@@ -14,7 +14,7 @@ const ctx = {
 
 const blank = {
   ref: null, title: null, durationMinutes: null, deadline: null,
-  nextStartAt: null, priority: null, subtasks: null, tasks: null,
+  nextStartAt: null, priority: null, subtasks: null, tasks: null, candidates: null,
 };
 
 test("strict schema: every property is required", () => {
@@ -60,6 +60,13 @@ test("ask_clarify passes with a question, fails without", () => {
   assert.equal(validateArgs({ ...blank, action: "ask_clarify", reply: " " }, ctx).ok, false);
 });
 
+test("ask_clarify keeps only in-list candidates, deduped, max 5", () => {
+  const v = validateArgs({ ...blank, action: "ask_clarify", reply: "哪件？", candidates: [2, 9, 2, 1] }, ctx);
+  assert.deepEqual(v.candidates, [2, 1]);
+  const w = validateArgs({ ...blank, action: "ask_clarify", reply: "哪件？", candidates: null }, ctx);
+  assert.deepEqual(w.candidates, []);
+});
+
 test("update with no fields fails", () => {
   const v = validateArgs({ ...blank, action: "update", reply: "", ref: 1 }, ctx);
   assert.equal(v.ok, false);
@@ -101,6 +108,11 @@ test("none passes without proposal", () => {
 test("parseArgs tolerates fences", () => {
   assert.deepEqual(parseArgs('```json\n{"a":1}\n```'), { a: 1 });
   assert.equal(parseArgs("nope"), null);
+});
+
+test("prompt marks the running task", () => {
+  const p = buildSystemPrompt({ ...ctx, tasks: [{ ref: 1, title: "写周报", running: true }] });
+  assert.match(p, /1\. 写周报（正在计时）/);
 });
 
 test("prompt stays short and lists refs", () => {

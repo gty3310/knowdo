@@ -7,13 +7,13 @@
 // 契约：
 // - 入参 JSON：{
 //     messages: [{ role: "user"|"assistant", content: string }]  // 最近若干轮，最后一条是用户这句
-//     tasks: [{ ref, title, done?, deadline?, durationMinutes?, priority?, repeat? }]  // ref 是临时序号
+//     tasks: [{ ref, title, done?, running?, deadline?, durationMinutes?, priority?, repeat? }]  // ref 是临时序号
 //     currentRef: number|null, today: "YYYY-MM-DD", now?: "HH:mm", lang?: "zh"|"en"
 //   }
 //   真实任务 id 从不下发给模型；App 自己保存 ref→taskId 映射。
 // - 成功：200 { ok:true, model, action, reply, proposal|null, attempts }
 //   action=none 表示模型判定不是任务操作（proposal 为 null），App 改走普通聊天。
-//   action=ask_clarify 表示要改/删的任务找不到或指代不清（proposal 为 null），reply 是反问，App 只显示这句、不出卡。
+//   action=ask_clarify 表示要改/删的任务找不到或指代不清（proposal 为 null），reply 是反问，candidates 是最可能的几件的序号，App 显示反问＋点选清单、不出提案卡。
 // - 失败（校验两次不过/上游全败/未配置）：200 { ok:false, reason, model?, errors? } 或 4xx/5xx。
 // - 模型线：gpt-oss-120b 优先（OpenRouter 上 strict/tools 支持最广），qwen3-32b 兜底；
 //   data_collection=deny；注：require_parameters 曾实测把端点筛到零、上游回 404（2026-12-05），
@@ -138,6 +138,7 @@ function cleanContext(b: Record<string, unknown>): AgentContext | null {
       durationMinutes: typeof o.durationMinutes === "number" ? o.durationMinutes : null,
       priority: typeof o.priority === "string" ? o.priority : null,
       repeat: typeof o.repeat === "string" ? o.repeat : null,
+      running: o.running === true,
     });
   }
   const currentRef = typeof b.currentRef === "number" && clean.some((t) => t.ref === b.currentRef)
@@ -194,6 +195,7 @@ Deno.serve(async (req) => {
           action: v.action,
           reply: v.reply ?? "",
           proposal: v.proposal ?? null,
+          candidates: v.candidates ?? [],
           attempts,
         });
       }
