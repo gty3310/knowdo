@@ -16,7 +16,8 @@
 //   action=ask_clarify 表示要改/删的任务找不到或指代不清（proposal 为 null），reply 是反问，App 只显示这句、不出卡。
 // - 失败（校验两次不过/上游全败/未配置）：200 { ok:false, reason, model?, errors? } 或 4xx/5xx。
 // - 模型线：gpt-oss-120b 优先（OpenRouter 上 strict/tools 支持最广），qwen3-32b 兜底；
-//   provider.require_parameters=true 防 tools/strict 被静默忽略；data_collection=deny；
+//   data_collection=deny；注：require_parameters 曾实测把端点筛到零、上游回 404（2026-12-05），
+//   已去掉——合规靠 validateArgs 校验＋重试＋fail-closed，不靠端点筛选。
 //   parallel_tool_calls=false。
 // - 部署：supabase functions deploy task-agent（与 chat-proxy 同样的 verify_jwt 设置）；
 //   复用既有 secret OPENROUTER_API_KEY，Key 永不进仓库、永不进 APK。
@@ -80,7 +81,7 @@ async function callModel(model: string, messages: Msg[]): Promise<CallOutcome> {
         tool_choice: { type: "function", function: { name: TOOL_NAME } },
         parallel_tool_calls: false,
         max_tokens: 1500,
-        provider: { require_parameters: true, data_collection: "deny" },
+        provider: { data_collection: "deny" },
       }),
     });
     const text = await r.text();
