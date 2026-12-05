@@ -2,7 +2,8 @@
 
 - 日期：2026-12-05
 - 状态：行业调研完成；落地顺序第 1–3 步已出第一版代码（2026-12-05，见下）；本文档供评审
-- 落地进度：`supabase/functions/task-agent/`（strict tool `propose_task_action`、临时序号 ref、校验回喂重试 1 次、fail-closed，合同单测 `contract.test.ts`）＋ App 侧 `TaskAgentClient.java`、`ChatPanel.streamReply` 路由（任务类先走 Agent，none/不可用/失败退回老 chat-proxy 通道）。围栏解析暂作兜底保留，Agent 线上验证稳定后再删（第 3 步后半）；第 4、5 步未动
+- 落地进度：`supabase/functions/task-agent/`（strict tool `propose_task_action`、临时序号 ref、校验回喂重试 1 次、fail-closed，合同单测 `contract.test.ts`）＋ App 侧 `TaskAgentClient.java`、`ChatPanel.streamReply` 路由（任务类先走 Agent，none/不可用/失败退回老 chat-proxy 通道）。围栏解析暂作兜底保留，Agent 线上验证稳定后再删（第 3 步后半）；第 4 步未动。
+- 第 5 步第一版（2026-12-05）：`SchemaGbnf.java`（JSON Schema 子集 → GBNF）＋`IntentSchema.java`（离线意图的单一结构合同，形状与 prompt 示例、IntentFallbacks 一致）；三种模式 JSON（现行 json.gbnf，**仍为默认**）/ SCHEMA（形状约束、task 自由字符串）/ SCHEMA_ENUM（task 只能是候选名单原名或 null），切换只改 `IntentSchema.MODE` 一行。已用 llama.cpp 官方 `test-gbnf-validator` 验过：两种 grammar 都能解析；正例全收，分钟为 0、未知 action、缺 confidence 全拒；桌面 63 句存档原始输出里，SCHEMA_ENUM 会拦下 4 条（A06/B05 把 list_tasks 填进 task、B17 缺 confidence、B20「读《大雪》」名单外），SCHEMA 只拦 B17——这几条就是约束解码会改变模型输出的地方，需在桌面用真模型对比（第 6 节第 7 项）后再定是否切换默认。
 - 背景版本：v2.21.0
 
 ## 1. 问题

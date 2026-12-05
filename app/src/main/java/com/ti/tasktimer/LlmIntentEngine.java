@@ -85,7 +85,11 @@ public final class LlmIntentEngine implements IntentEngine {
         String pre = prefix(c, taskTitles);
         session.prewarm(pre);
         String prompt = pre + text + "<|im_end|>\n<|im_start|>assistant\n";
-        String raw = session.generate(prompt, LlamaNative.jsonGrammar(c));
+        // grammar 由 IntentSchema.MODE 决定：默认 JSON（assets/json.gbnf，现行行为），
+        // 切到 SCHEMA/SCHEMA_ENUM 后改用由同一份意图 schema 生成的 grammar
+        String g = null;
+        try { g = IntentSchema.grammar(IntentSchema.MODE, taskTitles); } catch (Exception ignored) { }
+        String raw = session.generate(prompt, g != null ? g : LlamaNative.jsonGrammar(c));
         if (raw == null || raw.trim().isEmpty()) return null;
         IntentResult r = IntentFallbacks.runPipeline(raw, text, taskTitles);
         r.source = "llm";
