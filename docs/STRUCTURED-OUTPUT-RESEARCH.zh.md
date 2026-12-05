@@ -1,7 +1,8 @@
 # 聊天结构化输出（提案卡）调研与方案思路
 
 - 日期：2026-12-05
-- 状态：行业调研完成；方案已定方向、未动代码；本文档供评审
+- 状态：行业调研完成；落地顺序第 1–3 步已出第一版代码（2026-12-05，见下）；本文档供评审
+- 落地进度：`supabase/functions/task-agent/`（strict tool `propose_task_action`、临时序号 ref、校验回喂重试 1 次、fail-closed，合同单测 `contract.test.ts`）＋ App 侧 `TaskAgentClient.java`、`ChatPanel.streamReply` 路由（任务类先走 Agent，none/不可用/失败退回老 chat-proxy 通道）。围栏解析暂作兜底保留，Agent 线上验证稳定后再删（第 3 步后半）；第 4、5 步未动
 - 背景版本：v2.21.0
 
 ## 1. 问题

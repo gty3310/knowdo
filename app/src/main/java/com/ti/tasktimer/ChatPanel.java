@@ -1643,8 +1643,120 @@ public class ChatPanel {
         }
     }
 
-    /** 云端流式回复本体（sendUserText 落账后与 resumeCloudReply 共用）。 */
+    /**
+     * 云端回复路由（结构化输出改造，见 docs/STRUCTURED-OUTPUT-RESEARCH.zh.md）：
+     * 判成「要动任务」的那句先走任务 Agent（task-agent，strict tool calling，
+     * 只下发临时序号、不下发真实 id）；Agent 出了合规提案就直接收卡，
+     * 判定不是任务（none）或通道不可用/fail-closed 就退回老的流式聊天通道。
+     */
     private void streamReply(String text) {
+        if (!looksLikeTaskWork(text) || !TaskAgentClient.available()) {
+            streamCloud(text);
+            return;
+        }
+        final TextView live = new TextView(act);
+        live.setText(en() ? "Drafting a task card…" : "正在整理成任务卡…");
+        live.setTextSize(16);
+        live.setTextColor(Ui.sub(act));
+        live.setLineSpacing(0, 1.35f);
+        live.setPadding(dp(2), dp(10), dp(24), dp(6));
+        msgCol.addView(live);
+        scrollToBottom();
+        streaming = true;
+        sendBtn.setTextColor(Ui.sub(act));
+
+        final TaskAgentClient.Refs refs = new TaskAgentClient.Refs();
+        JSONObject req = new JSONObject();
+        try {
+            store.load();
+            req.put("tasks", TaskAgentClient.buildTaskList(store, taskId, refs, 40));
+            int cur = taskId == null ? -1 : refs.refOf(taskId);
+            req.put("currentRef", cur > 0 ? (Object) cur : JSONObject.NULL);
+            req.put("today", TaskItem.today());
+            req.put("now", new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+                    .format(new java.util.Date()));
+            req.put("lang", en() ? "en" : "zh");
+            JSONArray hist = new JSONArray();
+            int from = Math.max(0, msgs.size() - 10);
+            for (int i = from; i < msgs.size(); i++) {
+                ChatStore.Msg m = msgs.get(i);
+                if (m.text == null || m.text.trim().isEmpty()) continue;
+                if (!"user".equals(m.role) && !"assistant".equals(m.role)) continue;
+                JSONObject o = new JSONObject();
+                o.put("role", m.role);
+                o.put("content", m.text);
+                hist.put(o);
+            }
+            req.put("messages", hist);
+        } catch (Exception e) {
+            msgCol.removeView(live);
+            streaming = false;
+            streamCloud(text);
+            return;
+        }
+        final String userText = text;
+        TaskAgentClient.propose(act, req, new TaskAgentClient.Callback() {
+            @Override public void onProposal(String modelId, String reply, JSONObject proposal) {
+                String normalized = null;
+                try {
+                    // ref → 真实 taskId；映射不上（理论上 Agent 已校验过）就不收
+                    if (proposal.has("ref")) {
+                        String id = refs.idOf(proposal.optInt("ref", -1));
+                        proposal.remove("ref");
+                        if (id != null) proposal.put("taskId", id);
+                    }
+                    // 再过一遍本地既有校验（目标存在、标题非空、批量规范化）
+                    normalized = normalizeProposal("task", proposal.toString());
+                } catch (Exception ignored) { }
+                if (normalized == null) {
+                    TimerState.logEvent(act, "任务 Agent 提案本地校验未过，退回聊天通道");
+                    retreat("local_invalid");
+                    return;
+                }
+                String body = reply == null ? "" : reply.trim();
+                if (body.isEmpty()) body = en() ? "Here is my suggestion:" : "我的建议在这张卡里：";
+                land(modelId, body, normalized);
+            }
+            @Override public void onClarify(String modelId, String reply) {
+                // 目标找不到/指代不清：只回一句反问、不出卡，也不退回老通道（老通道正是会乱出/不出卡的那条）
+                land(modelId, reply.trim(), null);
+            }
+            private void land(String modelId, String body, String proposalJson) {
+                streaming = false;
+                sendBtn.setTextColor(Ui.accent(act));
+                msgCol.removeView(live);
+                lastModelId = modelId;
+                if (modelId != null && !modelId.isEmpty()) {
+                    modelLine.setText((en() ? "Current model: " : "当前模型：") + modelId);
+                }
+                ChatStore.Msg am = new ChatStore.Msg("assistant", body);
+                if (proposalJson != null) {
+                    am.proposal = proposalJson;
+                    am.propKind = "task";
+                    am.propState = ChatStore.PROP_PENDING;
+                }
+                msgs.add(am);
+                trimHistory();
+                saveHistory();
+                renderAll();
+                afterStreamEnd();
+                AvatarState.replyArrived();
+            }
+            @Override public void onNotTask(String modelId) { retreat("not_task"); }
+            @Override public void onFallback(String why) {
+                TimerState.logEvent(act, "任务 Agent 未出卡（" + why + "），退回聊天通道");
+                retreat(why);
+            }
+            private void retreat(String why) {
+                msgCol.removeView(live);
+                streaming = false;
+                streamCloud(userText);
+            }
+        });
+    }
+
+    /** 老的云端流式回复本体（chat-proxy，正文里可能带 knowdo-* 围栏提案）。 */
+    private void streamCloud(String text) {
         // 流式占位：先放一个空的回复视图，增量到了整段替换
         final TextView live = new TextView(act);
         live.setText("…");
@@ -1881,7 +1993,9 @@ public class ChatPanel {
         return out.toString();
     }
 
-    /** 提案 JSON 校验＋规范化：不合法返回 null（当普通回复收，代码块原文也不展示）。 */
+    /** 提案 JSON 校验＋规范化：不合法返回 null（当普通回复收，代码块原文也不展示）。
+     *  同一份合同的另一半在 supabase/functions/task-agent/contract.ts（validateArgs）：
+     *  这里与 normalizeBatch/applyFieldsTo 的字段口径改了，那边要同步改，反之亦然。 */
     private String normalizeProposal(String kind, String json) {
         JSONObject p = parseProposalJson(json);
         if (p == null) return null;
