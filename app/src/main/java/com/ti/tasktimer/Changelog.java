@@ -36,6 +36,20 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22101 = new Entry("v2.21.1", "2026-12-05");
+        e22101.add(new Group(s("修复", "Fixed"),
+                s("聊天建任务换新通道——判成要动任务的话先走结构化任务 Agent 出卡，出不了卡会自动退回原来的聊天方式，不再出现说了没反应",
+                  "Creating tasks in chat goes through a new channel: anything that reads as a task action first goes to a structured task agent that returns a proper proposal card, and if no card can be produced it falls back to the previous chat path automatically — no more saying it and hearing nothing back"),
+                s("要改或删的任务找不到时，小王阳明会反问一句是哪件，不乱猜",
+                  "When the task you want to change or delete cannot be found, Xiao Wang Yangming asks which one you mean instead of guessing"),
+                s("删除任务收紧，必须明确指到哪一件才出卡",
+                  "Deleting a task is stricter now: a card is only produced when the exact task is clearly identified")));
+        e22101.why = s("之前聊天里建任务会偶发不出卡、说了跟没说一样，这版从协议层把出卡做扎实",
+                "Creating tasks in chat used to fail silently now and then — said, and nothing happened; this release makes card production solid at the protocol level");
+        e22101.tryIt = s("在任意聊天里说「帮我新建一个任务：明早九点跑步 30 分钟」，看是否直接出提案卡；再对着某个任务说「给它加 15 分钟」试改时长",
+                "In any chat, say create a new task for me: run tomorrow at 9 for 30 minutes, and watch for a proposal card right away; then, on some task, say add 15 minutes to it and try changing its duration");
+        out.add(e22101);
+
         Entry e22100 = new Entry("v2.21.0", "2026-12-04");
         e22100.add(new Group(s("新功能", "New"),
                 s("任务到点弹出的检查页，整页变成了一个聊天室：在聊哪个任务写在最上面，聊天记录全都在、能一直往上翻；加时钮排在输入框上方（点之前照旧先问一句动机），红色大钮「做完了，做下一个任务」钉在最下面",
