@@ -37,6 +37,7 @@ public final class BigOverlay {
     public static final String KEY_START = "start";
     public static final String KEY_THANKS = "thanks";
     public static final String KEY_GUARD = "guard";
+    public static final String KEY_PATROL = "patrol";
 
     public static final int PRI_CHECK = 40;
     public static final int PRI_ALARM = 35;
@@ -49,6 +50,9 @@ public final class BigOverlay {
     public static final int PRI_THANKS = 10;
     public static final int PRI_BLOCK = 30;
     public static final int PRI_IDLE = 20;
+    // 后台分神巡查提醒：比空档催促低（催促是「没事做」的主动拉人，巡查只是
+    // 提醒一句），比致谢高；不抢守卫问询/检查页/盖屏这些必须先答的页
+    public static final int PRI_PATROL = 15;
 
     public interface Content {
         /** 每次出窗时现建内容视图（壳负责装入通用内容盒并撑满）。 */
@@ -287,6 +291,29 @@ public final class BigOverlay {
 
     public static void dismissGuard(Context c) {
         if (isWanted(KEY_GUARD)) dismiss(c, KEY_GUARD);
+    }
+
+    private static PatrolOverlay sPatrol;
+
+    /**
+     * 分神巡查提醒大窗（BgPatrol 触发时调）：出窗条件与 requestIdle 同口径
+     * （悬浮窗开着、有悬浮权限、亮屏未锁、本应用页面不在前台）。返回
+     * true＝已由大窗接管（已出窗或已排队）；false＝这一轮不弹（BgPatrol
+     * 据此不计冷却，下一轮再看）。提醒话由 BgPatrol 先生成好经 prepare 传入。
+     */
+    public static boolean requestPatrol(Context c, String message, String detail) {
+        if (!FloatingWindow.enabled(c)) return false;
+        if (!AlertHelper.canDrawOverlays(c)) return false;
+        if (!screenUsable(c)) return false;
+        if (KnowDoApp.ownActivityVisible()) return false;
+        if (sPatrol == null) sPatrol = new PatrolOverlay();
+        sPatrol.prepare(message, detail);
+        request(c, KEY_PATROL, PRI_PATROL, sPatrol);
+        return true;
+    }
+
+    public static void dismissPatrol(Context c) {
+        if (isWanted(KEY_PATROL)) dismiss(c, KEY_PATROL);
     }
 
     // ---------------- 每秒节拍（FloatService 调） ----------------

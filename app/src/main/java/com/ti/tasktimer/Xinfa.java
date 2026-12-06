@@ -10,6 +10,10 @@ import android.content.SharedPreferences;
  * 分神联动）、真锁软件、云端同步都不在本版。编辑只存本地
  * SharedPreferences（xinfa_prefs），不上云。
  *
+ * 例外（后台分神巡查版）：「分神提醒」（id=distract）已接真触发——
+ * BgPatrol 每半小时巡查、过线时按本条现行正文请 AI 生成提醒话弹大窗。
+ * 开关存 on_<id>（默认开），关了巡查不弹。其余条目仍是 demo。
+ *
  * 正文是用户 2026-11-28 逐字给定的话，语音转写存疑处照录不改。
  */
 public final class Xinfa {
@@ -37,7 +41,8 @@ public final class Xinfa {
         new Item("distract",
             "分神提醒", "Distraction reminder",
             "分神时，提醒我回到动机至善", "When I drift, call me back to a pure motive",
-            "每当我分神的时候", "Whenever I get distracted",
+            "每半小时后台巡查：近半小时主线占比不到一半，或被判分神落段两次以上时",
+            "Every 30 min in the background: when the last half hour is mostly off-track, or drift was flagged twice or more",
             "你有没有做到动机至善，自心了无",
             false),
         new Item("preclass",
@@ -95,6 +100,15 @@ public final class Xinfa {
 
     public static boolean lockApps(Context c, Item it) {
         return prefs(c).getBoolean("lock_" + it.id, it.lockDefault);
+    }
+
+    /** 条目启用开关（默认开）：目前只有「分神提醒」的真触发读它，关了巡查不弹。 */
+    public static boolean isOn(Context c, Item it) {
+        return prefs(c).getBoolean("on_" + it.id, true);
+    }
+
+    public static void setOn(Context c, Item it, boolean on) {
+        prefs(c).edit().putBoolean("on_" + it.id, on).apply();
     }
 
     public static void save(Context c, Item it, String body, String trigger, boolean lock) {

@@ -158,6 +158,26 @@ public class XinfaActivity extends Activity {
         trigIn.setHintTextColor(Ui.sub(this));
         col.addView(trigIn);
 
+        // 「分神提醒」已接真触发（后台分神巡查）：多一行启用开关，关了巡查不弹
+        if ("distract".equals(it.id)) {
+            LinearLayout onRow = new LinearLayout(this);
+            onRow.setOrientation(LinearLayout.HORIZONTAL);
+            onRow.setGravity(Gravity.CENTER_VERTICAL);
+            onRow.setPadding(0, dp(16), 0, 0);
+            TextView onLabel = tv(Strings.xinfaOnLabel(), 16, Ui.text(this));
+            onLabel.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            onRow.addView(onLabel);
+            final Switch onSw = new Switch(this);
+            onSw.setChecked(Xinfa.isOn(this, it));
+            onSw.setOnCheckedChangeListener((v, checked) -> Xinfa.setOn(XinfaActivity.this, it, checked));
+            onRow.addView(onSw);
+            col.addView(onRow);
+            TextView onNote = tv(Strings.xinfaOnNote(), 12, Ui.sub(this));
+            onNote.setPadding(0, dp(4), 0, 0);
+            col.addView(onNote);
+        }
+
         LinearLayout lockRow = new LinearLayout(this);
         lockRow.setOrientation(LinearLayout.HORIZONTAL);
         lockRow.setGravity(Gravity.CENTER_VERTICAL);

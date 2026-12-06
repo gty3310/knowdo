@@ -565,6 +565,11 @@ public final class Strings {
     public static String xinfaTriggerLabel() { return s("触发时机", "When it fires"); }
     public static String xinfaLockLabel() { return s("到点锁软件", "Lock apps when it fires"); }
     public static String xinfaLockNote() { return s("只是示意开关，demo 不真锁", "Just a demo switch — nothing is really locked yet"); }
+    public static String xinfaOnLabel() { return s("启用这条心法", "Enable this one"); }
+    public static String xinfaOnNote() { return s("已接真触发：关掉后，半小时巡查不再弹提醒", "Live trigger: turn it off and the half-hour patrol stops popping reminders"); }
+    public static String patrolDoingRight() { return s("我在做正事", "I am on task"); }
+    public static String patrolGotIt() { return s("知道了", "Got it"); }
+    public static String patrolFallback() { return s("不要分神了，你应该把主要的精力都花在修身上", "No more drifting — put your main energy back into your practice"); }
     public static String xinfaSave() { return s("保存", "Save"); }
     public static String xinfaSaved() { return s("已存到本机", "Saved on this device"); }
     public static String xinfaDemoTag() { return s("演示 · 到点时它会这样出现", "Preview · this is how it will appear"); }
