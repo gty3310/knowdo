@@ -59,7 +59,7 @@ jobs:
           全文用简体中文，总长控制在 40000 字符以内。不要输出代码全文，只写设计；关键处可给方法签名级别的示意。
           EOF
           cat BRIEF.md ISSUES.md > PROMPT.md
-          gemini -y -m "${{ inputs.model }}" -p "$(cat PROMPT.md)" > design.md 2>gemini.err || (tail -80 gemini.err; exit 1)
+          gemini -y --skip-trust -m "${{ inputs.model }}" -p "$(cat PROMPT.md)" > design.md 2>gemini.err || (tail -80 gemini.err; exit 1)
           wc -c design.md
       - name: Post design to first issue, pointer to the rest
         env:
