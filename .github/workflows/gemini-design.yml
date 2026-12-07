@@ -1,0 +1,82 @@
+name: Gemini Design
+
+on:
+  workflow_dispatch:
+    inputs:
+      issues:
+        description: "Issue numbers, space separated (design targets, first gets the full design)"
+        required: true
+        default: "15 16"
+      model:
+        description: "Gemini model id"
+        required: false
+        default: "gemini-3-pro-preview"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  design:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Gemini CLI
+        run: npm install -g @google/gemini-cli
+      - name: Fetch issue bodies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          : > ISSUES.md
+          for n in ${{ inputs.issues }}; do
+            echo "# Issue #$n" >> ISSUES.md
+            gh issue view "$n" --json title,body --jq '"## \(.title)\n\n\(.body)"' >> ISSUES.md
+            echo >> ISSUES.md
+          done
+          wc -c ISSUES.md
+      - name: Run Gemini design pass
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          cat > BRIEF.md <<'EOF'
+          你是一名资深 Android 工程师，为这个仓库（知行 KnowDo，原生 Android Java/Views）做实现设计。只做设计，不改任何代码，不提交任何文件，最后把设计稿全文输出到 stdout。
+
+          先读仓库根目录的 AGENTS.md（红线与口径都在里面），再读下面附的 GitHub issue 全文，然后用工具实际查代码，重点至少覆盖：MotiveGate、TimerState 与 extend 的全部调用点（先 grep）、CheckOverlay、CalendarPanel、MainActivity 的加时路径、FloatingWindow 悬浮窗加时、DayAccount.compute 的签名与返回、Rollover 的逻辑日口径、zhi_events 的写入方式、Strings.java 的文案组织。
+
+          两个 issue 共用同一个加时入口，必须出一份合并设计，内容包括：
+          1. 实施顺序：先做哪个、为什么；共享入口怎么切分才不互相踩
+          2. 统一后的加时流程图（从任一入口触发到落账的完整步骤，含动机门、说下一步、容量检查、选时长的先后）
+          3. 数据设计：加时计数（任务 id × 逻辑日）存哪、什么形状、本地先行与同步口径；新事件的 kind 与字段；全部不改既有数据形状、不动红线文件的口径
+          4. 每个 issue 的改动文件清单（新建/修改分开，写清每个文件改什么、职责边界）
+          5. 容量检查的接入点清单（新建任务的全部路径，含聊天提案卡应用与批量卡）与判定流程
+          6. 需要新增的 Strings 文案键清单（中文文案草案，守卫/检查类页面不用句号收尾）
+          7. 验收对照表：逐条对应两个 issue 的验收 checkbox，写明每条怎么测
+          8. 风险与待拍板点：你拿不准、或与 issue 口径可能冲突的地方，单独列出，不要自行拍板
+
+          全文用简体中文，总长控制在 40000 字符以内。不要输出代码全文，只写设计；关键处可给方法签名级别的示意。
+          EOF
+          cat BRIEF.md ISSUES.md > PROMPT.md
+          gemini -y -m "${{ inputs.model }}" -p "$(cat PROMPT.md)" > design.md 2>gemini.err || (tail -80 gemini.err; exit 1)
+          wc -c design.md
+      - name: Post design to first issue, pointer to the rest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -- ${{ inputs.issues }}
+          first=$1; shift
+          { echo "## Gemini 设计稿（经 GitHub Action 生成，待 Muse 复核）"; echo; cat design.md; } > comment.md
+          gh issue comment "$first" --body-file comment.md
+          for n in "$@"; do
+            gh issue comment "$n" --body "合并设计稿已发在 #$first（两个 issue 共用加时入口、一并设计、顺序实施）。本条为指针，全文见 #$first 的 Gemini 设计评论。"
+          done
+      - name: Upload design artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemini-design
+          path: |
+            design.md
+            gemini.err
