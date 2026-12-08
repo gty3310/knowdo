@@ -10,7 +10,7 @@ on:
       model:
         description: "Claude model id"
         required: false
-        default: "claude-opus-4-5"
+        default: "claude-opus-5-5"
 
 permissions:
   contents: read
