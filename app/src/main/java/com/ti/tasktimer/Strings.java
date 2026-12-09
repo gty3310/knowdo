@@ -603,7 +603,7 @@ public final class Strings {
     public static String bedtimeChangeOnce(int max) { return s("改一次（最多推 " + max + " 分钟，改完不能再改）", "Change once (up to " + max + " min, final)"); }
     public static String bedtimeChangeOk() { return s("定了，不再改", "Final, no more changes"); }
     public static String bedtimeLockHead(String t) { return s("该睡了 · " + t, "Time to sleep · " + t); }
-    public static String bedtimeAllowNote() { return s("微信聊天、微信通话和电话仍可用", "WeChat chats, WeChat calls and phone calls still work"); }
+    public static String bedtimeAllowNote() { return s("微信聊天、微信通话、电话和闹钟仍可用", "WeChat chats and calls, phone calls and the alarm clock still work"); }
     public static String bedtimeLockScreen() { return s("锁屏去睡", "Lock and sleep"); }
     public static String bedtimeOpenWechat() { return s("回微信急事", "Urgent WeChat"); }
     public static String bedtimeLogSet(String t) { return s("到点睡觉：今晚定在 " + t, "Bedtime: tonight set to " + t); }

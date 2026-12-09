@@ -75,6 +75,9 @@ public class BedtimeRulesTest {
         assertFalse(BedtimeRules.allowed("com.tencent.mm", "com.tencent.mm.plugin.appbrand.ui.AppBrandUI"));
         assertTrue(BedtimeRules.allowed("com.google.android.dialer", null));
         assertTrue(BedtimeRules.allowed("com.android.incallui", null));
+        assertTrue(BedtimeRules.allowed("com.google.android.deskclock", null));
+        assertTrue(BedtimeRules.allowed("com.android.deskclock", null));
+        assertTrue(BedtimeRules.allowed("com.sec.android.app.clockpackage", null));
         assertFalse(BedtimeRules.allowed("com.android.settings", null));
         assertFalse(BedtimeRules.allowed("com.google.android.apps.nexuslauncher", null));
         assertFalse(BedtimeRules.allowed("com.ss.android.ugc.aweme", null));

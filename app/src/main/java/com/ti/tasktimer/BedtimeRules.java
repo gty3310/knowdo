@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * - 「到早上 6:00 解除」/「早上六点解除」：锁到几点（默认 06:00）
  * 认不出的那一条退回默认值；英文界面的文字暂不解析。
  *
- * 放行名单不从文字读、写死在代码里（安全底线）：微信聊天与微信通话、系统电话。微信里的视频号、
+ * 放行名单不从文字读、写死在代码里（安全底线）：微信聊天与微信通话、系统电话、时钟闹钟。微信里的视频号、
  * 公众号文章、朋友圈、小程序不算放行。
  *
  * 纯 Java，无 Android 依赖，可在 JVM 上单测。
@@ -152,6 +152,14 @@ public final class BedtimeRules {
         return c.endsWith("ui") || c.contains("activity");
     }
 
+    /** 时钟/闹钟（睡前要定早上的闹钟）。 */
+    static boolean isClockPkg(String pkg) {
+        if (pkg == null) return false;
+        String p = pkg.toLowerCase();
+        return p.contains("deskclock") || p.endsWith(".clock") || p.contains(".clock.")
+                || p.contains("alarmclock") || p.contains("clockpackage");
+    }
+
     /** 系统电话相关的包（拨号、来电界面、通话服务、紧急呼叫）。 */
     static boolean isPhonePkg(String pkg) {
         if (pkg == null) return false;
@@ -165,7 +173,7 @@ public final class BedtimeRules {
      */
     static boolean allowed(String pkg, String wechatCls) {
         if (pkg == null) return false;
-        if (isPhonePkg(pkg)) return true;
+        if (isPhonePkg(pkg) || isClockPkg(pkg)) return true;
         if (WECHAT.equals(pkg)) return !wechatPageBlocked(wechatCls);
         return false;
     }
