@@ -66,10 +66,16 @@ public final class Xinfa {
             true),
         new Item(WechatVideoWatch.XINFA_ID,
             "一次只看一个", "One video at a time",
-            "刷视频号、看公众号时，每一个都先问我一下", "In WeChat Channels and official-account articles, ask me before each one",
-            "在微信里打开视频号或公众号文章时；在视频号里每划到一个新视频（连续 90 秒没问过也再问）",
-            "When I open WeChat Channels or an official-account article; on every new video swiped to in Channels (and again after 90 s without asking)",
-            "看一个视频就是一个视频。每看完一个，先问问自己：还要再看下一个吗？",
+            "刷视频号、看公众号时，每一个都先问我：重要，还是只是想看看", "In WeChat Channels and articles, ask me each time: important, or just looking?",
+            "在微信里打开视频号或公众号文章时问；每划到一个新视频都问，90 秒没问过也再问。"
+                + "朋友发来的、搜出来的视频，第一个直接放行。"
+                + "连续 2 次「只是想看看」，或连着 3 个不到 10 秒就划走：亮出看了几个、多久，等 5 秒才能继续。"
+                + "这一趟连刷满 10 分钟，或正在计时做事：先呼吸 10 秒，要继续得写一句「我要看这个，因为……」",
+            "When I open WeChat Channels or an official-account article; on every new video, and again after 90 s without asking. "
+                + "A video a friend sent or I searched for plays its first one freely. "
+                + "After 2 \"just looking\" in a row, or 3 videos skipped in under 10 s: show the count and time, wait 5 s. "
+                + "After 10 minutes in one go, or while a task timer runs: breathe 10 s first, then write \"I'm watching this because…\" to go on",
+            "看一个视频就是一个视频。每看完一个，先问问自己：这个对我重要吗，还是只是想看看？",
             false),
     };
 

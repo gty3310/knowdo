@@ -567,14 +567,32 @@ public final class Strings {
     public static String xinfaLockNote() { return s("只是示意开关，demo 不真锁", "Just a demo switch — nothing is really locked yet"); }
     public static String xinfaOnLabel() { return s("启用这条心法", "Enable this one"); }
     public static String xinfaOnNote() { return s("已接真触发：关掉后，半小时巡查不再弹提醒", "Live trigger: turn it off and the half-hour patrol stops popping reminders"); }
-    // 心法「一次只看一个」（WechatVideoWatch）
-    public static String oneVideoOnNote() { return s("已接真触发：需开着知行的无障碍服务；在微信视频号里每划到一个新视频、每点开一篇公众号文章，都先盖一张卡问你。关掉就不问", "Live trigger: needs KnowDo's accessibility service on. Every new video in WeChat Channels and every official-account article gets a full-screen ask first. Turn off to stop"); }
-    public static String oneVideoHeadFinder(int n) { return s("视频号 · 这是第 " + n + " 个视频", "Channels · video #" + n); }
+    // 心法「一次只看一个」（WechatVideoWatch / OneVideoRules）
+    public static String oneVideoOnNote() { return s("已接真触发：需开着知行的无障碍服务。上面「触发时机」就是检测规则——改里面的数字或删掉某句，存下就按新的来", "Live trigger: needs KnowDo's accessibility service on. The trigger text above is the rule set: change a number or delete a sentence, save, and detection follows"); }
+    public static String oneVideoHeadEntry() { return s("视频号 · 你来是为了看什么", "Channels · what did you come for"); }
+    public static String oneVideoHeadFinder(int n) { return s("视频号 · 第 " + n + " 个视频", "Channels · video #" + n); }
+    public static String oneVideoHeadMid() { return s("你可能在刷了", "You may be scrolling"); }
+    public static String oneVideoHeadHeavy() { return s("先停一下", "Pause first"); }
     public static String oneVideoHeadArticle() { return s("公众号 · 新的一篇", "Official account · a new article"); }
+    public static String oneVideoStats(int n, int min, int avgS) { return s("这一趟已看 " + n + " 个 · " + min + " 分钟 · 平均 " + avgS + " 秒一个", "This run: " + n + " videos · " + min + " min · " + avgS + " s each"); }
+    public static String oneVideoAsk() { return s("这个视频对你重要吗", "Does this video matter to you"); }
+    public static String oneVideoAskArticle() { return s("这篇对你重要吗", "Does this article matter to you"); }
+    public static String oneVideoImportant() { return s("重要", "It matters"); }
+    public static String oneVideoJustLook() { return s("只是想看看", "Just looking"); }
     public static String oneVideoBack() { return s("回去做正事", "Back to what matters"); }
-    public static String oneVideoStay() { return s("就看这一个", "Just this one"); }
-    public static String oneVideoStayArticle() { return s("就读这一篇", "Just this one"); }
+    public static String oneVideoBreath(int left) { return s("跟着呼吸 · 还有 " + left + " 秒", "Breathe with it · " + left + " s"); }
+    public static String oneVideoBreathDone() { return s("要继续，写一句为什么", "To go on, write why"); }
+    public static String oneVideoReasonHint() { return s("我要看这个，因为……", "I'm watching this because…"); }
+    public static String oneVideoReasonGo() { return s("继续看", "Go on"); }
+    public static String oneVideoLogSession(int min, int n, int imp, int look) { return s("视频号：一趟 " + min + " 分钟，" + n + " 个（重要 " + imp + " / 只是想看看 " + look + "）", "Channels: " + min + " min, " + n + " videos (matters " + imp + " / just looking " + look + ")"); }
+    public static String oneVideoLogReason(String r) { return s("视频号继续看：" + r, "Channels, kept watching: " + r); }
+    public static String oneVideoToday(int total, int imp, int look, int longest, String at) { return s("今天 " + total + " 个：重要 " + imp + "，只是想看看 " + look + (longest > 0 ? "；最长一趟 " + longest + " 分钟（" + at + " 开始）" : ""), "Today " + total + ": matters " + imp + ", just looking " + look + (longest > 0 ? "; longest run " + longest + " min (from " + at + ")" : "")); }
     public static String oneVideoDiag(int asked, String classes) { return s("累计问过 " + asked + " 次。最近见到的微信窗口（核对用，新的在上）：\n" + classes, "Asked " + asked + " times so far. Recent WeChat windows (for checking, newest first):\n" + classes); }
+    public static String oneVideoRulesLabel() { return s("现在生效：", "In effect: "); }
+    public static String oneVideoRulesSummary(boolean pass, int reask, int look, int fastN, int fastS, int wait, int heavy, boolean timer, int breath) {
+        return s((pass ? "朋友发来/搜出来的第一个放行" : "每个都问") + " · " + reask + " 秒没问再问 · 中档：连续 " + look + " 次只是想看看或连着 " + fastN + " 个不到 " + fastS + " 秒，等 " + wait + " 秒 · 重档：满 " + heavy + " 分钟" + (timer ? "或计时中" : "") + "，呼吸 " + breath + " 秒",
+                 (pass ? "first shared/searched video free" : "ask every one") + " · re-ask after " + reask + " s · mid: " + look + " just-looking or " + fastN + " under " + fastS + " s, wait " + wait + " s · heavy: " + heavy + " min" + (timer ? " or timer on" : "") + ", breathe " + breath + " s");
+    }
     public static String patrolDoingRight() { return s("我在做正事", "I am on task"); }
     public static String patrolGotIt() { return s("知道了", "Got it"); }
     public static String patrolFallback() { return s("不要分神了，你应该把主要的精力都花在修身上", "No more drifting — put your main energy back into your practice"); }

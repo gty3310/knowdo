@@ -178,6 +178,18 @@ public class XinfaActivity extends Activity {
             onNote.setPadding(0, dp(4), 0, 0);
             col.addView(onNote);
             if (oneVideo) {
+                // 改「触发时机」文字＝改检测逻辑：边打字边显示现在生效的规则
+                final TextView rulesNow = tv(Strings.oneVideoRulesLabel()
+                        + OneVideoRules.parse(trigIn.getText().toString()).summary(), 12, Ui.text(this));
+                rulesNow.setPadding(0, dp(8), 0, 0);
+                col.addView(rulesNow);
+                trigIn.addTextChangedListener(new android.text.TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                    @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                    @Override public void afterTextChanged(android.text.Editable s) {
+                        rulesNow.setText(Strings.oneVideoRulesLabel() + OneVideoRules.parse(s.toString()).summary());
+                    }
+                });
                 TextView diag = tv(WechatVideoWatch.diagText(this), 11, Ui.sub(this));
                 diag.setPadding(0, dp(8), 0, 0);
                 diag.setTextIsSelectable(true);

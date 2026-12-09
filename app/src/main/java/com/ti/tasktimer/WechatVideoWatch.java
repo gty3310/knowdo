@@ -14,25 +14,38 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
  * 心法「一次只看一个」（id=one_video）的真触发：在微信里刷视频号、看公众号时，
- * 「看一个视频就是一个视频」——每划到一个新视频、每点开一篇公众号文章，都先盖一张卡问一下。
+ * 「看一个视频就是一个视频」——每个视频都先问一句「重要，还是只是想看看」，
+ * 不靠禁止，靠让每一次看都成为自己的一个决定；越像在刷，拦得越重，但重要的始终能看。
  *
  * 判断方式（启发式，依赖微信版本，需真机核对）：
  * - 微信（com.tencent.mm）窗口切换时看 Activity 类名：含 finder → 视频号；
  *   含 webviewui / tmplwebview → 公众号文章（也可能是普通链接网页，按文章算）。
+ * - 入口：进视频号前一屏是聊天（chatting）或搜一搜（fts/search）→ 带着目的来，第一个视频直接放行；
+ *   从发现页等其它地方进 → 随便划进来，一进来先问「你来是为了看什么」。
  * - 在视频号里收到滚动事件：列表项序号变了就算新视频；拿不到序号时，两次滚动隔 2 秒以上算一个。
- * - 在视频号/文章里时每 3 秒快速巡查一次前台；离开微信就收工。就算没划，连续 90 秒没问过也再问一次
- *   （视频号会自动播下一个）。
- * - 最近见到的微信窗口类名留在 prefs（diag），心法编辑页能看到，方便真机上核对规则对不对。
+ *   每 3 秒巡查一次前台，离开微信就收工；90 秒没问过也再问（视频号会自动播下一个）。
  *
- * 问卡用 TYPE_ACCESSIBILITY_OVERLAY，挂在无障碍服务名下，不需要额外悬浮窗权限；
- * 卡片盖满屏、挡住滑动，必须二选一：「回去做正事」→ 回桌面；「就看这一个」→ 收卡，下个视频再问。
- * 只看类名和滚动序号，不读屏幕文字、不截图、不上传。
+ * 三档（数字不写死：从心法「触发时机」文字里读，见 OneVideoRules；下面是默认值）：
+ * - 轻：问「这个视频对你重要吗」——重要 / 只是想看看 / 回去做正事。
+ * - 中：连续两次选「只是想看看」，或连着 3 个视频都不到 10 秒就划走（快划＝在找刺激）：
+ *   亮出已看个数、时长、平均几秒一个，前两个按钮要等 5 秒才能点。
+ * - 重：这一趟连刷满 10 分钟，或正在计时做事：先跟着呼吸 10 秒，之后要继续得写一句
+ *   「我要看这个，因为……」；「回去做正事」任何时候都能点。
+ *
+ * 每次的选择按逻辑日计数（重要 / 只是想看看 / 最长一趟），每趟结束和每条「因为……」写进使用记录，
+ * 心法编辑页能看到今天的小结，用于事后复盘。
+ *
+ * 问卡用 TYPE_ACCESSIBILITY_OVERLAY，挂在无障碍服务名下，不需要额外悬浮窗权限；卡片盖满屏、挡住滑动。
+ * 只看类名和滚动序号，不读屏幕文字、不截图、不上传；数据只存本机。
  */
 public final class WechatVideoWatch {
 
@@ -40,14 +53,26 @@ public final class WechatVideoWatch {
     static final String WECHAT = "com.tencent.mm";
 
     private static final int NONE = 0, FINDER = 1, ARTICLE = 2;
+    static final int LIGHT = 0, MID = 1, HEAVY = 2;
     private static final long POLL_MS = 3000;
-    private static final long REASK_MS = 90_000;
     private static final long SCROLL_GAP_MS = 2000;
+    private static final int REASON_MIN_CHARS = 4;
     private static final int DIAG_MAX = 15;
 
-    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static Handler mainH;
+
+    private static Handler main() {
+        if (mainH == null) mainH = new Handler(Looper.getMainLooper());
+        return mainH;
+    }
     private static int mode = NONE;
+    private static boolean purposeful = false;
+    private static String lastScreen = "";
+    private static long sessionStart = 0;
     private static int videoCount = 0;
+    private static int sessionImportant = 0, sessionJustLook = 0;
+    private static int fastStreak = 0, justLookStreak = 0;
+    private static long videoStartAt = 0;
     private static int lastIndex = -1;
     private static long lastAskAt = 0;
     private static long lastScrollAt = 0;
@@ -58,6 +83,12 @@ public final class WechatVideoWatch {
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("wechat_watch", Context.MODE_PRIVATE);
+    }
+
+    /** 当前规则：从心法「触发时机」文字读出（用户改文字＝改逻辑）。 */
+    static OneVideoRules rules(Context c) {
+        Xinfa.Item it = Xinfa.byId(XINFA_ID);
+        return it == null ? OneVideoRules.DEFAULT : OneVideoRules.of(Xinfa.trigger(c, it));
     }
 
     private static boolean enabled(Context c) {
@@ -75,6 +106,20 @@ public final class WechatVideoWatch {
         return looksLikeScreen ? NONE : -1;
     }
 
+    /** 纯函数：进视频号前一屏是聊天或搜一搜 → 带着目的来。 */
+    static boolean purposefulFrom(String prevScreen) {
+        if (prevScreen == null) return false;
+        String c = prevScreen.toLowerCase();
+        return c.contains("chatting") || c.contains("fts") || c.contains("search");
+    }
+
+    /** 纯函数：按这一趟的状态定档。 */
+    static int tierFor(OneVideoRules r, long sessionMs, boolean timerRunning, int fastStreak, int justLookStreak) {
+        if (sessionMs >= r.heavyMin * 60_000L || (timerRunning && r.heavyWhenTimer)) return HEAVY;
+        if (fastStreak >= r.fastStreak || justLookStreak >= r.justLookStreak) return MID;
+        return LIGHT;
+    }
+
     /** 由 KnowDoAccessibilityService.onAccessibilityEvent 调（主线程）。 */
     static void onEvent(AccessibilityService svc, AccessibilityEvent e) {
         if (e.getPackageName() == null) return;
@@ -89,6 +134,7 @@ public final class WechatVideoWatch {
                 int m = classify(cls);
                 if (m < 0) return;
                 enter(svc, m);
+                if (m != FINDER) lastScreen = cls;
             } else if (!ignorable(svc, pkg)) {
                 leave(svc);
             }
@@ -107,10 +153,7 @@ public final class WechatVideoWatch {
                 newVideo = now - lastScrollAt > SCROLL_GAP_MS && now - lastAskAt > SCROLL_GAP_MS;
             }
             lastScrollAt = now;
-            if (newVideo) {
-                videoCount++;
-                ask(svc);
-            }
+            if (newVideo) nextVideo(svc);
         }
     }
 
@@ -124,31 +167,82 @@ public final class WechatVideoWatch {
 
     private static void enter(AccessibilityService svc, int m) {
         int prev = mode;
-        mode = m;
-        if (m == NONE) { stopPolling(); hideCard(svc); return; }
-        startPolling(svc);
-        if (m == FINDER && prev != FINDER) {
-            videoCount = 1;
-            lastIndex = -1;
-            ask(svc);
-        } else if (m == ARTICLE) {
-            // 每次进入文章窗口算一篇
-            ask(svc);
+        if (m == NONE) {
+            // 在微信里回到聊天列表等：这一趟视频号/文章结束
+            if (prev != NONE) endSession(svc);
+            mode = NONE;
+            stopPolling();
+            hideCard(svc);
+            return;
         }
+        mode = m;
+        startPolling(svc);
+        long now = SystemClock.elapsedRealtime();
+        if (m == FINDER && prev != FINDER) {
+            purposeful = rules(svc).passPurposeful && purposefulFrom(lastScreen);
+            sessionStart = now;
+            videoCount = 1;
+            sessionImportant = 0;
+            sessionJustLook = 0;
+            fastStreak = 0;
+            justLookStreak = 0;
+            videoStartAt = now;
+            lastIndex = -1;
+            lastAskAt = now;
+            bumpDay(svc, "total");
+            // 朋友发来的、搜出来的：第一个直接放行；随便划进来的：先问来意
+            if (!purposeful) ask(svc, true);
+        } else if (m == ARTICLE) {
+            if (prev != ARTICLE && prev != FINDER) sessionStart = now;
+            bumpDay(svc, "total");
+            ask(svc, false);
+        }
+    }
+
+    /** 视频号里划到（或自动播到）下一个视频。 */
+    private static void nextVideo(AccessibilityService svc) {
+        long now = SystemClock.elapsedRealtime();
+        long dwell = now - videoStartAt;
+        if (dwell < rules(svc).fastS * 1000L) fastStreak++; else fastStreak = 0;
+        videoCount++;
+        videoStartAt = now;
+        bumpDay(svc, "total");
+        ask(svc, false);
     }
 
     private static void leave(Context c) {
         if (mode == NONE && card == null) return;
+        if (mode != NONE) endSession(c);
         mode = NONE;
         lastIndex = -1;
         stopPolling();
         hideCard(c);
     }
 
+    /** 一趟结束：记最长一趟，写一行使用记录。 */
+    private static void endSession(Context c) {
+        if (sessionStart <= 0) return;
+        long ms = SystemClock.elapsedRealtime() - sessionStart;
+        int min = (int) (ms / 60_000);
+        String day = Rollover.logicalToday(c);
+        SharedPreferences p = prefs(c);
+        if (min > p.getInt(day + "_longest", -1)) {
+            String at = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+                    .format(new java.util.Date(System.currentTimeMillis() - ms));
+            p.edit().putInt(day + "_longest", min).putString(day + "_longestAt", at).apply();
+        }
+        if (mode == FINDER) {
+            try {
+                TimerState.logEvent(c, Strings.oneVideoLogSession(min, videoCount, sessionImportant, sessionJustLook));
+            } catch (Exception ignored) { }
+        }
+        sessionStart = 0;
+    }
+
     private static void startPolling(final AccessibilityService svc) {
         if (polling) return;
         polling = true;
-        main.postDelayed(new Runnable() {
+        main().postDelayed(new Runnable() {
             @Override public void run() {
                 if (!polling) return;
                 if (mode == NONE || !enabled(svc)) { leave(svc); return; }
@@ -159,11 +253,10 @@ public final class WechatVideoWatch {
                 } catch (Exception ignored) { }
                 if (fg != null && !WECHAT.equals(fg) && !ignorable(svc, fg)) { leave(svc); return; }
                 if (mode == FINDER && card == null
-                        && SystemClock.elapsedRealtime() - lastAskAt > REASK_MS) {
-                    videoCount++;
-                    ask(svc);
+                        && SystemClock.elapsedRealtime() - lastAskAt > rules(svc).reaskS * 1000L) {
+                    nextVideo(svc);
                 }
-                main.postDelayed(this, POLL_MS);
+                main().postDelayed(this, POLL_MS);
             }
         }, POLL_MS);
     }
@@ -172,7 +265,33 @@ public final class WechatVideoWatch {
         polling = false;
     }
 
-    private static void ask(final AccessibilityService svc) {
+    private static void bumpDay(Context c, String key) {
+        String k = Rollover.logicalToday(c) + "_" + key;
+        SharedPreferences p = prefs(c);
+        p.edit().putInt(k, p.getInt(k, 0) + 1).apply();
+    }
+
+    /** 用户在卡上做了选择。important=true 是「重要」（或写了理由），false 是「只是想看看」。 */
+    private static void chose(AccessibilityService svc, boolean important, String reason) {
+        if (important) {
+            sessionImportant++;
+            justLookStreak = 0;
+            bumpDay(svc, "important");
+        } else {
+            sessionJustLook++;
+            justLookStreak++;
+            bumpDay(svc, "justlook");
+        }
+        if (reason != null && !reason.isEmpty()) {
+            try { TimerState.logEvent(svc, Strings.oneVideoLogReason(reason)); } catch (Exception ignored) { }
+        }
+        long now = SystemClock.elapsedRealtime();
+        lastAskAt = now;
+        videoStartAt = now; // 停留时间从收卡算起，不把读卡的时间算进「看了多久」
+        hideCard(svc);
+    }
+
+    private static void ask(final AccessibilityService svc, boolean entry) {
         lastAskAt = SystemClock.elapsedRealtime();
         if (card != null) return;
         Xinfa.Item it = Xinfa.byId(XINFA_ID);
@@ -181,14 +300,21 @@ public final class WechatVideoWatch {
         if (wm == null) return;
         prefs(svc).edit().putInt("asked_total", prefs(svc).getInt("asked_total", 0) + 1).apply();
 
+        final boolean finder = mode == FINDER;
+        boolean running = false;
+        try { running = TimerState.isRunning(svc); } catch (Exception ignored) { }
+        long sessionMs = SystemClock.elapsedRealtime() - sessionStart;
+        final OneVideoRules r = rules(svc);
+        final int tier = finder ? tierFor(r, sessionMs, running, fastStreak, justLookStreak) : LIGHT;
+
         LinearLayout root = new LinearLayout(svc);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
         root.setBackgroundColor(0xCC000000);
-        int pad = dp(svc, 24);
+        final int pad = dp(svc, 24);
         root.setPadding(pad, pad, pad, pad);
 
-        LinearLayout box = new LinearLayout(svc);
+        final LinearLayout box = new LinearLayout(svc);
         box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Ui.bg(svc));
@@ -196,56 +322,139 @@ public final class WechatVideoWatch {
         box.setBackground(bg);
         box.setPadding(pad, pad, pad, pad);
 
-        TextView head = new TextView(svc);
-        head.setText(mode == FINDER
-                ? Strings.oneVideoHeadFinder(videoCount)
-                : Strings.oneVideoHeadArticle());
-        head.setTextSize(14);
-        head.setTextColor(Ui.accent(svc));
-        box.addView(head);
+        String headText;
+        if (!finder) headText = Strings.oneVideoHeadArticle();
+        else if (tier == HEAVY) headText = Strings.oneVideoHeadHeavy();
+        else if (tier == MID) headText = Strings.oneVideoHeadMid();
+        else if (entry) headText = Strings.oneVideoHeadEntry();
+        else headText = Strings.oneVideoHeadFinder(videoCount);
+        box.addView(text(svc, headText, 14, Ui.accent(svc), 0));
 
-        TextView body = new TextView(svc);
-        body.setText(Xinfa.body(svc, it));
-        body.setTextSize(20);
-        body.setTextColor(Ui.text(svc));
-        body.setPadding(0, dp(svc, 12), 0, dp(svc, 20));
-        box.addView(body);
+        if (finder && tier != LIGHT) {
+            int min = (int) (sessionMs / 60_000);
+            int avg = videoCount > 1 ? (int) (sessionMs / 1000 / (videoCount - 1)) : 0;
+            box.addView(text(svc, Strings.oneVideoStats(videoCount - 1, min, avg), 13, Ui.sub(svc), dp(svc, 6)));
+        }
 
-        Button back = new Button(svc);
-        back.setText(Strings.oneVideoBack());
-        back.setAllCaps(false);
+        box.addView(text(svc, Xinfa.body(svc, it), 20, Ui.text(svc), dp(svc, 12)));
+
+        final Button back = button(svc, Strings.oneVideoBack());
         back.setOnClickListener(v -> {
             hideCard(svc);
             leave(svc);
             svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
         });
-        box.addView(back);
 
-        Button stay = new Button(svc);
-        stay.setText(mode == FINDER ? Strings.oneVideoStay() : Strings.oneVideoStayArticle());
-        stay.setAllCaps(false);
-        stay.setOnClickListener(v -> {
-            lastAskAt = SystemClock.elapsedRealtime();
-            hideCard(svc);
-        });
-        box.addView(stay);
+        boolean focusable = false;
+        if (tier == HEAVY) {
+            focusable = true;
+            final TextView breath = text(svc, Strings.oneVideoBreath(r.breathS), 16, Ui.text(svc), dp(svc, 16));
+            box.addView(breath);
+            final EditText reason = new EditText(svc);
+            reason.setHint(Strings.oneVideoReasonHint());
+            reason.setTextSize(16);
+            reason.setTextColor(Ui.text(svc));
+            reason.setHintTextColor(Ui.sub(svc));
+            reason.setVisibility(View.GONE);
+            box.addView(reason);
+            final Button go = button(svc, Strings.oneVideoReasonGo());
+            go.setEnabled(false);
+            go.setVisibility(View.GONE);
+            go.setOnClickListener(v -> chose(svc, true, reason.getText().toString().trim()));
+            reason.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void afterTextChanged(Editable s) {
+                    go.setEnabled(s.toString().trim().length() >= REASON_MIN_CHARS);
+                }
+            });
+            box.addView(back);
+            box.addView(go);
+            final View self = root;
+            final int[] left = {r.breathS};
+            main().postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (card != self) return;
+                    left[0]--;
+                    if (left[0] > 0) {
+                        breath.setText(Strings.oneVideoBreath(left[0]));
+                        main().postDelayed(this, 1000);
+                    } else {
+                        breath.setText(Strings.oneVideoBreathDone());
+                        reason.setVisibility(View.VISIBLE);
+                        go.setVisibility(View.VISIBLE);
+                    }
+                }
+            }, 1000);
+        } else {
+            box.addView(text(svc, finder ? Strings.oneVideoAsk() : Strings.oneVideoAskArticle(),
+                    15, Ui.sub(svc), 0));
+            final Button important = button(svc, Strings.oneVideoImportant());
+            important.setOnClickListener(v -> chose(svc, true, null));
+            final Button justLook = button(svc, Strings.oneVideoJustLook());
+            justLook.setOnClickListener(v -> chose(svc, false, null));
+            box.addView(important);
+            box.addView(justLook);
+            box.addView(back);
+            if (tier == MID) {
+                important.setEnabled(false);
+                justLook.setEnabled(false);
+                final View self = root;
+                final int[] left = {r.midWaitS};
+                important.setText(Strings.oneVideoImportant() + "  " + left[0]);
+                justLook.setText(Strings.oneVideoJustLook() + "  " + left[0]);
+                main().postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (card != self) return;
+                        left[0]--;
+                        if (left[0] > 0) {
+                            important.setText(Strings.oneVideoImportant() + "  " + left[0]);
+                            justLook.setText(Strings.oneVideoJustLook() + "  " + left[0]);
+                            main().postDelayed(this, 1000);
+                        } else {
+                            important.setText(Strings.oneVideoImportant());
+                            justLook.setText(Strings.oneVideoJustLook());
+                            important.setEnabled(true);
+                            justLook.setEnabled(true);
+                        }
+                    }
+                }, 1000);
+            }
+        }
 
         root.addView(box, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        int flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+        if (!focusable) flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT);
+                flags, PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.CENTER;
+        if (focusable) lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
         try {
             wm.addView(root, lp);
             card = root;
         } catch (Exception ignored) {
             card = null;
         }
+    }
+
+    private static TextView text(Context c, String s, int sp, int color, int topPad) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        t.setPadding(0, topPad, 0, dp(c, 8));
+        return t;
+    }
+
+    private static Button button(Context c, String s) {
+        Button b = new Button(c);
+        b.setText(s);
+        b.setAllCaps(false);
+        return b;
     }
 
     private static void hideCard(Context c) {
@@ -284,7 +493,11 @@ public final class WechatVideoWatch {
     static String diagText(Context c) {
         String d = prefs(c).getString("diag", "");
         int n = prefs(c).getInt("asked_total", 0);
-        return Strings.oneVideoDiag(n, d.isEmpty() ? "—" : d);
+        String day = Rollover.logicalToday(c);
+        SharedPreferences p = prefs(c);
+        String today = Strings.oneVideoToday(p.getInt(day + "_total", 0), p.getInt(day + "_important", 0),
+                p.getInt(day + "_justlook", 0), p.getInt(day + "_longest", 0), p.getString(day + "_longestAt", ""));
+        return today + "\n\n" + Strings.oneVideoDiag(n, d.isEmpty() ? "—" : d);
     }
 
     private static int dp(Context c, int v) {
