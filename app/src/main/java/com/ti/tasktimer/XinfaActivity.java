@@ -159,7 +159,8 @@ public class XinfaActivity extends Activity {
         col.addView(trigIn);
 
         // 「分神提醒」已接真触发（后台分神巡查）：多一行启用开关，关了巡查不弹
-        if ("distract".equals(it.id)) {
+        final boolean oneVideo = WechatVideoWatch.XINFA_ID.equals(it.id);
+        if ("distract".equals(it.id) || oneVideo) {
             LinearLayout onRow = new LinearLayout(this);
             onRow.setOrientation(LinearLayout.HORIZONTAL);
             onRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -173,9 +174,15 @@ public class XinfaActivity extends Activity {
             onSw.setOnCheckedChangeListener((v, checked) -> Xinfa.setOn(XinfaActivity.this, it, checked));
             onRow.addView(onSw);
             col.addView(onRow);
-            TextView onNote = tv(Strings.xinfaOnNote(), 12, Ui.sub(this));
+            TextView onNote = tv(oneVideo ? Strings.oneVideoOnNote() : Strings.xinfaOnNote(), 12, Ui.sub(this));
             onNote.setPadding(0, dp(4), 0, 0);
             col.addView(onNote);
+            if (oneVideo) {
+                TextView diag = tv(WechatVideoWatch.diagText(this), 11, Ui.sub(this));
+                diag.setPadding(0, dp(8), 0, 0);
+                diag.setTextIsSelectable(true);
+                col.addView(diag);
+            }
         }
 
         LinearLayout lockRow = new LinearLayout(this);

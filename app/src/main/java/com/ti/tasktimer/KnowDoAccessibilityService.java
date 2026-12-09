@@ -103,6 +103,7 @@ public class KnowDoAccessibilityService extends AccessibilityService {
     @Override
     public boolean onUnbind(Intent intent) {
         guardActive = false;
+        try { WechatVideoWatch.shutdown(this); } catch (Exception ignored) { }
         if (handler != null) handler.removeCallbacksAndMessages(null);
         if (instance == this) instance = null;
         if (thread != null) { thread.quitSafely(); thread = null; }
@@ -111,6 +112,8 @@ public class KnowDoAccessibilityService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        // 心法「一次只看一个」：微信视频号/公众号逐个视频问一下
+        try { WechatVideoWatch.onEvent(this, event); } catch (Exception ignored) { }
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 && event.getPackageName() != null) {
             lastFgPkg = event.getPackageName().toString();

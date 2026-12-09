@@ -567,6 +567,14 @@ public final class Strings {
     public static String xinfaLockNote() { return s("只是示意开关，demo 不真锁", "Just a demo switch — nothing is really locked yet"); }
     public static String xinfaOnLabel() { return s("启用这条心法", "Enable this one"); }
     public static String xinfaOnNote() { return s("已接真触发：关掉后，半小时巡查不再弹提醒", "Live trigger: turn it off and the half-hour patrol stops popping reminders"); }
+    // 心法「一次只看一个」（WechatVideoWatch）
+    public static String oneVideoOnNote() { return s("已接真触发：需开着知行的无障碍服务；在微信视频号里每划到一个新视频、每点开一篇公众号文章，都先盖一张卡问你。关掉就不问", "Live trigger: needs KnowDo's accessibility service on. Every new video in WeChat Channels and every official-account article gets a full-screen ask first. Turn off to stop"); }
+    public static String oneVideoHeadFinder(int n) { return s("视频号 · 这是第 " + n + " 个视频", "Channels · video #" + n); }
+    public static String oneVideoHeadArticle() { return s("公众号 · 新的一篇", "Official account · a new article"); }
+    public static String oneVideoBack() { return s("回去做正事", "Back to what matters"); }
+    public static String oneVideoStay() { return s("就看这一个", "Just this one"); }
+    public static String oneVideoStayArticle() { return s("就读这一篇", "Just this one"); }
+    public static String oneVideoDiag(int asked, String classes) { return s("累计问过 " + asked + " 次。最近见到的微信窗口（核对用，新的在上）：\n" + classes, "Asked " + asked + " times so far. Recent WeChat windows (for checking, newest first):\n" + classes); }
     public static String patrolDoingRight() { return s("我在做正事", "I am on task"); }
     public static String patrolGotIt() { return s("知道了", "Got it"); }
     public static String patrolFallback() { return s("不要分神了，你应该把主要的精力都花在修身上", "No more drifting — put your main energy back into your practice"); }

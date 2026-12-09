@@ -12,7 +12,9 @@ import android.content.SharedPreferences;
  *
  * 例外（后台分神巡查版）：「分神提醒」（id=distract）已接真触发——
  * BgPatrol 每半小时巡查、过线时按本条现行正文请 AI 生成提醒话弹大窗。
- * 开关存 on_<id>（默认开），关了巡查不弹。其余条目仍是 demo。
+ * 开关存 on_<id>（默认开），关了巡查不弹。
+ * 「一次只看一个」（id=one_video）也已接真触发：WechatVideoWatch（无障碍服务）在微信视频号/公众号里
+ * 逐个视频盖卡问一下，同样读 on_<id> 开关。其余条目仍是 demo。
  *
  * 正文是用户 2026-11-28 逐字给定的话，语音转写存疑处照录不改。
  */
@@ -62,6 +64,13 @@ public final class Xinfa {
                 + "一起商量哪些事必须晚上干完；到了我设的睡觉点，购物、聊天、视频、"
                 + "浏览器这类软件全部列入 blacklist、打开就被 block",
             true),
+        new Item(WechatVideoWatch.XINFA_ID,
+            "一次只看一个", "One video at a time",
+            "刷视频号、看公众号时，每一个都先问我一下", "In WeChat Channels and official-account articles, ask me before each one",
+            "在微信里打开视频号或公众号文章时；在视频号里每划到一个新视频（连续 90 秒没问过也再问）",
+            "When I open WeChat Channels or an official-account article; on every new video swiped to in Channels (and again after 90 s without asking)",
+            "看一个视频就是一个视频。每看完一个，先问问自己：还要再看下一个吗？",
+            false),
     };
 
     private static final String PREF = "xinfa_prefs";
