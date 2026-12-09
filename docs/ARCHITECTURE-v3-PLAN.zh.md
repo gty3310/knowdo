@@ -18,6 +18,13 @@
 
 ---
 
+## 分支与节奏（2026-12-09 用户定）
+
+- 新框架只在分支 `claude/xinfa-engine-v3` 上开发，慢慢做、慢慢测；不合进旧框架的功能分支。
+- 旧框架继续承载已上线的心法（一次只看一个、到点睡觉），bug 修在旧分支。
+- **竖切优先**：先按 P0 → P2 → P4（最小子集）→ P5（只迁「到点睡觉」）做出一条端到端的路，真机用一周无问题，再做其余阶段。
+- 每个阶段完成后必须真机验收（或如实标注未实跑），再开下一阶段。
+
 ## 阶段总览
 
 | 阶段 | 内容 | 依赖 | 用户可见变化 |
@@ -33,6 +40,10 @@
 | P8 | 自然话 → Spec 翻译（AI 结构化输出）＋「现在生效」回读确认 | P4 P7 | 心法页可用自然话改规则 |
 | P9 | 长期变量与每晚复盘笔记；心法页展示记忆 | P1 P8 | 心法页看到计数、序列、笔记 |
 | P10 | 心法与习惯统一展示（只读适配 HabitData） | P9 | 心法页与习惯页互通 |
+| P11 | 小脚本解释器＋旋钮（设计 10.1、10.3） | P4 | 心法卡片上可拨旋钮 |
+| P12 | 心法工坊：编写 AI＋审查 AI＋试运行重放＋模板库（设计 10.2） | P8 P11 | 只能聊出来的新心法 |
+| P13 | 讨价还价与挣来的解锁：`grant_unlock`、`earn`、事件卡片时间线（设计 11.2） | P7 P11 | 可以跟 AI 要几分钟，按规则给或拒 |
+| P14 | 断网分级：云端 → 本地模型 → 只停 AI 部分（设计 12） | P7 | 断网时照常执行已确认的心法 |
 
 ---
 
@@ -200,6 +211,38 @@
 - 是否合并存储另开设计，经用户批准前不做。
 
 ---
+
+## P11 小脚本解释器＋旋钮
+
+- `engine/Script.java`：步骤列表（JSON）→ AST；积木：`trigger`（cron/at/every/event/var_changed/streak）、`read`、`calc`（比较、加减、平均、趋势）、`if`、`foreach`（只遍历有限序列）、`do`（动作白名单）、`say`（交表达层）。
+- `engine/ScriptRunner.java`：解释执行，单次上限 500 步、50 ms；只能读写本心法的变量与笔记；超限或异常即终止并记账。
+- `knobs`：`{name, type: int|time|app_list, min, max, default}`；心法卡片按类型渲染（数字步进、时间选择、软件多选），越界拒绝。
+- 校验器 `ScriptValidator`（纯 Java）：未知积木、未知动作、引用不存在的变量/传感器、旋钮越界、可能的无限触发（如 every < 60 秒）一律拒绝。
+- 单测：`ScriptRunnerTest`（步数上限、白名单、if/foreach、旋钮代入）、`ScriptValidatorTest`。
+
+## P12 心法工坊
+
+- Edge Function `xinfa-workshop`：两个角色串行——编写（输出 Script＋knobs＋大白话说明）→ 审查（输出 pass/fail＋理由），不过则带理由重写一次，仍不过 fail-closed 告诉用户哪里不行。复用 task-agent 的 contract/校验/重试写法。
+- 试运行 `engine/Replay.java`：在本机用最近 7 天 `events` 重放脚本（不执行动作，只记录「会出手」的时间与意图），结果交给卡片展示。
+- 「只记录不弹窗」模式：Spec 字段 `shadow: true`，仲裁层只记账不出卡。
+- 模板库：`assets/xinfa_templates/*.json`，每个模板是带旋钮的 Script；心法页「从模板新建」。
+- 测试：`ReplayTest`（给定事件序列，产出预期出手时间）、Edge Function 的 contract 测试。
+
+## P13 讨价还价与挣来的解锁
+
+- 动作 `grant_unlock(app, minutes)`：写入临时放行表（本机），到点自动撤销并出事件卡片；所有放行记账。
+- 积木 `earn`：条件满足时给某心法发放解锁额度（变量 `unlock_credit_min`），`grant_unlock` 只能在额度内放行。
+- 聊天里用户说「给我 5 分钟抖音」：表达层用结构化输出识别为 `request_unlock(app, minutes)` → 规则引擎按该心法脚本判定 → 结果交 AI 说（批准带倒计时 / 拒绝引用规则原文）。判定不经 AI。
+- 事件卡片：`ChatStore` 新增消息类型 `event`（标题＋一行详情），表达层与传感器结果都可写入。
+- 防作弊：无障碍服务 `onUnbind`、悬浮权限被撤，记 `tamper` 事件；下次 AI 开口时带上。
+- 单测：`UnlockLedgerTest`（额度扣减、到点撤销、超额拒绝）。
+
+## P14 断网分级
+
+- `engine/ModelRouter.java`：云端（超时 2 秒）→ 本地（`LlmIntentEngine`，结构化部分用 `SchemaGbnf` 约束）→ 无模型（返回 `NO_MODEL`）。
+- `NO_MODEL` 时：表达层用模板句；心法工坊与自然话改规则禁用并提示；已确认心法照常执行（若用户在设计 14 节选了「整个引擎都停」，则改为在此处暂停 RuleRunner）。
+- 离线写的 Spec 标 `needs_review: true`，联网后自动交审查。
+- 单测：`ModelRouterTest`（用假客户端模拟超时/无模型）。
 
 ## 风险与对策
 
