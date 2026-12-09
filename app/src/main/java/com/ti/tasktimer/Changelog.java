@@ -36,6 +36,24 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22200 = new Entry("v2.22.0", "2026-12-06");
+        e22200.add(new Group(s("新功能", "New"),
+                s("后台多了分神巡查：有任务在跑、守卫开着时，它每半小时回看一次你的活动流水——近半小时主线占比不到一半，或半小时里被判分神两段以上，就判定你在分神",
+                  "A background drift patrol is in: while a task is running and the guard is on, it looks back over your activity stream every half hour — if less than half of the last half hour was on the main line, or two or more segments in that half hour were judged drifting, it counts you as distracted"),
+                s("判定分神就弹出 99% 大窗，话不写死——小王阳明结合你刚才的活动小结和当前任务自己说，一到三句；没网或生成失败时，才显示心法里的那句固定提醒",
+                  "When it fires, a 99% big window pops up and the words are not canned — Xiao Wang Yangming speaks for himself in one to three sentences, from your recent activity summary and your current task; only with no network or a failed generation does it show the fixed line from the mind-rule"),
+                s("弹窗留两个出口：「我在做正事」按申诉放行处理并记一笔，「知道了」记一次分神自检；弹过一次至少隔一小时才再弹，夜里 23 点到早上 6 点不弹",
+                  "The window leaves two exits: I am doing the right thing is handled as an appeal and logged as one, Got it logs a distraction self-check; once it has popped, at least an hour passes before it can pop again, and it never pops between 23:00 and 06:00"),
+                s("聊天时小王阳明能看到你的活动小结了：近半小时、近一小时和今天早些时候三档，外加今天的主线占比；滑出三小时窗口的活动会先在本地浓缩成小时小结，只存手机、不上云",
+                  "In chat he can now see your activity summary: the last half hour, the last hour and earlier today, plus today's main-line share; activity sliding out of the three-hour window is first condensed on-device into hourly summaries, stored on the phone only, never uploaded"),
+                s("心法「分神提醒」接上真触发：巡查每轮先看这条心法开没开、正文是什么，你改了正文他的话就跟着走，关了就不弹；这条心法的编辑页多了一个启用开关",
+                  "The Distraction reminder mind-rule is wired to a real trigger: each patrol round first checks whether the rule is on and what its text currently says — edit the text and his words follow it, turn it off and nothing pops; the rule's edit page gains an enable switch")));
+        e22200.why = s("用户要 AI 能看见他一天的活动、发现分神主动拉他回修身，而不是等他自己发现",
+                "The user wants the AI to see his day's activity and, when it spots drifting, pull him back to cultivation on its own — instead of waiting for him to notice himself");
+        e22200.tryIt = s("正常用手机半小时，分神过线时看大窗是否弹出、话是否对得上你刚才在干的事；再打开聊天问他「我今天都在干什么」，看他答得对不对",
+                "Use the phone normally for half an hour; when you drift past the line, check that the big window pops up and its words match what you were actually doing; then open a chat and ask him what you have been doing today, and see whether he gets it right");
+        out.add(e22200);
+
         Entry e22101 = new Entry("v2.21.1", "2026-12-05");
         e22101.add(new Group(s("修复", "Fixed"),
                 s("聊天建任务换新通道——判成要动任务的话先走结构化任务 Agent 出卡，出不了卡会自动退回原来的聊天方式，不再出现说了没反应",

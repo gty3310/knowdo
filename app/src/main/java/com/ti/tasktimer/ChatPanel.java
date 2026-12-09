@@ -2355,6 +2355,12 @@ public class ChatPanel {
         sb.append(settingSection());
         sb.append(scheduleSection());
         sb.append(batchRefSection());
+        // 活动小结注入（后台分神巡查版）：近半小时/近1小时/今日较早三档，
+        // 本地流水浓缩、总量有硬顶；没有流水时整段不出现
+        try {
+            String actSum = ActivityStream.renderForChat(act);
+            if (actSum != null && !actSum.isEmpty()) sb.append("\n\n").append(actSum);
+        } catch (Exception ignored) { }
         return sb.toString();
     }
 

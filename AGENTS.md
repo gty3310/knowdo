@@ -1,6 +1,6 @@
 # AGENTS.md — 给所有在本仓库写代码的 Coding Agent
 
-本文件是知行 KnowDo 安卓仓库的协作规矩。任何 agent（Grok、Claude、Manus、Replit、Claude Code 或其他）动手前必须先读完本文件与 `CHANGELOG.md` 的最新一版条目，再开始工作。规矩与你的默认习惯冲突时，以本文件为准；本文件没写清、又涉及口径取舍的，停下来问，不要自行决定。
+本文件是知行 KnowDo 安卓仓库的协作规矩。任何 agent（Grok、Claude、Manus、Replit、Claude Code 或其他）动手前必须先读完本文件、`CHANGELOG.md` 的最新一版条目与 `docs/PITFALLS.md`（本仓习惯性错误清单），再开始工作。规矩与你的默认习惯冲突时，以本文件为准；本文件没写清、又涉及口径取舍的，停下来问，不要自行决定。
 
 ## 项目定位
 

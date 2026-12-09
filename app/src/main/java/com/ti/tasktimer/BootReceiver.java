@@ -38,6 +38,8 @@ public class BootReceiver extends BroadcastReceiver {
             try { MorningGate.ensureScheduled(context); } catch (Exception ignored) { }
             // 暂停 30 秒遮罩：开机后按持久化排期续上（已过点则立刻补盖）
             try { PauseLock.ensureScheduled(context); } catch (Exception ignored) { }
+            // 后台分神巡查：开机后按落盘排期续上半小时周期（没排过则从现在起排）
+            try { BgPatrol.ensureScheduled(context); } catch (Exception ignored) { }
         }
     }
 

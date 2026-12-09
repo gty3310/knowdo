@@ -33,6 +33,11 @@ import java.util.Map;
  * 判分神）, temp 是否假分神临时段（L2/L3 放行时标）}。时长按 e−s 算，
  * 单帧段按一个采样间隔（约 15 秒）计——采样被 aHash 节流时同画面不重复
  * 进帧，段时长是保守估计，只用于模式判断、不作精确计时。
+ *
+ * 小时浓缩层（后台分神巡查版）：段滑出 3 小时窗口前，先按时钟小时浓缩
+ * 成「小时桶」存 activity_day.json（只留当前逻辑日、04:00 日界），供
+ * BgPatrol 巡查与聊天注入 renderForChat 拼「今日较早」。浓缩同样是本地
+ * 确定性算法、零模型调用、只存本地不上云。
  */
 public final class ActivityStream {
     private static final String FILE = "activity_stream.json";
@@ -88,6 +93,7 @@ public final class ActivityStream {
             if (r != null && r.judgeSummary != null && !r.judgeSummary.trim().isEmpty()) {
                 last.line = trunc(r.judgeSummary.trim(), LINE_MAX);
             }
+            condenseFromList(c, segs, now);
             prune(segs, now);
             save(c, segs);
         } catch (Exception ignored) { }
@@ -113,6 +119,7 @@ public final class ActivityStream {
                 s.on = true;
                 segs.add(s);
             }
+            condenseFromList(c, segs, now);
             prune(segs, now);
             save(c, segs);
         } catch (Exception ignored) { }
@@ -141,6 +148,7 @@ public final class ActivityStream {
         try {
             long now = System.currentTimeMillis();
             List<Seg> segs = load(c);
+            condenseFromList(c, segs, now);
             prune(segs, now);
             if (segs.isEmpty()) return "";
             List<Seg> recent = new ArrayList<>(), mid = new ArrayList<>(),
@@ -435,6 +443,276 @@ public final class ActivityStream {
     private static String trunc(String s, int max) {
         if (s == null) return "";
         return s.length() > max ? s.substring(0, max) : s;
+    }
+
+    // ---------------- 巡查统计（后台分神巡查 BgPatrol 用） ----------------
+
+    /** 窗口内采样覆盖总时长（毫秒）：样本太少时主线占比不可信，巡查据此设样本门槛。 */
+    public static synchronized long sampledMs(Context c, long windowMs) {
+        try {
+            List<Seg> segs = load(c);
+            long now = System.currentTimeMillis();
+            long from = now - windowMs, total = 0;
+            for (Seg s : segs) {
+                long a = Math.max(s.s, from), b = Math.min(s.e + FRAME_NOMINAL_MS, now + FRAME_NOMINAL_MS);
+                if (b > a) total += b - a;
+            }
+            return total;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** 窗口内被判分神的落段数：非主线、非临时段（临时段是已放行的正事），与窗口有交叠即计一段。 */
+    public static synchronized int offSegCount(Context c, long windowMs) {
+        try {
+            List<Seg> segs = load(c);
+            long now = System.currentTimeMillis();
+            long from = now - windowMs;
+            int n = 0;
+            for (Seg s : segs) {
+                if (s.on || s.temp) continue;
+                long a = Math.max(s.s, from), b = Math.min(s.e + FRAME_NOMINAL_MS, now + FRAME_NOMINAL_MS);
+                if (b > a) n++;
+            }
+            return n;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    // ---------------- 小时浓缩层（今日小结） ----------------
+    //
+    // 段过期（滑出 3 小时窗口）前，先用本地确定性算法按时钟小时浓缩成
+    // 「小时桶」存 activity_day.json：每桶按应用汇总时长、主线时长与一条
+    // 代表行（该应用最长单段的行）。只留当前逻辑日（04:00 日界，与
+    // Rollover 同口径：时刻往前推 4 小时的日历日期即逻辑日期），跨日界
+    // 自然清零。浓缩零模型调用、只存本地不上云，与流水本体同一隐私口径。
+
+    private static final String DAY_FILE = "activity_day.json";
+    private static final int CHAT_BUDGET = 800;
+
+    private static String logicalDayOf(long ts) {
+        java.text.SimpleDateFormat f =
+                new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+        return f.format(new java.util.Date(ts - 4 * 3600_000L));
+    }
+
+    private static int clockHourOf(long ts) {
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.setTimeInMillis(ts);
+        return cal.get(java.util.Calendar.HOUR_OF_DAY);
+    }
+
+    /** 独立入口（巡查/渲染调）：把已过期段浓缩进小时桶并剪枝落盘。 */
+    public static synchronized void condenseExpired(Context c) {
+        try {
+            long now = System.currentTimeMillis();
+            List<Seg> segs = load(c);
+            condenseFromList(c, segs, now);
+            prune(segs, now);
+            save(c, segs);
+        } catch (Exception ignored) { }
+    }
+
+    /** 把 list 里已滑出窗口的段折进小时桶并从 list 移除（调用方已持锁、随后自行 prune/save）。 */
+    private static void condenseFromList(Context c, List<Seg> segs, long now) {
+        try {
+            List<Seg> expired = new ArrayList<>();
+            for (Seg s : segs) if (s.e < now - WINDOW_MS) expired.add(s);
+            if (expired.isEmpty()) return;
+            segs.removeAll(expired);
+            JSONObject root = loadDay(c, now);
+            JSONArray hours = root.optJSONArray("hours");
+            if (hours == null) { hours = new JSONArray(); root.put("hours", hours); }
+            for (Seg s : expired) {
+                if (!logicalDayOf(s.s).equals(root.optString("day", ""))) continue; // 非本逻辑日的旧段直接丢
+                foldSeg(hours, s);
+            }
+            saveDay(c, root);
+        } catch (Exception ignored) { }
+    }
+
+    private static void foldSeg(JSONArray hours, Seg s) throws Exception {
+        int h = clockHourOf(s.s);
+        JSONObject bucket = null;
+        for (int i = 0; i < hours.length(); i++) {
+            JSONObject b = hours.optJSONObject(i);
+            if (b != null && b.optInt("h", -1) == h) { bucket = b; break; }
+        }
+        if (bucket == null) {
+            bucket = new JSONObject();
+            bucket.put("h", h);
+            bucket.put("pkgs", new JSONArray());
+            hours.put(bucket);
+        }
+        JSONArray pkgs = bucket.optJSONArray("pkgs");
+        JSONObject entry = null;
+        for (int i = 0; i < pkgs.length(); i++) {
+            JSONObject p = pkgs.optJSONObject(i);
+            if (p != null && s.pkg.equals(p.optString("pkg", ""))) { entry = p; break; }
+        }
+        if (entry == null) {
+            entry = new JSONObject();
+            entry.put("pkg", s.pkg);
+            entry.put("ms", 0L);
+            entry.put("on", 0L);
+            entry.put("b", 0L);
+            entry.put("line", s.line);
+            pkgs.put(entry);
+        }
+        long d = s.dur();
+        entry.put("ms", entry.optLong("ms", 0) + d);
+        if (s.on) entry.put("on", entry.optLong("on", 0) + d);
+        if (d > entry.optLong("b", 0)) {
+            entry.put("b", d);
+            entry.put("line", s.line);
+        }
+    }
+
+    private static File dayFile(Context c) { return new File(c.getFilesDir(), DAY_FILE); }
+
+    private static JSONObject loadDay(Context c, long now) {
+        JSONObject root = new JSONObject();
+        try {
+            File f = dayFile(c);
+            if (f.exists()) {
+                root = new JSONObject(TaskStore.readAll(new FileInputStream(f)));
+            }
+        } catch (Exception ignored) { root = new JSONObject(); }
+        try {
+            String today = logicalDayOf(now);
+            if (!today.equals(root.optString("day", ""))) {
+                root = new JSONObject();
+                root.put("day", today);
+                root.put("hours", new JSONArray());
+            }
+        } catch (Exception ignored) { }
+        return root;
+    }
+
+    private static void saveDay(Context c, JSONObject root) {
+        try {
+            FileOutputStream out = new FileOutputStream(dayFile(c));
+            out.write(root.toString().getBytes(StandardCharsets.UTF_8));
+            out.close();
+        } catch (Exception ignored) { }
+    }
+
+    /** 小时桶渲染：一行一小时，按应用时长取前三；coarse 时每小時只留主应用一句。 */
+    private static String bucketsRender(Context c, JSONArray hours, boolean coarse, int skipOldest) {
+        try {
+            List<JSONObject> bs = new ArrayList<>();
+            for (int i = 0; i < hours.length(); i++) {
+                JSONObject b = hours.optJSONObject(i);
+                if (b != null) bs.add(b);
+            }
+            bs.sort((a, b) -> Integer.compare(a.optInt("h", 0), b.optInt("h", 0)));
+            StringBuilder sb = new StringBuilder();
+            for (int i = skipOldest; i < bs.size(); i++) {
+                JSONObject b = bs.get(i);
+                JSONArray pkgs = b.optJSONArray("pkgs");
+                if (pkgs == null || pkgs.length() == 0) continue;
+                List<JSONObject> ps = new ArrayList<>();
+                for (int j = 0; j < pkgs.length(); j++) {
+                    JSONObject p = pkgs.optJSONObject(j);
+                    if (p != null) ps.add(p);
+                }
+                ps.sort((a, d) -> Long.compare(d.optLong("ms", 0), a.optLong("ms", 0)));
+                if (sb.length() > 0) sb.append("；");
+                sb.append(b.optInt("h", 0)).append("时 ");
+                if (coarse) {
+                    sb.append(AppLister.labelOf(c, ps.get(0).optString("pkg", ""))).append("为主");
+                } else {
+                    for (int j = 0; j < Math.min(3, ps.size()); j++) {
+                        JSONObject p = ps.get(j);
+                        if (j > 0) sb.append("、");
+                        sb.append(p.optString("line", ""))
+                                .append("约").append(minutes(p.optLong("ms", 0))).append("分钟");
+                        if (p.optLong("on", 0) < p.optLong("ms", 0)) sb.append("（含岔路）");
+                    }
+                }
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /**
+     * 聊天注入渲染：近半小时／近1小时／今日较早三档＋今日主线占比。
+     * 总量硬顶约 800 字，超限先把小时桶压成粗版、再从最旧小时起丢桶。
+     */
+    public static synchronized String renderForChat(Context c) {
+        try {
+            long now = System.currentTimeMillis();
+            List<Seg> segs = load(c);
+            condenseFromList(c, segs, now);
+            prune(segs, now);
+            save(c, segs);
+            JSONObject day = loadDay(c, now);
+            JSONArray hours = day.optJSONArray("hours");
+            boolean hasBuckets = hours != null && hours.length() > 0;
+            if (segs.isEmpty() && !hasBuckets) return "";
+
+            List<Seg> half = new ArrayList<>(), hour = new ArrayList<>(), older = new ArrayList<>();
+            for (Seg s : segs) {
+                long age = now - s.e;
+                if (age <= 30 * 60_000L) half.add(s);
+                else if (age <= HOUR_MS) hour.add(s);
+                else older.add(s);
+            }
+            String halfPart = half.isEmpty() ? "" : groupSummary(c, half, true);
+            String hourPart = hour.isEmpty() ? "" : groupSummary(c, hour, false);
+            String olderPart = older.isEmpty() ? "" : groupSummary(c, older, false);
+
+            // 今日主线占比：小时桶与窗口段不重叠，可直接相加
+            long tot = 0, on = 0;
+            if (hours != null) {
+                for (int i = 0; i < hours.length(); i++) {
+                    JSONObject b = hours.optJSONObject(i);
+                    if (b == null) continue;
+                    JSONArray pkgs = b.optJSONArray("pkgs");
+                    if (pkgs == null) continue;
+                    for (int j = 0; j < pkgs.length(); j++) {
+                        JSONObject p = pkgs.optJSONObject(j);
+                        if (p == null) continue;
+                        tot += p.optLong("ms", 0);
+                        on += p.optLong("on", 0);
+                    }
+                }
+            }
+            for (Seg s : segs) { tot += s.dur(); if (s.on) on += s.dur(); }
+            String stat = tot > 0
+                    ? "今日主线占比约" + Math.round(on * 100.0 / tot) + "%" : "";
+
+            String head = "他最近的活动小结（本地活动流水自动浓缩，只供你了解他刚才在干什么；"
+                    + "他问起今天做了什么时据此回答，不要主动逐条点评）：";
+            int skip = 0;
+            boolean coarse = false;
+            String body;
+            while (true) {
+                String buckets = hasBuckets ? bucketsRender(c, hours, coarse, skip) : "";
+                List<String> parts = new ArrayList<>();
+                List<String> early = new ArrayList<>();
+                if (!buckets.isEmpty()) early.add(buckets);
+                if (!olderPart.isEmpty()) early.add(olderPart);
+                if (!early.isEmpty()) parts.add("今日较早：" + join(early, "；"));
+                if (!hourPart.isEmpty()) parts.add("近1小时：" + hourPart);
+                if (!halfPart.isEmpty()) parts.add("近半小时：" + halfPart);
+                if (!stat.isEmpty()) parts.add(stat);
+                body = join(parts, "；");
+                if (head.length() + body.length() <= CHAT_BUDGET) break;
+                if (!coarse && hasBuckets) { coarse = true; continue; }
+                if (hasBuckets && skip < hours.length()) { skip++; continue; }
+                break;
+            }
+            String out = head + body;
+            if (out.length() > CHAT_BUDGET) out = out.substring(0, CHAT_BUDGET);
+            return out;
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     // ---------------- 存储 ----------------

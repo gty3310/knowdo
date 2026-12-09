@@ -1,0 +1,81 @@
+name: Claude Design
+
+on:
+  workflow_dispatch:
+    inputs:
+      issues:
+        description: "Issue numbers, space separated (design targets, first gets the full design)"
+        required: true
+        default: "15 16"
+      model:
+        description: "Claude model id"
+        required: false
+        default: "claude-opus-5-5"
+
+permissions:
+  contents: read
+  issues: write
+  id-token: write
+
+jobs:
+  design:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch issue bodies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          : > ISSUES.md
+          for n in ${{ inputs.issues }}; do
+            echo "# Issue #$n" >> ISSUES.md
+            gh issue view "$n" --json title,body --jq '"## \(.title)\n\n\(.body)"' >> ISSUES.md
+            echo >> ISSUES.md
+          done
+          wc -c ISSUES.md
+      - name: Write brief
+        run: |
+          cat > BRIEF.md <<'EOF'
+          你是一名资深 Android 工程师，为这个仓库（知行 KnowDo，原生 Android Java/Views）做实现设计。只做设计，不改任何代码，最后把设计稿全文写入当前目录的 design.md 文件。
+
+          先读三样：仓库根目录的 AGENTS.md（红线与口径都在里面）、docs/PITFALLS.md（本仓的习惯性错误清单，设计时必须逐条对照自查）、ISSUES.md（本次 issue 全文）。然后实际查代码：issue 涉及的入口先 grep 全部调用点，不要凭 issue 文本臆测现状；凡引用现状，必须给出文件:行号作为证据。
+
+          你的角色是设计与挑错，不是写代码：设计稿要让实现者照着就能动手，同时必须把这个设计里可能埋的坑先挑出来。设计稿结构：
+
+          1. 对需求的理解与边界：做什么、不做什么，逐条对应 issue
+          2. 现状核查：涉及的模块、全部入口、数据流，附文件:行号证据
+          3. 架构与实现设计：模块划分、数据设计（存哪、什么形状、本地先行与同步口径）、状态枚举要列全；失败路径先于成功路径设计——请求失败、没网、查不到数据、状态对不上时分别怎么呈现，禁止静默吞掉
+          4. 连带面清单：这次改动会牵动哪些其他 feature、页面、共享模块与另一端（Mac），逐项说明影响，或说明为什么不受影响
+          5. 改动文件清单：新建/修改分开，写清每个文件改什么、职责边界
+          6. Strings 新增键清单：中文文案草案，文案不用句号收尾
+          7. 验收对照表：逐条对应 issue 的验收标准，写明每条怎么测
+          8. 潜在错误自查：对照 docs/PITFALLS.md 逐类自查（考虑不周全/连带面、静默失败、理解片面/edge case），再列本设计特有的潜在错误与各自的预防办法
+          9. 风险与待拍板点：你拿不准、或与 issue 口径可能冲突的地方，单独列出，不要自行拍板
+
+          全文用简体中文，总长控制在 40000 字符以内。不要输出代码全文，只写设计；关键处可给方法签名级别的示意。完成后只需把 design.md 写好，不需要提交、不需要发评论。
+          EOF
+          wc -c BRIEF.md
+      - name: Run Claude design pass
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: "先读 BRIEF.md 与 ISSUES.md 两个文件，严格按 BRIEF.md 的要求完成设计，并把设计稿全文写入当前目录的 design.md 文件。"
+          claude_args: "--model ${{ inputs.model }} --max-turns 80 --allowedTools Read,Grep,Glob,Write,Edit,Bash"
+      - name: Post design to first issue, pointer to the rest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -s design.md
+          set -- ${{ inputs.issues }}
+          first=$1; shift
+          { echo "## Claude 设计稿（经 GitHub Action 生成，待 Muse 复核）"; echo; cat design.md; } > comment.md
+          gh issue comment "$first" --body-file comment.md
+          for n in "$@"; do
+            gh issue comment "$n" --body "合并设计稿已发在 #$first（两个 issue 共用加时入口、一并设计、顺序实施）。本条为指针，全文见 #$first 的 Claude 设计评论。"
+          done
+      - name: Upload design artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-design
+          path: design.md

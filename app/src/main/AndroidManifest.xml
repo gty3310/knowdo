@@ -313,6 +313,11 @@
             android:name=".IdleAlarmReceiver"
             android:exported="false" />
 
+        <!-- 后台分神巡查闹钟接收器：每半小时巡查一轮活动流水 -->
+        <receiver
+            android:name=".BgPatrolReceiver"
+            android:exported="false" />
+
         <!-- 结束页催促闹钟接收器（v1.21.1）：结束页无回应时 staging 循环的轮次推进 -->
         <receiver
             android:name=".EndNagReceiver"
