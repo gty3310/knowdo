@@ -593,6 +593,24 @@ public final class Strings {
         return s((pass ? "朋友发来/搜出来的第一个放行" : "每个都问") + " · " + reask + " 秒没问再问 · 中档：连续 " + look + " 次只是想看看或连着 " + fastN + " 个不到 " + fastS + " 秒，等 " + wait + " 秒 · 重档：满 " + heavy + " 分钟" + (timer ? "或计时中" : "") + "，呼吸 " + breath + " 秒",
                  (pass ? "first shared/searched video free" : "ask every one") + " · re-ask after " + reask + " s · mid: " + look + " just-looking or " + fastN + " under " + fastS + " s, wait " + wait + " s · heavy: " + heavy + " min" + (timer ? " or timer on" : "") + ", breathe " + breath + " s");
     }
+    // 心法「到点睡觉」（BedtimeLock / BedtimeRules）
+    public static String bedtimeOnNote() { return s("已接真触发：需开着知行的无障碍服务。上面「触发时机」就是规则——改问的时间、能推多久、几点解除，存下就按新的来（当晚已开始的按开始时的规则）", "Live trigger: needs KnowDo's accessibility service on. The trigger text above is the rule set: change the ask time, the delay allowed or the unlock time, save, and it follows (a night already started keeps its rules)"); }
+    public static String bedtimeFrozenNote() { return s("现在是睡觉时段，这条心法今晚不能关、不能改", "It's bedtime: this one can't be turned off or edited tonight"); }
+    public static String bedtimeAskHead() { return s("今晚几点睡", "What time will you sleep tonight"); }
+    public static String bedtimeAskOk() { return s("就这个时间", "That's the time"); }
+    public static String bedtimeConfirmHead(String t) { return s("到点了 · " + t, "It's " + t); }
+    public static String bedtimeSleepNow() { return s("现在就睡", "Sleep now"); }
+    public static String bedtimeChangeOnce(int max) { return s("改一次（最多推 " + max + " 分钟，改完不能再改）", "Change once (up to " + max + " min, final)"); }
+    public static String bedtimeChangeOk() { return s("定了，不再改", "Final, no more changes"); }
+    public static String bedtimeLockHead(String t) { return s("该睡了 · " + t, "Time to sleep · " + t); }
+    public static String bedtimeAllowNote() { return s("微信聊天、微信通话和电话仍可用", "WeChat chats, WeChat calls and phone calls still work"); }
+    public static String bedtimeLockScreen() { return s("锁屏去睡", "Lock and sleep"); }
+    public static String bedtimeOpenWechat() { return s("回微信急事", "Urgent WeChat"); }
+    public static String bedtimeLogSet(String t) { return s("到点睡觉：今晚定在 " + t, "Bedtime: tonight set to " + t); }
+    public static String bedtimeLogChanged(String a, String b) { return s("到点睡觉：到点改了一次 " + a + " → " + b, "Bedtime: changed once " + a + " → " + b); }
+    public static String bedtimeLogSleepNow() { return s("到点睡觉：选了现在就睡", "Bedtime: chose sleep now"); }
+    public static String bedtimeLogLocked(String t) { return s("到点睡觉：" + t + " 开始锁定", "Bedtime: locked from " + t); }
+    public static String bedtimeRulesSummary(String ask, int delay, String unlock) { return s(ask + " 问 · 到点可改一次，最多推 " + delay + " 分钟 · 锁到早上 " + unlock, "ask at " + ask + " · one change at bedtime, up to " + delay + " min · locked until " + unlock); }
     public static String patrolDoingRight() { return s("我在做正事", "I am on task"); }
     public static String patrolGotIt() { return s("知道了", "Got it"); }
     public static String patrolFallback() { return s("不要分神了，你应该把主要的精力都花在修身上", "No more drifting — put your main energy back into your practice"); }

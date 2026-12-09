@@ -40,6 +40,7 @@ public class BootReceiver extends BroadcastReceiver {
             try { PauseLock.ensureScheduled(context); } catch (Exception ignored) { }
             // 后台分神巡查：开机后按落盘排期续上半小时周期（没排过则从现在起排）
             try { BgPatrol.ensureScheduled(context); } catch (Exception ignored) { }
+            try { BedtimeLock.ensureScheduled(context); } catch (Exception ignored) { }
         }
     }
 

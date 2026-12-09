@@ -294,6 +294,8 @@ public final class WechatVideoWatch {
     private static void ask(final AccessibilityService svc, boolean entry) {
         lastAskAt = SystemClock.elapsedRealtime();
         if (card != null) return;
+        // 睡觉锁定时段由「到点睡觉」的盖屏接管，不再叠一张视频卡
+        try { if (BedtimeLock.lockedNow(svc)) return; } catch (Exception ignored) { }
         Xinfa.Item it = Xinfa.byId(XINFA_ID);
         if (it == null) return;
         final WindowManager wm = (WindowManager) svc.getSystemService(Context.WINDOW_SERVICE);

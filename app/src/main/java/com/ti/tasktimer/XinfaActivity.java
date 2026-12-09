@@ -160,7 +160,10 @@ public class XinfaActivity extends Activity {
 
         // 「分神提醒」已接真触发（后台分神巡查）：多一行启用开关，关了巡查不弹
         final boolean oneVideo = WechatVideoWatch.XINFA_ID.equals(it.id);
-        if ("distract".equals(it.id) || oneVideo) {
+        final boolean bedtime = BedtimeLock.XINFA_ID.equals(it.id);
+        // 「到点睡觉」锁定时段里：开关与编辑都禁用（用户事先给自己立的约束）
+        final boolean frozen = bedtime && BedtimeLock.lockedNow(this);
+        if ("distract".equals(it.id) || oneVideo || bedtime) {
             LinearLayout onRow = new LinearLayout(this);
             onRow.setOrientation(LinearLayout.HORIZONTAL);
             onRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -172,11 +175,27 @@ public class XinfaActivity extends Activity {
             final Switch onSw = new Switch(this);
             onSw.setChecked(Xinfa.isOn(this, it));
             onSw.setOnCheckedChangeListener((v, checked) -> Xinfa.setOn(XinfaActivity.this, it, checked));
+            onSw.setEnabled(!frozen);
             onRow.addView(onSw);
             col.addView(onRow);
-            TextView onNote = tv(oneVideo ? Strings.oneVideoOnNote() : Strings.xinfaOnNote(), 12, Ui.sub(this));
+            TextView onNote = tv(frozen ? Strings.bedtimeFrozenNote()
+                    : bedtime ? Strings.bedtimeOnNote()
+                    : oneVideo ? Strings.oneVideoOnNote() : Strings.xinfaOnNote(), 12, Ui.sub(this));
             onNote.setPadding(0, dp(4), 0, 0);
             col.addView(onNote);
+            if (bedtime) {
+                final TextView bedNow = tv(Strings.oneVideoRulesLabel()
+                        + BedtimeRules.parse(trigIn.getText().toString()).summary(), 12, Ui.text(this));
+                bedNow.setPadding(0, dp(8), 0, 0);
+                col.addView(bedNow);
+                trigIn.addTextChangedListener(new android.text.TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                    @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                    @Override public void afterTextChanged(android.text.Editable s) {
+                        bedNow.setText(Strings.oneVideoRulesLabel() + BedtimeRules.parse(s.toString()).summary());
+                    }
+                });
+            }
             if (oneVideo) {
                 // 改「触发时机」文字＝改检测逻辑：边打字边显示现在生效的规则
                 final TextView rulesNow = tv(Strings.oneVideoRulesLabel()
@@ -217,6 +236,11 @@ public class XinfaActivity extends Activity {
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         Button save = new Button(this);
         save.setText(Strings.xinfaSave());
+        if (frozen) {
+            bodyIn.setEnabled(false);
+            trigIn.setEnabled(false);
+            save.setEnabled(false);
+        }
         save.setOnClickListener(v -> {
             Xinfa.save(XinfaActivity.this, it,
                     bodyIn.getText().toString(), trigIn.getText().toString(),
@@ -227,6 +251,7 @@ public class XinfaActivity extends Activity {
         btnRow.addView(save);
         Button demo = new Button(this);
         demo.setText(Strings.xinfaDemo());
+        demo.setEnabled(!frozen);
         demo.setOnClickListener(v -> {
             Xinfa.save(XinfaActivity.this, it,
                     bodyIn.getText().toString(), trigIn.getText().toString(),

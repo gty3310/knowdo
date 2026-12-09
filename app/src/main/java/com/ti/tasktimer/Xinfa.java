@@ -14,7 +14,9 @@ import android.content.SharedPreferences;
  * BgPatrol 每半小时巡查、过线时按本条现行正文请 AI 生成提醒话弹大窗。
  * 开关存 on_<id>（默认开），关了巡查不弹。
  * 「一次只看一个」（id=one_video）也已接真触发：WechatVideoWatch（无障碍服务）在微信视频号/公众号里
- * 逐个视频盖卡问一下，同样读 on_<id> 开关。其余条目仍是 demo。
+ * 逐个视频盖卡问一下，同样读 on_<id> 开关。
+ * 「到点睡觉」（id=bedtime）也已接真触发：BedtimeLock 22:30 问几点睡、到点可改一次、之后锁到早上。
+ * 其余条目仍是 demo。
  *
  * 正文是用户 2026-11-28 逐字给定的话，语音转写存疑处照录不改。
  */
@@ -77,6 +79,16 @@ public final class Xinfa {
                 + "After 10 minutes in one go, or while a task timer runs: breathe 10 s first, then write \"I'm watching this because…\" to go on",
             "看一个视频就是一个视频。每看完一个，先问问自己：这个对我重要吗，还是只是想看看？",
             false),
+        new Item(BedtimeLock.XINFA_ID,
+            "到点睡觉", "Bedtime lock",
+            "说好几点睡就几点睡，到点只留微信急事", "Sleep when I said I would; at bedtime only urgent WeChat stays",
+            "每天晚上 10:30 问我今晚几点睡；到了睡觉点再问一遍，可以再改一次，最多再推 60 分钟，之后不能再推。"
+                + "到点后打开任何软件都全屏提醒，只留微信聊天、微信通话和电话，到早上 6:00 解除",
+            "Every night at 10:30 pm ask what time I'll sleep; at bedtime ask once more, I may change it once, "
+                + "at most 60 minutes later, then no more delays. After that every app is covered full screen, "
+                + "except WeChat chats, WeChat calls and phone calls, until 6:00 am",
+            "说好几点睡就几点睡。到点放下手机，除了微信里的急事，什么都不碰",
+            true),
     };
 
     private static final String PREF = "xinfa_prefs";

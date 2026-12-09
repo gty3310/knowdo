@@ -318,6 +318,11 @@
             android:name=".BgPatrolReceiver"
             android:exported="false" />
 
+        <!-- 心法「到点睡觉」闹钟接收器：22:30 问几点睡、睡觉点、早上解除 -->
+        <receiver
+            android:name=".BedtimeReceiver"
+            android:exported="false" />
+
         <!-- 结束页催促闹钟接收器（v1.21.1）：结束页无回应时 staging 循环的轮次推进 -->
         <receiver
             android:name=".EndNagReceiver"

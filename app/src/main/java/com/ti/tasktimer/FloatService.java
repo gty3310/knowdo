@@ -89,6 +89,7 @@ public class FloatService extends Service {
         try { FindNextTimer.ensureScheduled(this); } catch (Exception ignored) { }
         try { PauseLock.ensureScheduled(this); } catch (Exception ignored) { }
         try { BgPatrol.ensureScheduled(this); } catch (Exception ignored) { }
+        try { BedtimeLock.ensureScheduled(this); } catch (Exception ignored) { }
         try { GuardPending.maybeRefire(this); } catch (Exception ignored) { }
         handler.post(loop);
     }
