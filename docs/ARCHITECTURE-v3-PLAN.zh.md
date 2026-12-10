@@ -35,6 +35,18 @@
 | 4 合并习惯 | P10 改为迁移（需用户批准）＋P9 |
 | 5 聪明的部分 | P7 P8 P11–P14 |
 
+### 进度
+
+- **第 1 步（完成，未上真机）**：`engine/` 下 XIntent、Timetable、Heartbeat、EngineAlarm、ArbiterPolicy、Arbiter、Ledger、Engine；单测 TimetableTest、ArbiterPolicyTest、ArbiterTest。
+- **第 2 步 2a（完成，未上真机）**：到点睡觉接到引擎上——
+  - 三张卡（问几点睡 / 到点确认 / 锁定盖屏）以硬规矩档意图交给仲裁层，仲裁层回调 `BedtimeLock` 的界面出卡、收卡；同 id 再交＝刷新，不重复出卡；
+  - 下一个时间点排在心跳时间表上（`bedtime.next`），整个引擎只订一个系统闹钟；进程被杀后由 `EngineModules.install` 重新登记、重新排时；
+  - 账本记 `bedtime_set / bedtime_changed / bedtime_sleep_now / bedtime_locked / bedtime_block(pkg)`，以及每个仲裁结局 `intent_decision`；
+  - 锁定时段向引擎报告 `sleeping`，仲裁层压住其他软提醒（目前还没有别的心法走引擎，所以暂时只是记账可见）；
+  - 心法编辑页「到点睡觉」下多一行诊断：引擎账本最近 15 条，方便真机核对；
+  - 卡片内容、放行名单、时间规则不变。
+- **第 2 步 2b（未做，等 2a 真机一周）**：前台应用感知从 `BedtimeLock` 挪到引擎的感知层（P3 最小子集），规则判断挪成心法规则（P4 最小子集），2 秒巡查改由心跳驱动；`BedtimeReceiver` 旧闹钟入口随之删除。
+
 ## 阶段总览
 
 | 阶段 | 内容 | 依赖 | 用户可见变化 |
