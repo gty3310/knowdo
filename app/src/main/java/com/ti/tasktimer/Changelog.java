@@ -36,6 +36,27 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22300 = new Entry("v2.23.0", "2026-12-10");
+        e22300.add(new Group(s("新功能", "New"),
+                s("心法「到点睡觉」接上真触发：晚上 22:30 弹卡问你今晚几点睡，到点再确认一次、可以改一次，之后全屏盖住其他软件，只放行微信聊天与通话、电话和时钟，直到早上你定的解锁时间；默认是关的，在心法页打开才生效",
+                  "Bedtime lock is live: at 22:30 a card asks when you will sleep tonight; at that time it confirms once more and you may change it once, then it covers other apps full screen — only WeChat chats and calls, phone and clock apps pass — until your morning unlock time; it is off by default, turn it on from the mind-rules page"),
+                s("锁定中真要关也有路：点关闭要写一句理由、再等 30 秒才能确认，关掉这件事会记进账本",
+                  "There is a way out during the lock: turning it off asks for a one-line reason and a 30-second wait before it confirms, and the escape is written into the ledger"),
+                s("心法「一次只看一个」接上真触发：在微信视频号、公众号里看视频，每看完一个先弹卡问一句「这个对我重要吗」，看太久或连着「只是看看」会升级提醒；同样默认关，在心法页打开才生效",
+                  "One video at a time is live: in WeChat Channels and articles, after each video a card asks whether it mattered to you; longer sessions or repeated just-looking escalate the reminder; also off by default, turn it on from the mind-rules page"),
+                s("聊天里要改或删的任务对不上号时，小王阳明会给一份点选清单，点一下就知道是哪件，不再靠猜",
+                  "When a chat request to change or delete a task matches nothing clearly, he now shows a tap-to-pick list of candidates instead of guessing")));
+        e22300.add(new Group(s("改进", "Improved"),
+                s("心法引擎换了新地基：几条心法共用一本只追加的账本、一个心跳和一个仲裁层，谁先提醒、谁让位有统一规矩，后面的心法都走这套",
+                  "The mind-rules share a new engine foundation: one append-only ledger, one heartbeat and one arbiter that decides who speaks first and who yields; later rules will all run on it"),
+                s("离线意图的文法改成由同一份结构定义自动生成，和云端任务 Agent 共用一份契约；默认仍走旧文法，行为不变",
+                  "The offline intent grammar is now generated from the same schema the cloud task agent uses, so both share one contract; the default still runs the old grammar, so behavior is unchanged")));
+        e22300.why = s("把「到点睡觉、一次只看一个」从纸面心法变成真能出手的约束，同时留得出得来的逃生口——锁得住，也关得掉",
+                "To make bedtime and one-video rules act for real instead of sitting on paper — with an escape hatch that works: firm enough to hold, possible to leave");
+        e22300.tryIt = s("今晚去心法页把「到点睡觉」打开，看 22:30 问卡是否出现、到你定的时间是否盖屏；再试一次锁定中关掉它，看写理由加等 30 秒的流程顺不顺",
+                "Tonight, turn on Bedtime lock from the mind-rules page; check the 22:30 ask card and the full-screen cover at your chosen time; then try turning it off mid-lock and see how the reason-plus-30-seconds escape feels");
+        out.add(e22300);
+
         Entry e22200 = new Entry("v2.22.0", "2026-12-06");
         e22200.add(new Group(s("新功能", "New"),
                 s("后台多了分神巡查：有任务在跑、守卫开着时，它每半小时回看一次你的活动流水——近半小时主线占比不到一半，或半小时里被判分神两段以上，就判定你在分神",
