@@ -38,6 +38,9 @@ public final class Arbiter {
     /** 队列里过期作废时的结局。 */
     private static final ArbiterPolicy.Decision EXPIRED_IN_QUEUE =
             new ArbiterPolicy.Decision(ArbiterPolicy.Verdict.DROP, "expired_in_queue");
+    /** 在显的卡被同 id 再次提交。 */
+    private static final ArbiterPolicy.Decision REFRESHED =
+            new ArbiterPolicy.Decision(ArbiterPolicy.Verdict.MERGE, "same_id_refresh");
 
     private final Surface surface;
     private final Recorder recorder;
@@ -62,6 +65,13 @@ public final class Arbiter {
     /** 提交一个意图，返回它的结局。同 id 的旧意图（排队中）被替换。 */
     public ArbiterPolicy.Decision submit(XIntent x) {
         removeQueued(x.id);
+        if (showing != null && showing.id.equals(x.id)) {
+            // 同一张卡再次提交＝刷新内容，不重复出卡、不记账、不计打扰
+            XIntent old = showing;
+            showing = x;
+            surface.merge(old, x);
+            return REFRESHED;
+        }
         long now = world.now();
         ArbiterPolicy.Decision d = ArbiterPolicy.decide(situation(now), x);
         apply(x, d, now);

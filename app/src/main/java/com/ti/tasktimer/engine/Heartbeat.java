@@ -41,11 +41,12 @@ public final class Heartbeat {
         handler.post(() -> runSafely(where, r));
     }
 
-    /** 定时入口：同 key 覆盖。 */
+    /** 定时入口：同 key 覆盖；时间没变就不重订系统闹钟。 */
     public void schedule(String key, long atMs, Runnable r) {
         handler.post(() -> {
+            boolean same = table.atOf(key) == atMs;
             table.schedule(key, atMs, r);
-            rearm();
+            if (!same) rearm();
         });
     }
 

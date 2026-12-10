@@ -195,6 +195,10 @@ public class XinfaActivity extends Activity {
                         bedNow.setText(Strings.oneVideoRulesLabel() + BedtimeRules.parse(s.toString()).summary());
                     }
                 });
+                TextView bedDiag = tv(BedtimeLock.diagText(this), 11, Ui.sub(this));
+                bedDiag.setPadding(0, dp(8), 0, 0);
+                bedDiag.setTextIsSelectable(true);
+                col.addView(bedDiag);
             }
             if (oneVideo) {
                 // 改「触发时机」文字＝改检测逻辑：边打字边显示现在生效的规则

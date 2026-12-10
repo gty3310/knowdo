@@ -41,6 +41,12 @@ public final class Timetable {
         return live.containsKey(key);
     }
 
+    /** 某 key 排定的时间；没有返回 -1。 */
+    public long atOf(String key) {
+        Entry e = live.get(key);
+        return e == null ? -1 : e.at;
+    }
+
     /** 最早一个有效任务的时间；没有返回 -1。 */
     public long nextDue() {
         Entry e = peekLive();

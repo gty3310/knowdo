@@ -87,4 +87,21 @@ public class ArbiterTest {
         assertEquals(0, arb.queued());
         assertTrue(ui.contains("merge b>a"));
     }
+
+    @Test public void resubmitShowingIdRefreshesWithoutDuplicate() {
+        arb.submit(x("a", 80));
+        ArbiterPolicy.Decision d = arb.submit(XIntent.builder("a", "t", now).priority(80).text("v2").build());
+        assertEquals(ArbiterPolicy.Verdict.MERGE, d.verdict);
+        assertEquals(0, arb.queued());
+        assertEquals("v2", arb.showing().text);
+        assertEquals(List.of("a:SHOW"), log);
+        arb.dismiss("a");
+        assertNull(arb.showing());
+    }
+
+    @Test public void sleepingLetsHardBedtimeThroughButSuppressesSoft() {
+        situation = ArbiterPolicy.SITUATION_SLEEPING;
+        assertEquals(ArbiterPolicy.Verdict.SUPPRESS, arb.submit(x("soft", 50)).verdict);
+        assertEquals(ArbiterPolicy.Verdict.SHOW, arb.submit(x("bedtime.lock", 80)).verdict);
+    }
 }

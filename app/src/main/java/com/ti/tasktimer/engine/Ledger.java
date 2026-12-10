@@ -13,7 +13,7 @@ import org.json.JSONObject;
 /**
  * 共享事实账本（设计 4.1）：全 App 一本，只追加。感知层、仲裁层、动作层都往这里写；
  * 计数与摘要都从这里查。本地 SQLite（xinfa_engine.db），只存本机；不存截图、不存整屏文字。
- * 原始事件保留 KEEP_DAYS 天。只在心跳线程上调用。
+ * 原始事件保留 KEEP_DAYS 天。写只在心跳线程上；读（诊断）可在任意线程。
  */
 public final class Ledger {
 
@@ -61,6 +61,24 @@ public final class Ledger {
                 "SELECT COUNT(*) FROM events WHERE type=? AND day=?", new String[] {type, day})) {
             return c.moveToFirst() ? c.getInt(0) : 0;
         }
+    }
+
+    /** 某条心法最近 limit 条事件，新的在前，每条一行「MM-dd HH:mm type pkg data」（诊断用）。 */
+    public java.util.List<String> recent(String xinfa, int limit) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US);
+        try (Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT ts,type,pkg,data FROM events WHERE xinfa=? ORDER BY id DESC LIMIT ?",
+                new String[] {xinfa, String.valueOf(limit)})) {
+            while (c.moveToNext()) {
+                StringBuilder b = new StringBuilder(f.format(new java.util.Date(c.getLong(0))))
+                        .append(' ').append(c.getString(1));
+                if (!c.isNull(2)) b.append(' ').append(c.getString(2));
+                if (!c.isNull(3)) b.append(' ').append(c.getString(3));
+                out.add(b.toString());
+            }
+        }
+        return out;
     }
 
     /** 删掉 KEEP_DAYS 天以前的原始事件，返回删了几条。 */

@@ -609,6 +609,7 @@ public final class Strings {
     public static String bedtimeLogSet(String t) { return s("到点睡觉：今晚定在 " + t, "Bedtime: tonight set to " + t); }
     public static String bedtimeLogChanged(String a, String b) { return s("到点睡觉：到点改了一次 " + a + " → " + b, "Bedtime: changed once " + a + " → " + b); }
     public static String bedtimeLogSleepNow() { return s("到点睡觉：选了现在就睡", "Bedtime: chose sleep now"); }
+    public static String bedtimeEngineDiagHead() { return s("新引擎账本（最近 15 条，新的在上）", "Engine ledger (latest 15, newest first)"); }
     public static String bedtimeLogLocked(String t) { return s("到点睡觉：" + t + " 开始锁定", "Bedtime: locked from " + t); }
     public static String bedtimeRulesSummary(String ask, int delay, String unlock) { return s(ask + " 问 · 到点可改一次，最多推 " + delay + " 分钟 · 锁到早上 " + unlock, "ask at " + ask + " · one change at bedtime, up to " + delay + " min · locked until " + unlock); }
     public static String patrolDoingRight() { return s("我在做正事", "I am on task"); }

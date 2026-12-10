@@ -61,4 +61,14 @@ public class TimetableTest {
         t.schedule("a", 150, NOP);
         assertEquals(150, t.nextDue());
     }
+
+    @Test public void atOfReportsLiveTime() {
+        Timetable t = new Timetable();
+        assertEquals(-1, t.atOf("a"));
+        t.schedule("a", 100, NOP);
+        t.schedule("a", 300, NOP);
+        assertEquals(300, t.atOf("a"));
+        t.cancel("a");
+        assertEquals(-1, t.atOf("a"));
+    }
 }

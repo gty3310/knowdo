@@ -1,9 +1,7 @@
 package com.ti.tasktimer;
 
 import android.accessibilityservice.AccessibilityService;
-import android.app.AlarmManager;
 import android.app.KeyguardManager;
-import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -22,7 +20,15 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.ti.tasktimer.engine.Arbiter;
+import com.ti.tasktimer.engine.ArbiterPolicy;
+import com.ti.tasktimer.engine.Engine;
+import com.ti.tasktimer.engine.XIntent;
+
+import org.json.JSONObject;
+
 import java.util.Calendar;
+import java.util.List;
 
 /**
  * 心法「到点睡觉」（id=bedtime）的真触发。
@@ -38,7 +44,14 @@ import java.util.Calendar;
  * 4. 锁定时段里心法开关和这条心法的编辑都被禁用（用户事先给自己立的约束）。
  *
  * 实现：无障碍服务的 TYPE_ACCESSIBILITY_OVERLAY（不需要悬浮窗权限，不受悬浮窗开关影响）。
- * 驱动：精确闹钟（下一个时间点）＋无障碍窗口事件＋在 22:30 到解除之间每 2 秒巡查一次。
+ * 驱动：无障碍窗口事件＋在 22:30 到解除之间每 2 秒巡查一次＋下一个时间点。
+ *
+ * v3 第 2 步（竖切）：接到新心法引擎上——
+ * - 三张卡不再自己直接出，而是作为意图（硬规矩档）交给仲裁层，仲裁层再回调本类的界面出卡/收卡；
+ * - 下一个时间点排在引擎心跳的时间表上（引擎只订一个系统闹钟）；
+ * - 定时间、改时间、现在就睡、开始锁定、每次盖住哪个软件，都记进引擎账本；
+ * - 锁定时段向引擎报告「睡觉中」，仲裁层据此压住其他软提醒。
+ * 卡片内容、放行名单、时间规则与第 1 步之前完全一样。
  * 状态存 prefs「bedtime_lock」，按「哪一晚」（BedtimeRules.nightOf，中午前算前一晚）分；
  * 晚上开始那一刻把规则快照进状态，锁定中改文字不影响今晚。只存本机。
  */
@@ -46,7 +59,6 @@ public final class BedtimeLock {
 
     public static final String XINFA_ID = "bedtime";
     public static final String ACTION = "com.ti.tasktimer.BEDTIME";
-    private static final int REQ = 7311;
     private static final long POLL_MS = 2000;
     private static final int STEP_MIN = 15;
 
@@ -62,6 +74,8 @@ public final class BedtimeLock {
     private static boolean polling;
     private static View card;
     private static int cardUi = UI_NONE;
+    private static int wantUi = UI_NONE;  // 已交给仲裁层、希望显示的卡
+    private static Context appCtx;
     private static String fgPkg;
     private static String wechatCls;
     private static int pickMin = -1;     // 卡上正在调的分钟数（一天中的分钟）
@@ -133,6 +147,82 @@ public final class BedtimeLock {
         return now >= nt.plan.bedAt && now < nt.plan.unlockAt;
     }
 
+    // ---------------- 接引擎 ----------------
+
+    private static final String KEY_NEXT = "bedtime.next";
+
+    /** 引擎新建时调（EngineModules）：登记界面与局面来源，排下一个时间点。 */
+    static void attach(Context c, Engine e) {
+        appCtx = c.getApplicationContext();
+        e.registerSurface(XINFA_ID, SURFACE);
+        e.addSituationSource(() -> lockedNow(appCtx) ? ArbiterPolicy.SITUATION_SLEEPING : null);
+        scheduleNext(appCtx);
+    }
+
+    private static String intentId(int ui) {
+        return ui == UI_ASK ? "bedtime.ask" : ui == UI_CONFIRM ? "bedtime.confirm" : "bedtime.lock";
+    }
+
+    private static int uiOf(String id) {
+        if ("bedtime.ask".equals(id)) return UI_ASK;
+        if ("bedtime.confirm".equals(id)) return UI_CONFIRM;
+        if ("bedtime.lock".equals(id)) return UI_LOCK;
+        return UI_NONE;
+    }
+
+    /** 仲裁层的回调（心跳线程）→ 切主线程真正出卡/收卡。 */
+    private static final Arbiter.Surface SURFACE = new Arbiter.Surface() {
+        @Override public void show(final XIntent x) {
+            main().post(() -> {
+                int ui = uiOf(x.id);
+                if (ui == UI_NONE || ui != wantUi) return; // 过时的：随后的 dismiss 会收掉
+                AccessibilityService svc = KnowDoAccessibilityService.get();
+                if (svc != null) render(svc, ui, night(svc, System.currentTimeMillis()));
+                if (card == null || cardUi != ui) {
+                    // 出不来（服务断了等）：撤回意图，下次评估重交
+                    wantUi = UI_NONE;
+                    Context c = svc != null ? svc : appCtx;
+                    if (c != null) Engine.get(c).dismiss(x.id);
+                }
+            });
+        }
+        @Override public void hide(final XIntent x) {
+            main().post(() -> {
+                if (cardUi == uiOf(x.id)) {
+                    AccessibilityService svc = KnowDoAccessibilityService.get();
+                    removeCard(svc != null ? svc : appCtx);
+                }
+            });
+        }
+        @Override public void merge(XIntent showing, XIntent extra) { }
+    };
+
+    private static void log(Context c, String type, String pkg, JSONObject data) {
+        try { Engine.get(c).log(type, pkg, XINFA_ID, data); } catch (Exception ignored) { }
+    }
+
+    private static JSONObject kv(String k1, Object v1, String k2, Object v2) {
+        JSONObject o = new JSONObject();
+        try {
+            if (k1 != null) o.put(k1, v1);
+            if (k2 != null) o.put(k2, v2);
+        } catch (Exception ignored) { }
+        return o;
+    }
+
+    /** 心法编辑页诊断：引擎账本里这条心法最近的记录。 */
+    static String diagText(Context c) {
+        StringBuilder b = new StringBuilder(Strings.bedtimeEngineDiagHead());
+        try {
+            List<String> rows = Engine.get(c).ledger().recent(XINFA_ID, 15);
+            if (rows.isEmpty()) b.append("\n—");
+            for (String r : rows) b.append('\n').append(r);
+        } catch (Exception e) {
+            b.append("\n").append(e);
+        }
+        return b.toString();
+    }
+
     // ---------------- 驱动入口 ----------------
 
     /** 无障碍事件（主线程）：记前台，再评估一次。 */
@@ -189,6 +279,7 @@ public final class BedtimeLock {
         if (nt.stage != ST_LOCKED) {
             sp(svc).edit().putInt("stage", ST_LOCKED).apply();
             try { TimerState.logEvent(svc, Strings.bedtimeLogLocked(BedtimeRules.hhmm(nt.bedMin))); } catch (Exception ignored) { }
+            log(svc, "bedtime_locked", null, kv("bed", BedtimeRules.hhmm(nt.bedMin), null, null));
         }
         if (screenOk && !inCall && !BedtimeRules.allowed(fgPkg, wechatCls)) show(svc, UI_LOCK, nt);
         else hide(svc);
@@ -225,7 +316,7 @@ public final class BedtimeLock {
         polling = false;
     }
 
-    // ---------------- 闹钟：只订下一个时间点 ----------------
+    // ---------------- 下一个时间点 ----------------
 
     private static void scheduleNext(Context c) {
         try {
@@ -243,25 +334,44 @@ public final class BedtimeLock {
                 BedtimeRules r = it == null ? BedtimeRules.DEFAULT : BedtimeRules.of(Xinfa.trigger(c, it));
                 next = BedtimeRules.at(n1, 0, r.askMin);
             }
-            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-            if (am == null) return;
-            Intent i = new Intent(c, BedtimeReceiver.class).setAction(ACTION);
-            int flags = PendingIntent.FLAG_UPDATE_CURRENT
-                    | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-            PendingIntent pi = PendingIntent.getBroadcast(c, REQ, i, flags);
-            try {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi);
-            } catch (SecurityException se) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi);
-            }
+            // 排在引擎心跳上（引擎只订一个系统闹钟）；到点切主线程评估
+            final Context app = c.getApplicationContext();
+            Engine.get(app).schedule(KEY_NEXT, next, () -> main().post(() -> onAlarm(app)));
         } catch (Exception ignored) { }
     }
 
     // ---------------- 卡片 ----------------
 
-    private static void show(final AccessibilityService svc, int ui, Night nt) {
+    /** 想显示某张卡：交给仲裁层（硬规矩档、全屏）。同一张已交过就不重复交。 */
+    private static void show(AccessibilityService svc, int ui, Night nt) {
+        if (wantUi == ui) return;
+        Engine e = Engine.get(svc);
+        if (wantUi != UI_NONE) e.dismiss(intentId(wantUi));
+        wantUi = ui;
+        e.submit(XIntent.builder(intentId(ui), XINFA_ID, System.currentTimeMillis())
+                .kind(ui == UI_LOCK ? XIntent.Kind.BLOCK : XIntent.Kind.ASK)
+                .level(XIntent.Level.HEAVY)
+                .priority(XIntent.PRI_HARD_RULE)
+                .reason(ui == UI_LOCK ? "locked_app:" + fgPkg : "bed " + BedtimeRules.hhmm(nt.bedMin))
+                .build());
+        if (ui == UI_LOCK) log(svc, "bedtime_block", fgPkg, null);
+    }
+
+    /** 不想显示卡了：从仲裁层撤回（仲裁层回调收卡）。 */
+    private static void hide(Context c) {
+        if (wantUi == UI_NONE) {
+            if (card != null) removeCard(c);
+            return;
+        }
+        int was = wantUi;
+        wantUi = UI_NONE;
+        try { Engine.get(c).dismiss(intentId(was)); } catch (Exception e) { removeCard(c); }
+    }
+
+    /** 真正把卡加到屏幕上（主线程，仲裁层回调里调）。 */
+    private static void render(final AccessibilityService svc, int ui, Night nt) {
         if (card != null && cardUi == ui) return;
-        hide(svc);
+        removeCard(svc);
         WindowManager wm = (WindowManager) svc.getSystemService(Context.WINDOW_SERVICE);
         if (wm == null) return;
         Xinfa.Item it = Xinfa.byId(XINFA_ID);
@@ -290,6 +400,7 @@ public final class BedtimeLock {
                 sp(svc).edit().putInt("bed_min", m).putInt("stage", ST_SET).apply();
                 try { HealthStore.setTonightBedMin(svc, Rollover.logicalToday(svc), m); } catch (Exception ignored) { }
                 try { TimerState.logEvent(svc, Strings.bedtimeLogSet(BedtimeRules.hhmm(m))); } catch (Exception ignored) { }
+                log(svc, "bedtime_set", null, kv("bed", BedtimeRules.hhmm(m), null, null));
                 hide(svc);
                 evaluate(svc);
             }));
@@ -306,6 +417,7 @@ public final class BedtimeLock {
                 sp(svc).edit().putInt("bed_min", m).putInt("stage", ST_CHANGED).apply();
                 try { HealthStore.setTonightBedMin(svc, Rollover.logicalToday(svc), m); } catch (Exception ignored) { }
                 try { TimerState.logEvent(svc, Strings.bedtimeLogChanged(BedtimeRules.hhmm(base), BedtimeRules.hhmm(m))); } catch (Exception ignored) { }
+                log(svc, "bedtime_changed", null, kv("from", BedtimeRules.hhmm(base), "to", BedtimeRules.hhmm(m)));
                 hide(svc);
                 evaluate(svc);
             }));
@@ -361,6 +473,7 @@ public final class BedtimeLock {
     private static void lockNow(AccessibilityService svc) {
         sp(svc).edit().putInt("stage", ST_LOCKED).apply();
         try { TimerState.logEvent(svc, Strings.bedtimeLogSleepNow()); } catch (Exception ignored) { }
+        log(svc, "bedtime_sleep_now", null, null);
         hide(svc);
         if (Build.VERSION.SDK_INT >= 28) svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN);
         evaluate(svc);
@@ -393,7 +506,7 @@ public final class BedtimeLock {
         parent.addView(row);
     }
 
-    private static void hide(Context c) {
+    private static void removeCard(Context c) {
         if (card == null) return;
         try {
             AccessibilityService svc = KnowDoAccessibilityService.get();
@@ -408,6 +521,7 @@ public final class BedtimeLock {
     static void shutdown(Context c) {
         stopPolling();
         hide(c);
+        removeCard(c);
     }
 
     private static TextView text(Context c, String s, int sp, int color, int topPad) {
