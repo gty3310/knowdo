@@ -60,7 +60,7 @@ public final class Engine {
     private Engine(Context app) {
         this.app = app;
         this.ledger = new Ledger(app);
-        this.heartbeat = new Heartbeat(at -> EngineAlarm.set(app, at), this::onError);
+        this.heartbeat = new Heartbeat(at -> EngineAlarm.set(app, at, this::onError), this::onError);
         this.arbiter = new Arbiter(routing, this::record, new Arbiter.World() {
             @Override public long now() { return System.currentTimeMillis(); }
             @Override public boolean inCall() { return Engine.inCall(app); }

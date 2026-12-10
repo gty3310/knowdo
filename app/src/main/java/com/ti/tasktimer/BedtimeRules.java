@@ -118,13 +118,23 @@ public final class BedtimeRules {
     }
 
     /**
-     * 这一晚归哪天：中午 12 点前算前一天的晚上（凌晨 1 点仍是「昨晚」）。
-     * 返回那天 00:00 的 Calendar。这是「哪一晚」的口径，不是「今天」的口径，所以不走 Rollover。
+     * 选「哪一晚」。日界一律用全 App 的逻辑日（Rollover.logicalToday），不再自设分界：
+     * today＝当前逻辑日；若已存的是上一个逻辑日那一晚、且还没到那一晚的解锁点，就仍算那一晚
+     * （例如日界 04:00、解锁 06:00 时，04:00–06:00 仍在昨晚的锁里）。
      */
-    public static Calendar nightOf(long nowMs) {
+    public static String pickNight(String today, String prev, String stored, long storedUnlockAt, long nowMs) {
+        return prev != null && prev.equals(stored) && nowMs < storedUnlockAt ? prev : today;
+    }
+
+    /** 逻辑日（yyyy-MM-dd）当天 00:00；格式坏退回今天 00:00。 */
+    public static Calendar dayStart(String day) {
         Calendar c = Calendar.getInstance();
-        c.setTimeInMillis(nowMs);
-        if (c.get(Calendar.HOUR_OF_DAY) < 12) c.add(Calendar.DAY_OF_MONTH, -1);
+        try {
+            String[] p = day.split("-");
+            c.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]));
+        } catch (Exception ignored) {
+            // 坏格式：用今天
+        }
         c.set(Calendar.HOUR_OF_DAY, 0);
         c.set(Calendar.MINUTE, 0);
         c.set(Calendar.SECOND, 0);
@@ -152,20 +162,33 @@ public final class BedtimeRules {
         return c.endsWith("ui") || c.contains("activity");
     }
 
-    /** 时钟/闹钟（睡前要定早上的闹钟）。 */
+    /**
+     * 时钟/闹钟：已知包名精确匹配（不再用子串，防止包名里带 clock 的第三方应用整段逃逸）。
+     * 名单外的时钟应用会被盖住；以后按真机反馈补。
+     */
+    static final java.util.Set<String> CLOCK_PKGS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "com.android.deskclock", "com.google.android.deskclock", "com.android.alarmclock",
+            "com.sec.android.app.clockpackage", "com.coloros.alarmclock", "com.oplus.alarmclock",
+            "com.oneplus.deskclock", "com.android.BBKClock", "com.hihonor.deskclock",
+            "com.huawei.deskclock", "com.zte.deskclock", "com.lenovo.deskclock"));
+
+    /**
+     * 系统电话：拨号、来电界面、通话服务、紧急呼叫，已知包名精确匹配。
+     * 名单外的拨号应用会被盖住；来电与通话中另有通话让位（GuardDispatch.inCall），锁屏紧急呼叫不受影响。
+     */
+    static final java.util.Set<String> PHONE_PKGS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "com.android.phone", "com.android.dialer", "com.google.android.dialer",
+            "com.android.incallui", "com.android.server.telecom", "com.android.emergency",
+            "com.android.contacts", "com.samsung.android.dialer", "com.samsung.android.incallui",
+            "com.oneplus.dialer", "com.oplus.dialer", "com.huawei.contacts", "com.hihonor.contacts",
+            "com.vivo.contacts", "com.miui.contacts"));
+
     static boolean isClockPkg(String pkg) {
-        if (pkg == null) return false;
-        String p = pkg.toLowerCase();
-        return p.contains("deskclock") || p.endsWith(".clock") || p.contains(".clock.")
-                || p.contains("alarmclock") || p.contains("clockpackage");
+        return pkg != null && CLOCK_PKGS.contains(pkg);
     }
 
-    /** 系统电话相关的包（拨号、来电界面、通话服务、紧急呼叫）。 */
     static boolean isPhonePkg(String pkg) {
-        if (pkg == null) return false;
-        String p = pkg.toLowerCase();
-        return p.contains("dialer") || p.contains("incallui") || p.contains("telecom")
-                || p.contains("emergency") || p.equals("com.android.phone");
+        return pkg != null && PHONE_PKGS.contains(pkg);
     }
 
     /**

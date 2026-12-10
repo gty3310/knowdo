@@ -13,6 +13,16 @@ public final class EngineModules {
     private EngineModules() {}
 
     public static void install(Context app, Engine e) {
-        try { BedtimeLock.attach(app, e); } catch (Throwable ignored) { }
+        try {
+            BedtimeLock.attach(app, e);
+        } catch (Throwable t) {
+            android.util.Log.w("EngineModules", "bedtime attach failed", t);
+            try {
+                e.log("engine_error", null, BedtimeLock.XINFA_ID,
+                        new org.json.JSONObject().put("where", "attach").put("error", String.valueOf(t)));
+            } catch (Exception ignoredJson) {
+                // JSON 拼不出来时上面的系统日志已留痕
+            }
+        }
     }
 }

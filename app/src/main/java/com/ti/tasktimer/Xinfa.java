@@ -29,15 +29,22 @@ public final class Xinfa {
         public final String triggerZh, triggerEn; // 触发时机（默认值）
         public final String bodyZh;               // 正文（用户原文，中英同文）
         public final boolean lockDefault;         // 是否锁软件（默认）
+        public final boolean onDefault;           // 启用开关默认值：会真出手的新心法一律默认关
 
         Item(String id, String nameZh, String nameEn, String descZh, String descEn,
              String triggerZh, String triggerEn, String bodyZh, boolean lockDefault) {
+            this(id, nameZh, nameEn, descZh, descEn, triggerZh, triggerEn, bodyZh, lockDefault, true);
+        }
+
+        Item(String id, String nameZh, String nameEn, String descZh, String descEn,
+             String triggerZh, String triggerEn, String bodyZh, boolean lockDefault, boolean onDefault) {
             this.id = id;
             this.nameZh = nameZh; this.nameEn = nameEn;
             this.descZh = descZh; this.descEn = descEn;
             this.triggerZh = triggerZh; this.triggerEn = triggerEn;
             this.bodyZh = bodyZh;
             this.lockDefault = lockDefault;
+            this.onDefault = onDefault;
         }
     }
 
@@ -78,7 +85,7 @@ public final class Xinfa {
                 + "After 2 \"just looking\" in a row, or 3 videos skipped in under 10 s: show the count and time, wait 5 s. "
                 + "After 10 minutes in one go, or while a task timer runs: breathe 10 s first, then write \"I'm watching this because…\" to go on",
             "看一个视频就是一个视频。每看完一个，先问问自己：这个对我重要吗，还是只是想看看？",
-            false),
+            false, false),
         new Item(BedtimeLock.XINFA_ID,
             "到点睡觉", "Bedtime lock",
             "说好几点睡就几点睡，到点只留微信急事", "Sleep when I said I would; at bedtime only urgent WeChat stays",
@@ -88,7 +95,7 @@ public final class Xinfa {
                 + "at most 60 minutes later, then no more delays. After that every app is covered full screen, "
                 + "except WeChat chats, WeChat calls and phone calls, until 6:00 am",
             "说好几点睡就几点睡。到点放下手机，除了微信里的急事，什么都不碰",
-            true),
+            true, false),
     };
 
     private static final String PREF = "xinfa_prefs";
@@ -129,9 +136,9 @@ public final class Xinfa {
         return prefs(c).getBoolean("lock_" + it.id, it.lockDefault);
     }
 
-    /** 条目启用开关（默认开）：目前只有「分神提醒」的真触发读它，关了巡查不弹。 */
+    /** 条目启用开关。默认值看条目：分神提醒默认开（沿用）；一次只看一个、到点睡觉默认关，用户主动打开才生效。 */
     public static boolean isOn(Context c, Item it) {
-        return prefs(c).getBoolean("on_" + it.id, true);
+        return prefs(c).getBoolean("on_" + it.id, it.onDefault);
     }
 
     public static void setOn(Context c, Item it, boolean on) {

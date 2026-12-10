@@ -174,8 +174,15 @@ public class XinfaActivity extends Activity {
             onRow.addView(onLabel);
             final Switch onSw = new Switch(this);
             onSw.setChecked(Xinfa.isOn(this, it));
-            onSw.setOnCheckedChangeListener((v, checked) -> Xinfa.setOn(XinfaActivity.this, it, checked));
-            onSw.setEnabled(!frozen);
+            onSw.setOnCheckedChangeListener((v, checked) -> {
+                if (frozen && !checked) {
+                    // 锁定中关闭＝逃生口：先恢复开着，写理由并等 30 秒才能确认
+                    v.setChecked(true);
+                    showEscape(it);
+                    return;
+                }
+                Xinfa.setOn(XinfaActivity.this, it, checked);
+            });
             onRow.addView(onSw);
             col.addView(onRow);
             TextView onNote = tv(frozen ? Strings.bedtimeFrozenNote()
@@ -230,6 +237,7 @@ public class XinfaActivity extends Activity {
         lockRow.addView(lockLabel);
         final Switch lockSw = new Switch(this);
         lockSw.setChecked(Xinfa.lockApps(this, it));
+        lockSw.setEnabled(!frozen);
         lockRow.addView(lockSw);
         col.addView(lockRow);
         TextView lockNote = tv(Strings.xinfaLockNote(), 12, Ui.sub(this));
@@ -269,6 +277,50 @@ public class XinfaActivity extends Activity {
     // ---------------- 演示大窗 ----------------
 
     /** 仿问询大窗：深色底板罩住全屏，中间一张大卡显示心法到点时的样子。 */
+    /** 「到点睡觉」锁定中的逃生口：写一句理由，等 30 秒，确认后关掉并记账本。 */
+    private void showEscape(final Xinfa.Item it) {
+        final EditText reason = new EditText(this);
+        reason.setHint(Strings.bedtimeEscapeHint());
+        reason.setMinLines(2);
+        final android.app.AlertDialog d = new android.app.AlertDialog.Builder(this)
+                .setTitle(Strings.bedtimeEscapeTitle())
+                .setMessage(Strings.bedtimeEscapeMsg())
+                .setView(reason)
+                .setNegativeButton(Strings.bedtimeEscapeCancel(), null)
+                .setPositiveButton(Strings.bedtimeEscapeWait(30), null)
+                .create();
+        d.setOnShowListener(x -> {
+            final Button ok = d.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+            ok.setEnabled(false);
+            final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+            final int[] left = {30};
+            h.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (!d.isShowing()) return;
+                    left[0]--;
+                    if (left[0] > 0) {
+                        ok.setText(Strings.bedtimeEscapeWait(left[0]));
+                        h.postDelayed(this, 1000);
+                    } else {
+                        ok.setText(Strings.bedtimeEscapeOk());
+                        ok.setEnabled(true);
+                    }
+                }
+            }, 1000);
+            ok.setOnClickListener(v -> {
+                String r = reason.getText().toString().trim();
+                if (r.isEmpty()) {
+                    toast(Strings.bedtimeEscapeNeedReason());
+                    return;
+                }
+                BedtimeLock.escape(XinfaActivity.this, r);
+                d.dismiss();
+                showDetail(it);
+            });
+        });
+        d.show();
+    }
+
     private void showDemo(final Xinfa.Item it) {
         final FrameLayout veil = new FrameLayout(this);
         veil.setBackgroundColor(Color.argb(235, 24, 35, 31));

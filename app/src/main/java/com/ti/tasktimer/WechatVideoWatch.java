@@ -50,6 +50,7 @@ import android.widget.TextView;
 public final class WechatVideoWatch {
 
     public static final String XINFA_ID = "one_video";
+    private static final String TAG = "WechatVideoWatch";
     static final String WECHAT = "com.tencent.mm";
 
     private static final int NONE = 0, FINDER = 1, ARTICLE = 2;
@@ -234,7 +235,7 @@ public final class WechatVideoWatch {
         if (mode == FINDER) {
             try {
                 TimerState.logEvent(c, Strings.oneVideoLogSession(min, videoCount, sessionImportant, sessionJustLook));
-            } catch (Exception ignored) { }
+            } catch (Exception e) { android.util.Log.w(TAG, "log session failed", e); }
         }
         sessionStart = 0;
     }
@@ -250,7 +251,7 @@ public final class WechatVideoWatch {
                 try {
                     AccessibilityNodeInfo root = svc.getRootInActiveWindow();
                     if (root != null && root.getPackageName() != null) fg = root.getPackageName().toString();
-                } catch (Exception ignored) { }
+                } catch (Exception e) { android.util.Log.w(TAG, "poll root failed", e); }
                 if (fg != null && !WECHAT.equals(fg) && !ignorable(svc, fg)) { leave(svc); return; }
                 if (mode == FINDER && card == null
                         && SystemClock.elapsedRealtime() - lastAskAt > rules(svc).reaskS * 1000L) {
@@ -283,7 +284,7 @@ public final class WechatVideoWatch {
             bumpDay(svc, "justlook");
         }
         if (reason != null && !reason.isEmpty()) {
-            try { TimerState.logEvent(svc, Strings.oneVideoLogReason(reason)); } catch (Exception ignored) { }
+            try { TimerState.logEvent(svc, Strings.oneVideoLogReason(reason)); } catch (Exception e) { android.util.Log.w(TAG, "log reason failed", e); }
         }
         long now = SystemClock.elapsedRealtime();
         lastAskAt = now;
@@ -295,16 +296,15 @@ public final class WechatVideoWatch {
         lastAskAt = SystemClock.elapsedRealtime();
         if (card != null) return;
         // 睡觉锁定时段由「到点睡觉」的盖屏接管，不再叠一张视频卡
-        try { if (BedtimeLock.lockedNow(svc)) return; } catch (Exception ignored) { }
+        try { if (BedtimeLock.lockedNow(svc)) return; } catch (Exception e) { android.util.Log.w(TAG, "bedtime check failed", e); }
         Xinfa.Item it = Xinfa.byId(XINFA_ID);
         if (it == null) return;
         final WindowManager wm = (WindowManager) svc.getSystemService(Context.WINDOW_SERVICE);
         if (wm == null) return;
-        prefs(svc).edit().putInt("asked_total", prefs(svc).getInt("asked_total", 0) + 1).apply();
 
         final boolean finder = mode == FINDER;
         boolean running = false;
-        try { running = TimerState.isRunning(svc); } catch (Exception ignored) { }
+        try { running = TimerState.isRunning(svc); } catch (Exception e) { android.util.Log.w(TAG, "timer check failed", e); }
         long sessionMs = SystemClock.elapsedRealtime() - sessionStart;
         final OneVideoRules r = rules(svc);
         final int tier = finder ? tierFor(r, sessionMs, running, fastStreak, justLookStreak) : LIGHT;
@@ -438,8 +438,11 @@ public final class WechatVideoWatch {
         try {
             wm.addView(root, lp);
             card = root;
-        } catch (Exception ignored) {
+            // 出卡成功才计数
+            prefs(svc).edit().putInt("asked_total", prefs(svc).getInt("asked_total", 0) + 1).apply();
+        } catch (Exception e) {
             card = null;
+            android.util.Log.w(TAG, "add card failed", e);
         }
     }
 
@@ -466,7 +469,7 @@ public final class WechatVideoWatch {
             AccessibilityService svc = KnowDoAccessibilityService.get();
             WindowManager wm = (WindowManager) (svc != null ? svc : c).getSystemService(Context.WINDOW_SERVICE);
             if (wm != null) wm.removeViewImmediate(card);
-        } catch (Exception ignored) { }
+        } catch (Exception e) { android.util.Log.w(TAG, "remove card failed", e); }
         card = null;
     }
 

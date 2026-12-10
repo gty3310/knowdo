@@ -318,10 +318,6 @@
             android:name=".BgPatrolReceiver"
             android:exported="false" />
 
-        <!-- 心法「到点睡觉」闹钟接收器：22:30 问几点睡、睡觉点、早上解除 -->
-        <receiver
-            android:name=".BedtimeReceiver"
-            android:exported="false" />
 
         <!-- 新心法引擎（v3 第 1 步）：唯一系统闹钟，到点唤醒心跳 -->
         <receiver

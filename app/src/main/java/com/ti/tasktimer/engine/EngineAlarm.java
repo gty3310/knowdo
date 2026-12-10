@@ -18,7 +18,7 @@ public final class EngineAlarm {
 
     private EngineAlarm() {}
 
-    static void set(Context c, long atMs) {
+    static void set(Context c, long atMs, Heartbeat.ErrorSink errors) {
         try {
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
@@ -32,7 +32,11 @@ public final class EngineAlarm {
             } catch (SecurityException se) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            // 进程内泵＋无障碍事件仍会兜底，但进程死后就醒不来：留痕
+            android.util.Log.w("XinfaEngine", "engine alarm set failed at " + atMs, e);
+            if (errors != null) errors.onError("engine_alarm", e);
+        }
     }
 
     private static PendingIntent pending(Context c) {

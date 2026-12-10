@@ -25,7 +25,6 @@ public final class Heartbeat {
     private final Timetable table = new Timetable();
     private final NextDueListener nextDue;
     private final ErrorSink errors;
-    private long lastBeat;
     private final Runnable pump = this::pump;
 
     public Heartbeat(NextDueListener nextDue, ErrorSink errors) {
@@ -62,18 +61,12 @@ public final class Heartbeat {
         handler.post(pump);
     }
 
-    /** 上一次心跳跑完的时间（看门狗用）。 */
-    public long lastBeat() {
-        return lastBeat;
-    }
-
     private void pump() {
         long now = System.currentTimeMillis();
         Timetable.Entry e;
         while ((e = table.pollDue(now)) != null) {
             runSafely("timer:" + e.key, e.task);
         }
-        lastBeat = System.currentTimeMillis();
         rearm();
     }
 

@@ -56,13 +56,27 @@ public class BedtimeRulesTest {
         assertEquals(e.askAt, e.bedAt);
     }
 
-    @Test public void nightOfIsPreviousDayBeforeNoon() {
-        Calendar oneAm = day(2026, 12, 10);
-        oneAm.set(Calendar.HOUR_OF_DAY, 1);
-        assertEquals(9, BedtimeRules.nightOf(oneAm.getTimeInMillis()).get(Calendar.DAY_OF_MONTH));
-        Calendar elevenPm = day(2026, 12, 9);
-        elevenPm.set(Calendar.HOUR_OF_DAY, 23);
-        assertEquals(9, BedtimeRules.nightOf(elevenPm.getTimeInMillis()).get(Calendar.DAY_OF_MONTH));
+    @Test public void nightFollowsLogicalDayButKeepsLastNightUntilUnlock() {
+        // 日界 04:00、解锁 06:00：05:00 时逻辑日已是 11 日，但 10 日那一晚还没解锁，仍算 10 日
+        BedtimeRules r = BedtimeRules.DEFAULT;
+        long unlock10 = r.plan(BedtimeRules.dayStart("2026-12-10"), 23 * 60 + 30).unlockAt;
+        Calendar five = day(2026, 12, 11);
+        five.set(Calendar.HOUR_OF_DAY, 5);
+        assertEquals("2026-12-10", BedtimeRules.pickNight("2026-12-11", "2026-12-10", "2026-12-10",
+                unlock10, five.getTimeInMillis()));
+        // 06:30 已过解锁点：换到 11 日
+        Calendar sixThirty = day(2026, 12, 11);
+        sixThirty.set(Calendar.HOUR_OF_DAY, 6);
+        sixThirty.set(Calendar.MINUTE, 30);
+        assertEquals("2026-12-11", BedtimeRules.pickNight("2026-12-11", "2026-12-10", "2026-12-10",
+                unlock10, sixThirty.getTimeInMillis()));
+        // 存的不是上一晚（比如昨晚心法没开）：直接用今天
+        assertEquals("2026-12-11", BedtimeRules.pickNight("2026-12-11", "2026-12-10", "2026-12-08",
+                unlock10, five.getTimeInMillis()));
+        // 01:00 逻辑日还是 10 日：存的也是 10 日，就是 10 日
+        assertEquals("2026-12-10", BedtimeRules.pickNight("2026-12-10", "2026-12-09", "2026-12-10",
+                0, five.getTimeInMillis()));
+        assertEquals(10, BedtimeRules.dayStart("2026-12-10").get(Calendar.DAY_OF_MONTH));
     }
 
     @Test public void allowList() {
@@ -81,5 +95,9 @@ public class BedtimeRulesTest {
         assertFalse(BedtimeRules.allowed("com.android.settings", null));
         assertFalse(BedtimeRules.allowed("com.google.android.apps.nexuslauncher", null));
         assertFalse(BedtimeRules.allowed("com.ss.android.ugc.aweme", null));
+        // 仿冒包名：名字里带 clock / dialer 也不放行
+        assertFalse(BedtimeRules.allowed("com.evil.deskclock.video", null));
+        assertFalse(BedtimeRules.allowed("com.fake.dialer", null));
+        assertFalse(BedtimeRules.allowed("com.game.alarmclockpro", null));
     }
 }

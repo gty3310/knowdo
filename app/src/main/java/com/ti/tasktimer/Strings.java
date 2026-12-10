@@ -558,7 +558,7 @@ public final class Strings {
     // ---------------- 心法（v2.5.0 demo） ----------------
     public static String xinfaTitle() { return s("心法", "Inner rules"); }
     public static String xinfaRowSub() { return s("给助理预装的法则 · 先看样子", "Rules preloaded for the assistant · demo"); }
-    public static String xinfaDemoNote() { return s("这是 demo：先看样子、改文字，真触发在后续版本", "Demo only: preview and edit the words — real triggers come later"); }
+    public static String xinfaDemoNote() { return s("有启用开关的几条会真出手（默认关，打开才生效）；其余是 demo，先看样子、改文字", "Items with an on switch really act (off by default, on only when you turn them on); the rest are demos: preview and edit the words"); }
     public static String xinfaDemo() { return s("演示", "Preview"); }
     public static String xinfaEdit() { return s("改一改", "Edit"); }
     public static String xinfaBodyLabel() { return s("心法文字", "Words"); }
@@ -595,7 +595,15 @@ public final class Strings {
     }
     // 心法「到点睡觉」（BedtimeLock / BedtimeRules）
     public static String bedtimeOnNote() { return s("已接真触发：需开着知行的无障碍服务。上面「触发时机」就是规则——改问的时间、能推多久、几点解除，存下就按新的来（当晚已开始的按开始时的规则）", "Live trigger: needs KnowDo's accessibility service on. The trigger text above is the rule set: change the ask time, the delay allowed or the unlock time, save, and it follows (a night already started keeps its rules)"); }
-    public static String bedtimeFrozenNote() { return s("现在是睡觉时段，这条心法今晚不能关、不能改", "It's bedtime: this one can't be turned off or edited tonight"); }
+    public static String bedtimeFrozenNote() { return s("现在是睡觉时段，这条心法今晚不能改；真要关，得写理由并等 30 秒", "It's bedtime: this one can't be edited tonight; to turn it off you must give a reason and wait 30 seconds"); }
+    public static String bedtimeEscapeTitle() { return s("现在关掉到点睡觉？", "Turn off bedtime lock now?"); }
+    public static String bedtimeEscapeMsg() { return s("这是你事先给自己立的约束。写一句为什么要关，等 30 秒再确认", "You set this for yourself in advance. Write why you want it off, then wait 30 seconds to confirm"); }
+    public static String bedtimeEscapeHint() { return s("为什么现在要关", "Why turn it off now"); }
+    public static String bedtimeEscapeCancel() { return s("不关了", "Keep it on"); }
+    public static String bedtimeEscapeWait(int sec) { return s("再等 " + sec + " 秒", "Wait " + sec + " s"); }
+    public static String bedtimeEscapeOk() { return s("确认关掉", "Turn it off"); }
+    public static String bedtimeEscapeNeedReason() { return s("先写一句理由", "Write a reason first"); }
+    public static String bedtimeLogEscape(String r) { return s("到点睡觉：锁定中关掉了，理由：" + r, "Bedtime: turned off during lock, reason: " + r); }
     public static String bedtimeAskHead() { return s("今晚几点睡", "What time will you sleep tonight"); }
     public static String bedtimeAskOk() { return s("就这个时间", "That's the time"); }
     public static String bedtimeConfirmHead(String t) { return s("到点了 · " + t, "It's " + t); }

@@ -45,7 +45,7 @@
   - 锁定时段向引擎报告 `sleeping`，仲裁层压住其他软提醒（目前还没有别的心法走引擎，所以暂时只是记账可见）；
   - 心法编辑页「到点睡觉」下多一行诊断：引擎账本最近 15 条，方便真机核对；
   - 卡片内容、放行名单、时间规则不变。
-- **第 2 步 2b（未做，等 2a 真机一周）**：前台应用感知从 `BedtimeLock` 挪到引擎的感知层（P3 最小子集），规则判断挪成心法规则（P4 最小子集），2 秒巡查改由心跳驱动；`BedtimeReceiver` 旧闹钟入口随之删除。
+- **第 2 步 2b（未做，等 2a 真机一周）**：前台应用感知从 `BedtimeLock` 挪到引擎的感知层（P3 最小子集），规则判断挪成心法规则（P4 最小子集），2 秒巡查改由心跳驱动。（旧闹钟入口 `BedtimeReceiver` 已在 issue #21 那轮删除。）
 
 ## 阶段总览
 
@@ -175,7 +175,7 @@
    - Spec 默认值由 `OneVideoRules.DEFAULT` 生成；用户触发文字仍可用 `OneVideoRules.parse` 读数字（P8 之后换 AI 翻译）。
    - 卡片界面暂时保留现有实现，但出卡经 `Arbiter`。
    - `OneVideoRulesTest` 全部保持通过。
-2. **到点睡觉**（`BedtimeLock` / `BedtimeRules` / `BedtimeOverlay`）
+2. **到点睡觉**（`BedtimeLock` / `BedtimeRules`）
    - 22:30 与到点改由 `Heartbeat.schedule`；锁定时段前台检查由 `FgAppSensor` 驱动；放行名单逻辑 `BedtimeRules.allowed` 原样复用。
    - 睡眠锁意图 `priority = hard_rule`，`ArbiterPolicy` 在锁定时段压制其它非安全意图。
    - `BedtimeRulesTest` 全部保持通过。

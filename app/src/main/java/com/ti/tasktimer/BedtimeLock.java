@@ -52,13 +52,15 @@ import java.util.List;
  * - 定时间、改时间、现在就睡、开始锁定、每次盖住哪个软件，都记进引擎账本；
  * - 锁定时段向引擎报告「睡觉中」，仲裁层据此压住其他软提醒。
  * 卡片内容、放行名单、时间规则与第 1 步之前完全一样。
- * 状态存 prefs「bedtime_lock」，按「哪一晚」（BedtimeRules.nightOf，中午前算前一晚）分；
+ * 状态存 prefs「bedtime_lock」，按「哪一晚」分：日界用全 App 的逻辑日（Rollover.logicalToday），
+ * 上一晚没到解锁点前仍算上一晚（BedtimeRules.pickNight）；
  * 晚上开始那一刻把规则快照进状态，锁定中改文字不影响今晚。只存本机。
  */
 public final class BedtimeLock {
 
     public static final String XINFA_ID = "bedtime";
-    public static final String ACTION = "com.ti.tasktimer.BEDTIME";
+    private static final String TAG = "BedtimeLock";
+    private static final long SLOW_MS = 50;
     private static final long POLL_MS = 2000;
     private static final int STEP_MIN = 15;
 
@@ -107,10 +109,24 @@ public final class BedtimeLock {
         BedtimeRules.Plan plan;
     }
 
+    private static BedtimeRules snapshot(SharedPreferences p) {
+        return new BedtimeRules(p.getInt("ask_min", BedtimeRules.DEFAULT.askMin),
+                p.getInt("max_delay", BedtimeRules.DEFAULT.maxDelayMin),
+                p.getInt("unlock_min", BedtimeRules.DEFAULT.unlockMin));
+    }
+
     private static Night night(Context c, long now) {
-        Calendar n0 = BedtimeRules.nightOf(now);
-        String key = DayUtil.fmt(n0);
         SharedPreferences p = sp(c);
+        String today = Rollover.logicalToday(c);
+        String prev = DayUtil.addDays(today, -1);
+        String stored = p.getString("night", "");
+        long storedUnlock = 0;
+        if (stored.equals(prev)) {
+            storedUnlock = snapshot(p).plan(BedtimeRules.dayStart(prev),
+                    p.getInt("bed_min", 23 * 60 + 30)).unlockAt;
+        }
+        String key = BedtimeRules.pickNight(today, prev, stored, storedUnlock, now);
+        Calendar n0 = BedtimeRules.dayStart(key);
         Night nt = new Night();
         nt.key = key;
         if (!key.equals(p.getString("night", ""))) {
@@ -125,9 +141,7 @@ public final class BedtimeLock {
         nt.stage = p.getInt("stage", ST_NONE);
         nt.bedMin = p.getInt("bed_min", defaultBedMin(c));
         nt.maxDelay = p.getInt("max_delay", BedtimeRules.DEFAULT.maxDelayMin);
-        BedtimeRules snap = new BedtimeRules(p.getInt("ask_min", BedtimeRules.DEFAULT.askMin),
-                nt.maxDelay, p.getInt("unlock_min", BedtimeRules.DEFAULT.unlockMin));
-        nt.plan = snap.plan(n0, nt.bedMin);
+        nt.plan = snapshot(p).plan(n0, nt.bedMin);
         return nt;
     }
 
@@ -135,6 +149,7 @@ public final class BedtimeLock {
         try {
             return HealthStore.tonightBedMin(HealthStore.load(c), Rollover.logicalToday(c));
         } catch (Exception e) {
+            fail(c, "default_bed", e);
             return 23 * 60 + 30;
         }
     }
@@ -198,7 +213,33 @@ public final class BedtimeLock {
     };
 
     private static void log(Context c, String type, String pkg, JSONObject data) {
-        try { Engine.get(c).log(type, pkg, XINFA_ID, data); } catch (Exception ignored) { }
+        try {
+            Engine.get(c).log(type, pkg, XINFA_ID, data);
+        } catch (Exception e) {
+            android.util.Log.w(TAG, "ledger log failed: " + type, e);
+        }
+    }
+
+    /** 失败留痕：系统日志＋引擎账本 bedtime_fail（where＝哪一步）。 */
+    private static void fail(Context c, String where, Throwable t) {
+        android.util.Log.w(TAG, "bedtime " + where + " failed", t);
+        if (c != null) log(c, "bedtime_fail", null, kv("where", where, "error", String.valueOf(t)));
+    }
+
+    /**
+     * 锁定中的逃生口（XinfaActivity 关开关时调，用户已写理由并等过 30 秒）：
+     * 关掉心法、收卡、停巡查，记账本 bedtime_escape。
+     */
+    static void escape(Context c, String reason) {
+        Xinfa.Item it = Xinfa.byId(XINFA_ID);
+        if (it != null) Xinfa.setOn(c, it, false);
+        log(c, "bedtime_escape", null, kv("reason", reason, null, null));
+        try { TimerState.logEvent(c, Strings.bedtimeLogEscape(reason)); } catch (Exception e) { fail(c, "log_escape", e); }
+        main().post(() -> {
+            stopPolling();
+            hide(c);
+            removeCard(c);
+        });
     }
 
     private static JSONObject kv(String k1, Object v1, String k2, Object v2) {
@@ -228,6 +269,18 @@ public final class BedtimeLock {
     /** 无障碍事件（主线程）：记前台，再评估一次。 */
     static void onEvent(AccessibilityService svc, AccessibilityEvent e) {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
+        // 心法关着：什么都不做（卡片若还在，由 evaluate 收掉一次）
+        if (!enabled(svc)) {
+            if (card != null || wantUi != UI_NONE || polling) evaluate(svc);
+            return;
+        }
+        long t0 = android.os.SystemClock.uptimeMillis();
+        handleEvent(svc, e);
+        long dt = android.os.SystemClock.uptimeMillis() - t0;
+        if (dt > SLOW_MS) log(svc, "slow_event", null, kv("ms", dt, null, null));
+    }
+
+    private static void handleEvent(AccessibilityService svc, AccessibilityEvent e) {
         String pkg = e.getPackageName().toString();
         if (pkg.equals(svc.getPackageName()) || pkg.equals("com.android.systemui")
                 || pkg.contains("inputmethod") || pkg.contains(".ime")) return;
@@ -278,7 +331,7 @@ public final class BedtimeLock {
         }
         if (nt.stage != ST_LOCKED) {
             sp(svc).edit().putInt("stage", ST_LOCKED).apply();
-            try { TimerState.logEvent(svc, Strings.bedtimeLogLocked(BedtimeRules.hhmm(nt.bedMin))); } catch (Exception ignored) { }
+            try { TimerState.logEvent(svc, Strings.bedtimeLogLocked(BedtimeRules.hhmm(nt.bedMin))); } catch (Exception e) { fail(svc, "log_locked", e); }
             log(svc, "bedtime_locked", null, kv("bed", BedtimeRules.hhmm(nt.bedMin), null, null));
         }
         if (screenOk && !inCall && !BedtimeRules.allowed(fgPkg, wechatCls)) show(svc, UI_LOCK, nt);
@@ -305,7 +358,7 @@ public final class BedtimeLock {
                         String p = root.getPackageName().toString();
                         if (!p.equals(s.getPackageName()) && !p.equals("com.android.systemui")) fgPkg = p;
                     }
-                } catch (Exception ignored) { }
+                } catch (Exception e) { android.util.Log.w(TAG, "poll root failed", e); }
                 evaluate(s);
                 if (polling) main().postDelayed(this, POLL_MS);
             }
@@ -327,8 +380,8 @@ public final class BedtimeLock {
             else if (now < nt.plan.bedAt) next = nt.plan.bedAt;
             else if (now < nt.plan.unlockAt) next = nt.plan.unlockAt;
             else {
-                // 这一晚过了：算明晚的问点
-                Calendar n1 = BedtimeRules.nightOf(now);
+                // 这一晚过了：算下一晚的问点
+                Calendar n1 = BedtimeRules.dayStart(nt.key);
                 n1.add(Calendar.DAY_OF_MONTH, 1);
                 Xinfa.Item it = Xinfa.byId(XINFA_ID);
                 BedtimeRules r = it == null ? BedtimeRules.DEFAULT : BedtimeRules.of(Xinfa.trigger(c, it));
@@ -337,7 +390,9 @@ public final class BedtimeLock {
             // 排在引擎心跳上（引擎只订一个系统闹钟）；到点切主线程评估
             final Context app = c.getApplicationContext();
             Engine.get(app).schedule(KEY_NEXT, next, () -> main().post(() -> onAlarm(app)));
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            fail(c, "schedule_next", e);
+        }
     }
 
     // ---------------- 卡片 ----------------
@@ -398,8 +453,8 @@ public final class BedtimeLock {
             root.addView(button(svc, Strings.bedtimeAskOk(), true, v -> {
                 int m = ((pickMin % 1440) + 1440) % 1440;
                 sp(svc).edit().putInt("bed_min", m).putInt("stage", ST_SET).apply();
-                try { HealthStore.setTonightBedMin(svc, Rollover.logicalToday(svc), m); } catch (Exception ignored) { }
-                try { TimerState.logEvent(svc, Strings.bedtimeLogSet(BedtimeRules.hhmm(m))); } catch (Exception ignored) { }
+                try { HealthStore.setTonightBedMin(svc, Rollover.logicalToday(svc), m); } catch (Exception e) { fail(svc, "health_set", e); }
+                try { TimerState.logEvent(svc, Strings.bedtimeLogSet(BedtimeRules.hhmm(m))); } catch (Exception e) { fail(svc, "log_set", e); }
                 log(svc, "bedtime_set", null, kv("bed", BedtimeRules.hhmm(m), null, null));
                 hide(svc);
                 evaluate(svc);
@@ -415,8 +470,8 @@ public final class BedtimeLock {
             changeBox.addView(button(svc, Strings.bedtimeChangeOk(), true, v -> {
                 int m = ((pickMin % 1440) + 1440) % 1440;
                 sp(svc).edit().putInt("bed_min", m).putInt("stage", ST_CHANGED).apply();
-                try { HealthStore.setTonightBedMin(svc, Rollover.logicalToday(svc), m); } catch (Exception ignored) { }
-                try { TimerState.logEvent(svc, Strings.bedtimeLogChanged(BedtimeRules.hhmm(base), BedtimeRules.hhmm(m))); } catch (Exception ignored) { }
+                try { HealthStore.setTonightBedMin(svc, Rollover.logicalToday(svc), m); } catch (Exception e) { fail(svc, "health_change", e); }
+                try { TimerState.logEvent(svc, Strings.bedtimeLogChanged(BedtimeRules.hhmm(base), BedtimeRules.hhmm(m))); } catch (Exception e) { fail(svc, "log_change", e); }
                 log(svc, "bedtime_changed", null, kv("from", BedtimeRules.hhmm(base), "to", BedtimeRules.hhmm(m)));
                 hide(svc);
                 evaluate(svc);
@@ -444,7 +499,7 @@ public final class BedtimeLock {
                         li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         svc.startActivity(li);
                     }
-                } catch (Exception ignored) { }
+                } catch (Exception e) { fail(svc, "open_wechat", e); }
             }));
         }
 
@@ -464,15 +519,16 @@ public final class BedtimeLock {
             wm.addView(sv, lp);
             card = sv;
             cardUi = ui;
-        } catch (Exception ignored) {
+        } catch (Exception e) {
             card = null;
             cardUi = UI_NONE;
+            fail(svc, "add_card", e);
         }
     }
 
     private static void lockNow(AccessibilityService svc) {
         sp(svc).edit().putInt("stage", ST_LOCKED).apply();
-        try { TimerState.logEvent(svc, Strings.bedtimeLogSleepNow()); } catch (Exception ignored) { }
+        try { TimerState.logEvent(svc, Strings.bedtimeLogSleepNow()); } catch (Exception e) { fail(svc, "log_sleep_now", e); }
         log(svc, "bedtime_sleep_now", null, null);
         hide(svc);
         if (Build.VERSION.SDK_INT >= 28) svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN);
@@ -512,7 +568,7 @@ public final class BedtimeLock {
             AccessibilityService svc = KnowDoAccessibilityService.get();
             WindowManager wm = (WindowManager) (svc != null ? svc : c).getSystemService(Context.WINDOW_SERVICE);
             if (wm != null) wm.removeViewImmediate(card);
-        } catch (Exception ignored) { }
+        } catch (Exception e) { android.util.Log.w(TAG, "remove card failed", e); }
         card = null;
         cardUi = UI_NONE;
     }

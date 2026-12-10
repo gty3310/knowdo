@@ -88,7 +88,12 @@ public final class LlmIntentEngine implements IntentEngine {
         // grammar 由 IntentSchema.MODE 决定：默认 JSON（assets/json.gbnf，现行行为），
         // 切到 SCHEMA/SCHEMA_ENUM 后改用由同一份意图 schema 生成的 grammar
         String g = null;
-        try { g = IntentSchema.grammar(IntentSchema.MODE, taskTitles); } catch (Exception ignored) { }
+        try {
+            g = IntentSchema.grammar(IntentSchema.MODE, taskTitles);
+        } catch (Exception e) {
+            // 兜底退回 json grammar；留痕，免得切到 SCHEMA 模式后静默跑旧 grammar
+            android.util.Log.w("LlmIntentEngine", "schema grammar failed, fallback to json grammar", e);
+        }
         String raw = session.generate(prompt, g != null ? g : LlamaNative.jsonGrammar(c));
         if (raw == null || raw.trim().isEmpty()) return null;
         IntentResult r = IntentFallbacks.runPipeline(raw, text, taskTitles);

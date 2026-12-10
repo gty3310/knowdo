@@ -1806,6 +1806,7 @@ public class ChatPanel {
             if (arr.length() == 0) return null; // 一件都没有：只留反问那句话
             return new JSONObject().put("ask", ask == null ? "" : ask).put("tasks", arr).toString();
         } catch (Exception e) {
+            android.util.Log.w("ChatPanel", "clarify payload failed", e);
             return null;
         }
     }
