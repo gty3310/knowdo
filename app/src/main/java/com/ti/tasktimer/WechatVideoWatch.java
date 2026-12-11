@@ -77,6 +77,12 @@ public final class WechatVideoWatch {
     private static int lastIndex = -1;
     private static long lastAskAt = 0;
     private static long lastScrollAt = 0;
+    // 换视频判断：当前视频标题的校验码（原文不留）；最近一次读到标题的时间
+    private static String lastTitle;
+    private static long titleSeenAt = 0;
+    private static final long TITLE_FRESH_MS = 10_000;
+    private static final long TITLE_CHECK_DELAY_MS = 800;
+    private static final int MAX_NODES = 300;
     private static View card;
     private static boolean polling = false;
 
@@ -151,6 +157,12 @@ public final class WechatVideoWatch {
         if (type == AccessibilityEvent.TYPE_VIEW_SCROLLED && mode == FINDER && WECHAT.equals(pkg)) {
             if (card != null) return;
             long now = SystemClock.elapsedRealtime();
+            if (titleSeenAt > 0 && now - titleSeenAt < TITLE_FRESH_MS) {
+                // 标题读得到：划完稍等一下再看标题变没变，不靠滚动序号猜
+                lastScrollAt = now;
+                main().postDelayed(() -> checkTitle(svc), TITLE_CHECK_DELAY_MS);
+                return;
+            }
             int idx = e.getFromIndex();
             boolean newVideo;
             if (idx >= 0) {
@@ -195,6 +207,8 @@ public final class WechatVideoWatch {
             videoStartAt = now;
             lastIndex = -1;
             lastAskAt = now;
+            titleSeenAt = 0;
+            lastTitle = readTitle(svc);
             bumpDay(svc, "total");
             // 朋友发来的、搜出来的：第一个直接放行；随便划进来的：先问来意
             if (!purposeful) ask(svc, true);
@@ -258,9 +272,14 @@ public final class WechatVideoWatch {
                     if (root != null && root.getPackageName() != null) fg = root.getPackageName().toString();
                 } catch (Exception e) { android.util.Log.w(TAG, "poll root failed", e); }
                 if (fg != null && !WECHAT.equals(fg) && !ignorable(svc, fg)) { leave(svc); return; }
-                if (mode == FINDER && card == null
-                        && SystemClock.elapsedRealtime() - lastAskAt > rules(svc).reaskS * 1000L) {
-                    nextVideo(svc);
+                if (mode == FINDER && card == null) {
+                    long now = SystemClock.elapsedRealtime();
+                    checkTitle(svc);
+                    // 兜底：读不到标题（界面改版等）时，按「多少秒没问过再问」
+                    boolean titleLost = titleSeenAt == 0 || now - titleSeenAt > TITLE_FRESH_MS;
+                    if (card == null && titleLost && now - lastAskAt > rules(svc).reaskS * 1000L) {
+                        nextVideo(svc);
+                    }
                 }
                 main().postDelayed(this, POLL_MS);
             }
@@ -269,6 +288,62 @@ public final class WechatVideoWatch {
 
     private static void stopPolling() {
         polling = false;
+    }
+
+    /** 看当前视频标题变没变；变了就算换了一个视频。 */
+    private static void checkTitle(AccessibilityService svc) {
+        if (mode != FINDER || card != null) return;
+        String h = readTitle(svc);
+        if (h == null) return;
+        if (lastTitle == null) {
+            lastTitle = h;
+        } else if (!h.equals(lastTitle)) {
+            lastTitle = h;
+            nextVideo(svc);
+        }
+    }
+
+    /**
+     * 读屏幕下半部可见文字里「像标题」的一段，立刻转成校验码返回；读不到返回 null。
+     * 原文只在这个方法里短暂存在，不保存、不记录、不上传、不打日志。
+     */
+    private static String readTitle(AccessibilityService svc) {
+        AccessibilityNodeInfo root;
+        try {
+            root = svc.getRootInActiveWindow();
+        } catch (Exception e) {
+            return null;
+        }
+        if (root == null || root.getPackageName() == null || !WECHAT.equals(root.getPackageName().toString())) return null;
+        int screenH = svc.getResources().getDisplayMetrics().heightPixels;
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+        q.add(root);
+        android.graphics.Rect r = new android.graphics.Rect();
+        int seen = 0;
+        while (!q.isEmpty() && seen < MAX_NODES) {
+            AccessibilityNodeInfo n = q.poll();
+            seen++;
+            try {
+                if (n.isVisibleToUser()) {
+                    n.getBoundsInScreen(r);
+                    if (r.top > screenH * 0.4) {
+                        CharSequence t = n.getText();
+                        if (t == null) t = n.getContentDescription();
+                        if (t != null) texts.add(t.toString());
+                    }
+                }
+                for (int i = 0; i < n.getChildCount(); i++) {
+                    AccessibilityNodeInfo ch = n.getChild(i);
+                    if (ch != null) q.add(ch);
+                }
+            } catch (Exception ignoredNode) {
+                // 节点在遍历中失效：跳过这个节点
+            }
+        }
+        String h = VideoTitle.hash(VideoTitle.pick(texts));
+        if (h != null) titleSeenAt = SystemClock.elapsedRealtime();
+        return h;
     }
 
     private static void bumpDay(Context c, String key) {
@@ -295,6 +370,8 @@ public final class WechatVideoWatch {
         lastAskAt = now;
         videoStartAt = now; // 停留时间从收卡算起，不把读卡的时间算进「看了多久」
         hideCard(svc);
+        String h = readTitle(svc);
+        if (h != null) lastTitle = h;
     }
 
     private static void ask(final AccessibilityService svc, boolean entry) {

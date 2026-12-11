@@ -35,7 +35,7 @@ public final class OneVideoRules {
     public final int breathS;
 
     public static final OneVideoRules DEFAULT =
-            new OneVideoRules(true, 90, 2, 3, 10, 5, 10, true, 10);
+            new OneVideoRules(true, 300, 2, 3, 10, 5, 10, true, 10);
 
     OneVideoRules(boolean passPurposeful, int reaskS, int justLookStreak, int fastStreak, int fastS,
                   int midWaitS, int heavyMin, boolean heavyWhenTimer, int breathS) {

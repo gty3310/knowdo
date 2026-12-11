@@ -590,8 +590,8 @@ public final class Strings {
     public static String oneVideoDiag(int asked, String classes) { return s("累计问过 " + asked + " 次。最近见到的微信窗口（核对用，新的在上）：\n" + classes, "Asked " + asked + " times so far. Recent WeChat windows (for checking, newest first):\n" + classes); }
     public static String oneVideoRulesLabel() { return s("现在生效：", "In effect: "); }
     public static String oneVideoRulesSummary(boolean pass, int reask, int look, int fastN, int fastS, int wait, int heavy, boolean timer, int breath) {
-        return s((pass ? "朋友发来/搜出来的第一个放行" : "每个都问") + " · " + reask + " 秒没问再问 · 中档：连续 " + look + " 次只是想看看或连着 " + fastN + " 个不到 " + fastS + " 秒，等 " + wait + " 秒 · 重档：满 " + heavy + " 分钟" + (timer ? "或计时中" : "") + "，呼吸 " + breath + " 秒",
-                 (pass ? "first shared/searched video free" : "ask every one") + " · re-ask after " + reask + " s · mid: " + look + " just-looking or " + fastN + " under " + fastS + " s, wait " + wait + " s · heavy: " + heavy + " min" + (timer ? " or timer on" : "") + ", breathe " + breath + " s");
+        return s((pass ? "朋友发来/搜出来的第一个放行" : "每个都问") + " · 每换一个视频问一次，认不出标题时 " + reask + " 秒没问再问 · 中档：连续 " + look + " 次只是想看看或连着 " + fastN + " 个不到 " + fastS + " 秒，等 " + wait + " 秒 · 重档：满 " + heavy + " 分钟" + (timer ? "或计时中" : "") + "，呼吸 " + breath + " 秒",
+                 (pass ? "first shared/searched video free" : "ask every one") + " · ask on each new video, " + reask + " s fallback when the title can't be read · mid: " + look + " just-looking or " + fastN + " under " + fastS + " s, wait " + wait + " s · heavy: " + heavy + " min" + (timer ? " or timer on" : "") + ", breathe " + breath + " s");
     }
     // 心法「到点睡觉」（BedtimeLock / BedtimeRules）
     public static String bedtimeOnNote() { return s("已接真触发：需开着知行的无障碍服务。上面「触发时机」就是规则——改问的时间、能推多久、几点解除，存下就按新的来（当晚已开始的按开始时的规则）", "Live trigger: needs KnowDo's accessibility service on. The trigger text above is the rule set: change the ask time, the delay allowed or the unlock time, save, and it follows (a night already started keeps its rules)"); }

@@ -26,7 +26,7 @@ public class OneVideoRulesTest {
 
     @Test public void editingNumbersChangesRules() {
         String t = defaultZh().replace("满 10 分钟", "满 5 分钟").replace("连着 3 个不到 10 秒", "连着两个不到十五秒")
-                .replace("呼吸 10 秒", "呼吸二十秒").replace("90 秒没问过", "60 秒没问过");
+                .replace("呼吸 10 秒", "呼吸二十秒").replace("300 秒没问过", "60 秒没问过");
         OneVideoRules r = OneVideoRules.parse(t);
         assertEquals(5, r.heavyMin);
         assertEquals(2, r.fastStreak);
