@@ -38,6 +38,7 @@ public final class Engine {
     private final Heartbeat heartbeat;
     private final Ledger ledger;
     private final Arbiter arbiter;
+    private final Foreground foreground = new Foreground();
 
     public static Engine get(Context c) {
         Engine e = instance;
@@ -105,6 +106,18 @@ public final class Engine {
     }
 
     public Heartbeat heartbeat() { return heartbeat; }
+
+    /** 共享感知：前台软件。 */
+    public Foreground foreground() { return foreground; }
+
+    /** 进程内短周期重复任务（不订系统闹钟），见 Heartbeat.repeat。任务在心跳线程上跑。 */
+    public void repeat(String key, long periodMs, Runnable r) {
+        heartbeat.repeat(key, periodMs, r);
+    }
+
+    public void stopRepeat(String key) {
+        heartbeat.stopRepeat(key);
+    }
 
     public Ledger ledger() { return ledger; }
 

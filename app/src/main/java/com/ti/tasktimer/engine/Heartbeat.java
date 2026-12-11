@@ -26,6 +26,7 @@ public final class Heartbeat {
     private final NextDueListener nextDue;
     private final ErrorSink errors;
     private final Runnable pump = this::pump;
+    private final java.util.Map<String, Runnable> repeats = new java.util.HashMap<>();
 
     public Heartbeat(NextDueListener nextDue, ErrorSink errors) {
         this.nextDue = nextDue;
@@ -53,6 +54,33 @@ public final class Heartbeat {
         handler.post(() -> {
             table.cancel(key);
             rearm();
+        });
+    }
+
+    /**
+     * 进程内的短周期重复任务（如锁定时段每 2 秒巡查）：只用心跳线程的 Handler，不进时间表、
+     * 不订系统闹钟（每 2 秒订一次精确闹钟太耗电）。进程被杀就停，靠时间表上的下一个点重新拉起。
+     * 同 key 已在跑就不重复起。
+     */
+    public void repeat(final String key, final long periodMs, final Runnable r) {
+        handler.post(() -> {
+            if (repeats.containsKey(key)) return;
+            Runnable loop = new Runnable() {
+                @Override public void run() {
+                    if (repeats.get(key) != this) return;
+                    runSafely("repeat:" + key, r);
+                    if (repeats.get(key) == this) handler.postDelayed(this, periodMs);
+                }
+            };
+            repeats.put(key, loop);
+            handler.postDelayed(loop, periodMs);
+        });
+    }
+
+    public void stopRepeat(final String key) {
+        handler.post(() -> {
+            Runnable loop = repeats.remove(key);
+            if (loop != null) handler.removeCallbacks(loop);
         });
     }
 

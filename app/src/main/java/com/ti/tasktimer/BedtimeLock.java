@@ -45,6 +45,8 @@ import java.util.List;
  *
  * 实现：无障碍服务的 TYPE_ACCESSIBILITY_OVERLAY（不需要悬浮窗权限，不受悬浮窗开关影响）。
  * 驱动：无障碍窗口事件＋在 22:30 到解除之间每 2 秒巡查一次＋下一个时间点。
+ * v3 第 2b 步：前台软件改从引擎感知层（engine.Foreground）取；该出哪张卡改由纯函数 BedtimeDecision 判；
+ * 2 秒巡查改由引擎心跳的进程内重复任务驱动。行为与 2a 一样。
  *
  * v3 第 2 步（竖切）：接到新心法引擎上——
  * - 三张卡不再自己直接出，而是作为意图（硬规矩档）交给仲裁层，仲裁层再回调本类的界面出卡/收卡；
@@ -70,7 +72,10 @@ public final class BedtimeLock {
     private static final int ST_CHANGED = 2;   // 到点时改过一次（不能再改）
     private static final int ST_LOCKED = 3;    // 已锁
 
-    private static final int UI_NONE = 0, UI_ASK = 1, UI_CONFIRM = 2, UI_LOCK = 3;
+    private static final int UI_NONE = BedtimeDecision.NONE, UI_ASK = BedtimeDecision.ASK,
+            UI_CONFIRM = BedtimeDecision.CONFIRM, UI_LOCK = BedtimeDecision.LOCK;
+
+    private static final String KEY_POLL = "bedtime.poll";
 
     private static Handler mainH;
     private static boolean polling;
@@ -78,8 +83,7 @@ public final class BedtimeLock {
     private static int cardUi = UI_NONE;
     private static int wantUi = UI_NONE;  // 已交给仲裁层、希望显示的卡
     private static Context appCtx;
-    private static String fgPkg;
-    private static String wechatCls;
+    private static String fgPkg;          // 最近一次评估时的前台（从引擎感知层取，记账用）
     private static int pickMin = -1;     // 卡上正在调的分钟数（一天中的分钟）
     private static boolean changing;     // 到点卡上点了「改一次」
 
@@ -281,14 +285,10 @@ public final class BedtimeLock {
     }
 
     private static void handleEvent(AccessibilityService svc, AccessibilityEvent e) {
+        // 前台已由服务先喂进引擎感知层（KnowDoAccessibilityService.sense）；被忽略的包（自己、系统界面、
+        // 输入法）不触发评估，与搬家前一致
         String pkg = e.getPackageName().toString();
-        if (pkg.equals(svc.getPackageName()) || pkg.equals("com.android.systemui")
-                || SysPkgs.isIme(svc, pkg)) return;
-        fgPkg = pkg;
-        if (BedtimeRules.WECHAT.equals(pkg)) {
-            String cls = e.getClassName() == null ? null : e.getClassName().toString();
-            if (BedtimeRules.looksLikeScreen(cls)) wechatCls = cls;
-        }
+        if (!pkg.equals(Engine.get(svc).foreground().pkg())) return;
         evaluate(svc);
     }
 
@@ -310,41 +310,34 @@ public final class BedtimeLock {
         BedtimeRules.Plan pl = nt.plan;
         scheduleNext(svc);
 
-        if (now < pl.askAt || now >= pl.unlockAt) { hide(svc); stopPolling(); return; }
+        com.ti.tasktimer.engine.Foreground fg = Engine.get(svc).foreground();
+        fgPkg = fg.pkg();
+        boolean inWin = now >= pl.askAt && now < pl.unlockAt;
+        // 只在窗口里才去问屏幕/通话/放行，窗口外不碰系统服务
+        BedtimeDecision d = BedtimeDecision.decide(now, pl.askAt, pl.bedAt, pl.unlockAt,
+                nt.stage, nt.maxDelay,
+                inWin && screenUsable(svc), inWin && GuardDispatch.inCall(svc),
+                inWin && allowedNow(svc, fg), cardUi == UI_ASK);
+        if (!d.inWindow) { hide(svc); stopPolling(); return; }
         startPolling(svc);
-
-        boolean screenOk = screenUsable(svc);
-        boolean inCall = GuardDispatch.inCall(svc);
-
-        if (now < pl.bedAt) {
-            // 问几点睡（只问一次；没答之前每次亮屏都问）
-            if (nt.stage == ST_NONE && screenOk && !inCall) show(svc, UI_ASK, nt);
-            else if (cardUi != UI_ASK || nt.stage != ST_NONE) hide(svc);
-            return;
-        }
-
-        // 到点之后
-        if (nt.stage < ST_LOCKED && nt.stage != ST_CHANGED && nt.maxDelay > 0) {
-            if (screenOk && !inCall && !allowedNow(svc)) show(svc, UI_CONFIRM, nt);
-            else hide(svc);
-            return;
-        }
-        if (nt.stage != ST_LOCKED) {
+        if (d.markLocked) {
             sp(svc).edit().putInt("stage", ST_LOCKED).apply();
             try { TimerState.logEvent(svc, Strings.bedtimeLogLocked(BedtimeRules.hhmm(nt.bedMin))); } catch (Exception e) { fail(svc, "log_locked", e); }
             log(svc, "bedtime_locked", null, kv("bed", BedtimeRules.hhmm(nt.bedMin), null, null));
         }
-        if (screenOk && !inCall && !allowedNow(svc)) show(svc, UI_LOCK, nt);
-        else hide(svc);
+        if (d.ui == BedtimeDecision.KEEP) return;
+        if (d.ui == BedtimeDecision.NONE) hide(svc);
+        else show(svc, d.ui, nt);
     }
 
     /**
      * 放行：系统电话/已知时钟/微信聊天（BedtimeRules 写死的底线），或软件分类里归「放行」的
      * （AppClass：用户手动改的 → 自动分好的 → 系统信息判）。
      */
-    private static boolean allowedNow(Context c) {
-        if (BedtimeRules.allowed(fgPkg, wechatCls)) return true;
-        return fgPkg != null && AppClass.ALLOW.equals(AppClass.of(c, fgPkg));
+    private static boolean allowedNow(Context c, com.ti.tasktimer.engine.Foreground fg) {
+        String pkg = fg.pkg();
+        if (BedtimeRules.allowed(pkg, fg.screenClass(BedtimeRules.WECHAT))) return true;
+        return pkg != null && AppClass.ALLOW.equals(AppClass.of(c, pkg));
     }
 
     private static boolean screenUsable(Context c) {
@@ -353,30 +346,31 @@ public final class BedtimeLock {
         return pm != null && pm.isInteractive() && (kg == null || !kg.isKeyguardLocked());
     }
 
+    /** 窗口里每 2 秒巡查一次：由引擎心跳的进程内重复任务驱动（不订系统闹钟），到点切主线程读活动窗口再评估。 */
     private static void startPolling(final AccessibilityService svc) {
         if (polling) return;
         polling = true;
-        main().postDelayed(new Runnable() {
-            @Override public void run() {
-                if (!polling) return;
-                AccessibilityService s = KnowDoAccessibilityService.get();
-                if (s == null) { polling = false; return; }
-                try {
-                    android.view.accessibility.AccessibilityNodeInfo root = s.getRootInActiveWindow();
-                    if (root != null && root.getPackageName() != null) {
-                        String p = root.getPackageName().toString();
-                        if (!p.equals(s.getPackageName()) && !p.equals("com.android.systemui")
-                                && !SysPkgs.isIme(s, p)) fgPkg = p;
-                    }
-                } catch (Exception e) { android.util.Log.w(TAG, "poll root failed", e); }
-                evaluate(s);
-                if (polling) main().postDelayed(this, POLL_MS);
+        Engine.get(svc).repeat(KEY_POLL, POLL_MS, () -> main().post(BedtimeLock::pollOnce));
+    }
+
+    private static void pollOnce() {
+        if (!polling) return;
+        AccessibilityService s = KnowDoAccessibilityService.get();
+        if (s == null) { stopPolling(); return; }
+        try {
+            android.view.accessibility.AccessibilityNodeInfo root = s.getRootInActiveWindow();
+            if (root != null && root.getPackageName() != null) {
+                Engine.get(s).foreground().onRoot(root.getPackageName().toString(), System.currentTimeMillis());
             }
-        }, POLL_MS);
+        } catch (Exception e) { android.util.Log.w(TAG, "poll root failed", e); }
+        evaluate(s);
     }
 
     private static void stopPolling() {
+        if (!polling) return;
         polling = false;
+        Context c = appCtx != null ? appCtx : KnowDoAccessibilityService.get();
+        if (c != null) Engine.get(c).stopRepeat(KEY_POLL);
     }
 
     // ---------------- 下一个时间点 ----------------

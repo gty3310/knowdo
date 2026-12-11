@@ -13,6 +13,9 @@ public final class EngineModules {
     private EngineModules() {}
 
     public static void install(Context app, Engine e) {
+        // 感知层：知行自己、系统界面、输入法（弹键盘不算换软件）不改前台
+        final String own = app.getPackageName();
+        e.foreground().setIgnore(p -> p.equals(own) || "com.android.systemui".equals(p) || SysPkgs.isIme(app, p));
         try {
             BedtimeLock.attach(app, e);
         } catch (Throwable t) {

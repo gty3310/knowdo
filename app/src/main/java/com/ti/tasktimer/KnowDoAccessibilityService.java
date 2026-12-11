@@ -114,6 +114,18 @@ public class KnowDoAccessibilityService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        // 心法引擎感知层：先记前台（心法们从这里读），再分给各心法
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                && event.getPackageName() != null) {
+            try {
+                com.ti.tasktimer.engine.Engine.get(this).foreground().onWindow(
+                        event.getPackageName().toString(),
+                        event.getClassName() == null ? null : event.getClassName().toString(),
+                        System.currentTimeMillis());
+            } catch (Exception e) {
+                android.util.Log.w("KnowDoA11y", "engine sense failed", e);
+            }
+        }
         // 心法「一次只看一个」：微信视频号/公众号逐个视频问一下
         try { WechatVideoWatch.onEvent(this, event); } catch (Exception ignored) { }
         // 心法「到点睡觉」：记前台、按需问几点睡或盖屏

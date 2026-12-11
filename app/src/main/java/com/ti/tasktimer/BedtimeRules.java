@@ -155,13 +155,6 @@ public final class BedtimeRules {
                 || c.contains("channels");
     }
 
-    /** 微信的窗口类名像不像一个页面（不像的是对话框/View，不改变判断）。 */
-    static boolean looksLikeScreen(String cls) {
-        if (cls == null) return false;
-        String c = cls.toLowerCase();
-        return c.endsWith("ui") || c.contains("activity");
-    }
-
     /**
      * 时钟/闹钟：已知包名精确匹配（不再用子串，防止包名里带 clock 的第三方应用整段逃逸）。
      * 名单外的时钟应用会被盖住；以后按真机反馈补。
