@@ -603,6 +603,42 @@ public final class Strings {
     public static String bedtimeEscapeWait(int sec) { return s("再等 " + sec + " 秒", "Wait " + sec + " s"); }
     public static String bedtimeEscapeOk() { return s("确认关掉", "Turn it off"); }
     public static String bedtimeEscapeNeedReason() { return s("先写一句理由", "Write a reason first"); }
+    // 松开约束的那道门（XinfaGate）
+    public static String gateMsgLenient() { return s("这是你事先给自己立的约束。写一句理由发给 AI 看看；它不认可你也可以坚持，会记下来", "You set this for yourself in advance. Write a reason for the AI; if it disagrees you can still insist, and that gets recorded"); }
+    public static String gateMsgStrict() { return s("这是你事先给自己立的约束，现在是严格档：写一句理由，AI 认可了才行", "You set this for yourself in advance, and strict mode is on: write a reason, it goes through only if the AI agrees"); }
+    public static String gateSend() { return s("发给 AI", "Send to AI"); }
+    public static String gateThinking() { return s("AI 在看…", "AI is reading…"); }
+    public static String gateDeniedTitle() { return s("AI 觉得先别松开", "The AI suggests holding on"); }
+    public static String gateDeniedDefault() { return s("这个理由不太够，再想想事先的自己为什么立这条", "That reason isn't quite enough. Think of why you set this in the first place"); }
+    public static String gateStrictNote() { return s("严格档下这次不能松开。严格档只能在锁定时段外改回宽松", "In strict mode this can't be loosened now. Strict mode can only be switched off outside the locked hours"); }
+    public static String gateOk() { return s("好的", "OK"); }
+    public static String gateGiveUp() { return s("那算了", "Never mind"); }
+    public static String gateInsist() { return s("我还是要", "I still want to"); }
+    public static String gateOfflineTitle() { return s("AI 现在连不上", "Can't reach the AI right now"); }
+    public static String gateOfflineMsg() { return s("理由已经写了，等 30 秒再确认", "Your reason is written. Wait 30 seconds to confirm"); }
+    public static String gateActionEscape() { return s("锁定中关掉「到点睡觉」", "Turn off the bedtime lock during locked hours"); }
+    public static String gateActionAllow(String app) { return s("锁定中把「" + app + "」改成放行", "Allow \"" + app + "\" during locked hours"); }
+    // 严格度
+    public static String strictLabel() { return s("严格模式", "Strict mode"); }
+    public static String strictNoteOff() { return s("现在是宽松：锁定中想松开，先跟 AI 说理由，不认可也能坚持", "Lenient now: to loosen a lock, explain to the AI first; you can still insist if it disagrees"); }
+    public static String strictNoteOn() { return s("现在是严格：锁定中想松开，AI 认可了才行。断网时退回写理由等 30 秒", "Strict now: a lock loosens only if the AI agrees. Offline it falls back to a reason plus a 30 s wait"); }
+    public static String strictLockedToast() { return s("锁定时段里不能改回宽松", "Can't switch back to lenient during locked hours"); }
+    // 软件分类
+    public static String appClassOpen() { return s("软件分类", "App categories"); }
+    public static String appClassTitle() { return s("软件分类", "App categories"); }
+    public static String appClassNote() { return s("到点睡觉后：放行的照常用，微信只留聊天和通话，普通的盖住。点一行切换放行和普通", "After bedtime: allowed apps work, WeChat keeps only chats and calls, normal apps are covered. Tap a row to switch between allowed and normal"); }
+    public static String appClassLockedNote() { return s("锁定中：改成放行要先跟 AI 说理由；改成普通随时可以", "Locked now: allowing an app needs a reason for the AI first; making one normal is always fine"); }
+    public static String appClassAutoBtn() { return s("自动分类没分过的", "Auto-sort the unsorted"); }
+    public static String appClassAutoRunning() { return s("正在给软件分类（只把软件名发给 AI）", "Sorting apps (only app names go to the AI)"); }
+    public static String appClassAutoDone(int n) { return s("分好了，" + n + " 个放行，可在软件分类里改", "Done, " + n + " allowed. You can change them in App categories"); }
+    public static String appClassAutoNoAi(int n) { return s("AI 没应答，先按系统信息分了，" + n + " 个放行，其余普通", "The AI didn't answer; sorted by system info, " + n + " allowed, the rest normal"); }
+    public static String appClassNewTag() { return s("新", "new"); }
+    public static String appClassGateTitle(String app) { return s("锁定中放行「" + app + "」？", "Allow \"" + app + "\" during locked hours?"); }
+    public static String appClassName(String cls) {
+        if (AppClass.ALLOW.equals(cls)) return s("放行", "Allowed");
+        if (AppClass.WECHAT.equals(cls)) return s("微信", "WeChat");
+        return s("普通", "Normal");
+    }
     public static String bedtimeLogEscape(String r) { return s("到点睡觉：锁定中关掉了，理由：" + r, "Bedtime: turned off during lock, reason: " + r); }
     public static String bedtimeAskHead() { return s("今晚几点睡", "What time will you sleep tonight"); }
     public static String bedtimeAskOk() { return s("就这个时间", "That's the time"); }

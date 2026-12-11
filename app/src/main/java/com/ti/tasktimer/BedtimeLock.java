@@ -227,13 +227,13 @@ public final class BedtimeLock {
     }
 
     /**
-     * 锁定中的逃生口（XinfaActivity 关开关时调，用户已写理由并等过 30 秒）：
+     * 锁定中的逃生口（XinfaActivity 关开关、过了 XinfaGate 那道门后调；how＝ai/override/offline）：
      * 关掉心法、收卡、停巡查，记账本 bedtime_escape。
      */
-    static void escape(Context c, String reason) {
+    static void escape(Context c, String reason, String how) {
         Xinfa.Item it = Xinfa.byId(XINFA_ID);
         if (it != null) Xinfa.setOn(c, it, false);
-        log(c, "bedtime_escape", null, kv("reason", reason, null, null));
+        log(c, "bedtime_escape", null, kv("reason", reason, "how", how));
         try { TimerState.logEvent(c, Strings.bedtimeLogEscape(reason)); } catch (Exception e) { fail(c, "log_escape", e); }
         main().post(() -> {
             stopPolling();
@@ -338,10 +338,13 @@ public final class BedtimeLock {
         else hide(svc);
     }
 
-    /** 放行：精确名单，或系统预装且包名像时钟/电话（各厂商时钟包名不一，第三方仿冒不了系统预装）。 */
+    /**
+     * 放行：系统电话/已知时钟/微信聊天（BedtimeRules 写死的底线），或软件分类里归「放行」的
+     * （AppClass：用户手动改的 → 自动分好的 → 系统信息判）。
+     */
     private static boolean allowedNow(Context c) {
         if (BedtimeRules.allowed(fgPkg, wechatCls)) return true;
-        return BedtimeRules.looksLikeClockOrPhone(fgPkg) && SysPkgs.isSystemApp(c, fgPkg);
+        return fgPkg != null && AppClass.ALLOW.equals(AppClass.of(c, fgPkg));
     }
 
     private static boolean screenUsable(Context c) {

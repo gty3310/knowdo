@@ -87,8 +87,9 @@ public class XinfaActivity extends Activity {
 
         col.addView(serif(Strings.xinfaTitle(), 26, Ui.text(this), true));
         TextView note = tv(Strings.xinfaDemoNote(), 13, Ui.sub(this));
-        note.setPadding(0, dp(6), 0, dp(18));
+        note.setPadding(0, dp(6), 0, dp(12));
         col.addView(note);
+        addStrictRow();
 
         for (final Xinfa.Item it : Xinfa.STARTERS) {
             LinearLayout card = new LinearLayout(this);
@@ -176,12 +177,18 @@ public class XinfaActivity extends Activity {
             onSw.setChecked(Xinfa.isOn(this, it));
             onSw.setOnCheckedChangeListener((v, checked) -> {
                 if (frozen && !checked) {
-                    // 锁定中关闭＝逃生口：先恢复开着，写理由并等 30 秒才能确认
+                    // 锁定中关闭＝逃生口：先恢复开着，过 XinfaGate 那道门（跟 AI 说理由）才能关
                     v.setChecked(true);
                     showEscape(it);
                     return;
                 }
                 Xinfa.setOn(XinfaActivity.this, it, checked);
+                if (checked && bedtime && !AppClass.autoDone(XinfaActivity.this)) {
+                    // 第一次打开会盖住软件的心法：先自动分好类，用户随后可在分类页改
+                    toast(Strings.appClassAutoRunning());
+                    AppClass.autoClassify(XinfaActivity.this, (n, ai) ->
+                            toast(ai ? Strings.appClassAutoDone(n) : Strings.appClassAutoNoAi(n)));
+                }
             });
             onRow.addView(onSw);
             col.addView(onRow);
@@ -202,6 +209,10 @@ public class XinfaActivity extends Activity {
                         bedNow.setText(Strings.oneVideoRulesLabel() + BedtimeRules.parse(s.toString()).summary());
                     }
                 });
+                Button apps = new Button(this);
+                apps.setText(Strings.appClassOpen());
+                apps.setOnClickListener(v -> showApps(it));
+                col.addView(apps);
                 TextView bedDiag = tv(BedtimeLock.diagText(this), 11, Ui.sub(this));
                 bedDiag.setPadding(0, dp(8), 0, 0);
                 bedDiag.setTextIsSelectable(true);
@@ -277,48 +288,124 @@ public class XinfaActivity extends Activity {
     // ---------------- 演示大窗 ----------------
 
     /** 仿问询大窗：深色底板罩住全屏，中间一张大卡显示心法到点时的样子。 */
-    /** 「到点睡觉」锁定中的逃生口：写一句理由，等 30 秒，确认后关掉并记账本。 */
+    /** 「到点睡觉」锁定中的逃生口：过 XinfaGate（跟 AI 说理由；严格/宽松/断网三种走法），过了才关并记账本。 */
     private void showEscape(final Xinfa.Item it) {
-        final EditText reason = new EditText(this);
-        reason.setHint(Strings.bedtimeEscapeHint());
-        reason.setMinLines(2);
-        final android.app.AlertDialog d = new android.app.AlertDialog.Builder(this)
-                .setTitle(Strings.bedtimeEscapeTitle())
-                .setMessage(Strings.bedtimeEscapeMsg())
-                .setView(reason)
-                .setNegativeButton(Strings.bedtimeEscapeCancel(), null)
-                .setPositiveButton(Strings.bedtimeEscapeWait(30), null)
-                .create();
-        d.setOnShowListener(x -> {
-            final Button ok = d.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
-            ok.setEnabled(false);
-            final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
-            final int[] left = {30};
-            h.postDelayed(new Runnable() {
-                @Override public void run() {
-                    if (!d.isShowing()) return;
-                    left[0]--;
-                    if (left[0] > 0) {
-                        ok.setText(Strings.bedtimeEscapeWait(left[0]));
-                        h.postDelayed(this, 1000);
-                    } else {
-                        ok.setText(Strings.bedtimeEscapeOk());
-                        ok.setEnabled(true);
-                    }
-                }
-            }, 1000);
-            ok.setOnClickListener(v -> {
-                String r = reason.getText().toString().trim();
-                if (r.isEmpty()) {
-                    toast(Strings.bedtimeEscapeNeedReason());
-                    return;
-                }
-                BedtimeLock.escape(XinfaActivity.this, r);
-                d.dismiss();
-                showDetail(it);
+        XinfaGate.ask(this, it.id, Strings.bedtimeEscapeTitle(), Strings.gateActionEscape(), (r, how) -> {
+            BedtimeLock.escape(XinfaActivity.this, r, how);
+            showDetail(it);
+        });
+    }
+
+    // ---------------- 严格度 ----------------
+
+    private void addStrictRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView label = tv(Strings.strictLabel(), 16, Ui.text(this));
+        label.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(label);
+        final Switch sw = new Switch(this);
+        sw.setChecked(XinfaPrefs.isStrict(this));
+        final TextView sub = tv(XinfaPrefs.isStrict(this) ? Strings.strictNoteOn() : Strings.strictNoteOff(), 12, Ui.sub(this));
+        sw.setOnCheckedChangeListener((v, checked) -> {
+            if (!checked && BedtimeLock.lockedNow(XinfaActivity.this)) {
+                // 严格改宽松只能在锁定时段外
+                v.setChecked(true);
+                toast(Strings.strictLockedToast());
+                return;
+            }
+            XinfaPrefs.setStrictness(XinfaActivity.this, checked ? XinfaPrefs.STRICT : XinfaPrefs.LENIENT);
+            sub.setText(checked ? Strings.strictNoteOn() : Strings.strictNoteOff());
+        });
+        row.addView(sw);
+        col.addView(row);
+        sub.setPadding(0, dp(2), 0, dp(18));
+        col.addView(sub);
+    }
+
+    // ---------------- 软件分类 ----------------
+
+    /** 软件分类页：每个软件一行，点一下在「放行」「普通」间切换；微信固定为「微信」。 */
+    private void showApps(final Xinfa.Item it) {
+        col.removeAllViews();
+        TextView back = tv("‹ " + (Strings.en() ? it.nameEn : it.nameZh), 15, Ui.sub(this));
+        back.setPadding(0, 0, 0, dp(8));
+        back.setOnClickListener(v -> showDetail(it));
+        col.addView(back);
+        col.addView(serif(Strings.appClassTitle(), 24, Ui.text(this), true));
+        TextView note = tv(Strings.appClassNote(), 13, Ui.sub(this));
+        note.setPadding(0, dp(6), 0, dp(12));
+        col.addView(note);
+        final boolean locked = BedtimeLock.lockedNow(this);
+        if (locked) {
+            TextView ln = tv(Strings.appClassLockedNote(), 12, Ui.accent(this));
+            ln.setPadding(0, 0, 0, dp(10));
+            col.addView(ln);
+        }
+        Button auto = new Button(this);
+        auto.setText(Strings.appClassAutoBtn());
+        auto.setOnClickListener(v -> {
+            auto.setEnabled(false);
+            toast(Strings.appClassAutoRunning());
+            AppClass.autoClassify(XinfaActivity.this, (n, ai) -> {
+                toast(ai ? Strings.appClassAutoDone(n) : Strings.appClassAutoNoAi(n));
+                showApps(it);
             });
         });
-        d.show();
+        col.addView(auto);
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.addView(tv("…", 14, Ui.sub(this)));
+        col.addView(list);
+        new Thread(() -> {
+            final java.util.List<AppClass.App> apps = AppClass.launchable(XinfaActivity.this);
+            runOnUiThread(() -> {
+                if (list.getParent() == null) return;
+                list.removeAllViews();
+                for (AppClass.App app : apps) list.addView(appRow(list, it, app, locked));
+            });
+        }).start();
+    }
+
+    private View appRow(final LinearLayout list, final Xinfa.Item it, final AppClass.App app, final boolean locked) {
+        final LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(10), 0, dp(10));
+        String name = app.label + (AppClass.isNew(this, app.pkg) ? "  " + Strings.appClassNewTag() : "");
+        TextView label = tv(name, 15, Ui.text(this));
+        label.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(label);
+        final String cls = AppClass.of(this, app.pkg);
+        TextView tag = tv(Strings.appClassName(cls), 14,
+                AppClass.ALLOW.equals(cls) ? Ui.accent(this) : Ui.sub(this));
+        row.addView(tag);
+        if (!AppClass.WECHAT.equals(cls)) {
+            row.setOnClickListener(v -> {
+                final String to = AppClass.ALLOW.equals(cls) ? AppClass.NORMAL : AppClass.ALLOW;
+                if (locked && AppClass.ALLOW.equals(to)) {
+                    // 锁定中把软件放出来＝松开约束：过 XinfaGate 那道门
+                    XinfaGate.ask(XinfaActivity.this, it.id, Strings.appClassGateTitle(app.label),
+                            Strings.gateActionAllow(app.label), (r, how) -> {
+                                AppClass.setManual(XinfaActivity.this, app.pkg, to, r + " (" + how + ")");
+                                rebind(list, row, it, app, locked);
+                            });
+                    return;
+                }
+                AppClass.setManual(XinfaActivity.this, app.pkg, to, null);
+                rebind(list, row, it, app, locked);
+            });
+        }
+        return row;
+    }
+
+    /** 改完一行就地换掉这一行，列表不跳回顶上。 */
+    private void rebind(LinearLayout list, View row, Xinfa.Item it, AppClass.App app, boolean locked) {
+        int i = list.indexOfChild(row);
+        if (i < 0) return;
+        list.removeViewAt(i);
+        list.addView(appRow(list, it, app, locked), i);
     }
 
     private void showDemo(final Xinfa.Item it) {
