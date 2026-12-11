@@ -128,6 +128,12 @@ public final class WechatVideoWatch {
         int type = e.getEventType();
 
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            if (card != null) {
+                // 卡片在屏上：用户正在填卡（点输入框、弹输入法、微信页面抖动都会来事件），
+                // 这期间不判断进出、不出新卡；只有真的切到别的应用才收卡
+                if (!WECHAT.equals(pkg) && !ignorable(svc, pkg)) leave(svc);
+                return;
+            }
             if (WECHAT.equals(pkg)) {
                 String cls = e.getClassName() == null ? null : e.getClassName().toString();
                 noteDiag(svc, cls);
@@ -158,12 +164,11 @@ public final class WechatVideoWatch {
         }
     }
 
-    /** 自家浮窗、系统栏、输入法这些不算「离开微信」。 */
+    /** 自家浮窗、系统栏、输入法这些不算「离开微信」。输入法按系统已装输入法列表判（百度、三星键盘等包名里不带 inputmethod）。 */
     private static boolean ignorable(Context c, String pkg) {
         return pkg.equals(c.getPackageName())
                 || pkg.equals("com.android.systemui")
-                || pkg.contains("inputmethod")
-                || pkg.contains(".ime");
+                || SysPkgs.isIme(c, pkg);
     }
 
     private static void enter(AccessibilityService svc, int m) {

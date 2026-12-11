@@ -183,6 +183,18 @@ public final class BedtimeRules {
             "com.oneplus.dialer", "com.oplus.dialer", "com.huawei.contacts", "com.hihonor.contacts",
             "com.vivo.contacts", "com.miui.contacts"));
 
+    /**
+     * 名单外的手机厂商时钟/电话：包名像时钟或电话。只和「系统预装」一起用（BedtimeLock 里判），
+     * 单独用会被第三方仿冒。
+     */
+    static boolean looksLikeClockOrPhone(String pkg) {
+        if (pkg == null) return false;
+        String p = pkg.toLowerCase();
+        return p.contains("clock") || p.contains("alarm") || p.contains("dialer") || p.contains("incall")
+                || p.contains("telecom") || p.contains("contacts") || p.contains("phone")
+                || p.contains("emergency");
+    }
+
     static boolean isClockPkg(String pkg) {
         return pkg != null && CLOCK_PKGS.contains(pkg);
     }

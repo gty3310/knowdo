@@ -99,5 +99,10 @@ public class BedtimeRulesTest {
         assertFalse(BedtimeRules.allowed("com.evil.deskclock.video", null));
         assertFalse(BedtimeRules.allowed("com.fake.dialer", null));
         assertFalse(BedtimeRules.allowed("com.game.alarmclockpro", null));
+        // 名单外的厂商时钟：只有「像时钟/电话」这一半在纯逻辑里判，另一半（系统预装）在 BedtimeLock 里判
+        assertTrue(BedtimeRules.looksLikeClockOrPhone("com.miui.alarmclock"));
+        assertTrue(BedtimeRules.looksLikeClockOrPhone("com.vivo.dialer"));
+        assertFalse(BedtimeRules.looksLikeClockOrPhone("com.ss.android.ugc.aweme"));
+        assertFalse(BedtimeRules.looksLikeClockOrPhone("com.tencent.mm"));
     }
 }

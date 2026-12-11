@@ -283,7 +283,7 @@ public final class BedtimeLock {
     private static void handleEvent(AccessibilityService svc, AccessibilityEvent e) {
         String pkg = e.getPackageName().toString();
         if (pkg.equals(svc.getPackageName()) || pkg.equals("com.android.systemui")
-                || pkg.contains("inputmethod") || pkg.contains(".ime")) return;
+                || SysPkgs.isIme(svc, pkg)) return;
         fgPkg = pkg;
         if (BedtimeRules.WECHAT.equals(pkg)) {
             String cls = e.getClassName() == null ? null : e.getClassName().toString();
@@ -325,7 +325,7 @@ public final class BedtimeLock {
 
         // 到点之后
         if (nt.stage < ST_LOCKED && nt.stage != ST_CHANGED && nt.maxDelay > 0) {
-            if (screenOk && !inCall && !BedtimeRules.allowed(fgPkg, wechatCls)) show(svc, UI_CONFIRM, nt);
+            if (screenOk && !inCall && !allowedNow(svc)) show(svc, UI_CONFIRM, nt);
             else hide(svc);
             return;
         }
@@ -334,8 +334,14 @@ public final class BedtimeLock {
             try { TimerState.logEvent(svc, Strings.bedtimeLogLocked(BedtimeRules.hhmm(nt.bedMin))); } catch (Exception e) { fail(svc, "log_locked", e); }
             log(svc, "bedtime_locked", null, kv("bed", BedtimeRules.hhmm(nt.bedMin), null, null));
         }
-        if (screenOk && !inCall && !BedtimeRules.allowed(fgPkg, wechatCls)) show(svc, UI_LOCK, nt);
+        if (screenOk && !inCall && !allowedNow(svc)) show(svc, UI_LOCK, nt);
         else hide(svc);
+    }
+
+    /** 放行：精确名单，或系统预装且包名像时钟/电话（各厂商时钟包名不一，第三方仿冒不了系统预装）。 */
+    private static boolean allowedNow(Context c) {
+        if (BedtimeRules.allowed(fgPkg, wechatCls)) return true;
+        return BedtimeRules.looksLikeClockOrPhone(fgPkg) && SysPkgs.isSystemApp(c, fgPkg);
     }
 
     private static boolean screenUsable(Context c) {
@@ -356,7 +362,8 @@ public final class BedtimeLock {
                     android.view.accessibility.AccessibilityNodeInfo root = s.getRootInActiveWindow();
                     if (root != null && root.getPackageName() != null) {
                         String p = root.getPackageName().toString();
-                        if (!p.equals(s.getPackageName()) && !p.equals("com.android.systemui")) fgPkg = p;
+                        if (!p.equals(s.getPackageName()) && !p.equals("com.android.systemui")
+                                && !SysPkgs.isIme(s, p)) fgPkg = p;
                     }
                 } catch (Exception e) { android.util.Log.w(TAG, "poll root failed", e); }
                 evaluate(s);
