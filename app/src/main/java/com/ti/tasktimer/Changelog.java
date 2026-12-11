@@ -36,6 +36,25 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22400 = new Entry("v2.24.0", "2026-12-11");
+        e22400.add(new Group(s("新功能", "New"),
+                s("锁定中想松开约束多了一道门：关掉「到点睡觉」、或把某个软件改成放行，先写一句理由给小王阳明看——他认可就放行；宽松档（默认）他不认可你也可以坚持，但会记进账本；严格档他不认可就关不掉；断网或他不应答时退回老办法：写理由＋等 30 秒",
+                  "Loosening a lock now passes a gate: to turn off Bedtime lock mid-lock, or to allow an app, first write a one-line reason for Xiao Wang Yangming — if he accepts, it passes; in lenient mode (the default) you may insist even if he declines, and the insistence is written into the ledger; in strict mode his no is final; offline or no answer falls back to the old way: a reason plus a 30-second wait"),
+                s("心法页多了严格度开关和软件分类：软件分成放行、微信、普通三类，睡觉锁定时只有放行的能打开；分类先自动分一遍（只把软件名发给 AI 判断，不发包名、不发使用记录，AI 不应答就全按普通），你在分类页随时能改，改动会记进账本",
+                  "The mind-rules page gains a strictness switch and app categories: apps are grouped into allowed, WeChat, and normal, and during the bedtime lock only allowed ones open; a first pass classifies automatically (only app names are sent to the AI — no package names, no usage records — and if the AI does not answer everything counts as normal), and you can change any of them on the category page, with changes written into the ledger")));
+        e22400.add(new Group(s("改进", "Improved"),
+                s("「一次只看一个」改成看标题认新视频：标题只在手机里当场比对、立刻变成校验码，原文不存、不传、不记；认不出标题时改成 300 秒没问过再问",
+                  "One video at a time now spots a new video by its title: the title is compared on the phone only and turned into a checksum at once — the original text is never stored, sent, or logged; when no title can be read, it asks again after 300 seconds without asking"),
+                s("「到点睡觉」放行名单补上各厂商自带的时钟和电话（只认系统预装的，第三方软件冒充不了）；填问卡时微信页面抖动不再把卡冲掉",
+                  "Bedtime lock now also lets through each maker's own clock and phone apps (system-preinstalled only, so third-party apps cannot fake it); and the ask card no longer vanishes when the WeChat page shifts while you are typing"),
+                s("心法引擎的感知层共用一份前台记录，睡觉锁的判定抽成纯函数并配了单元测试，后面的心法都走这套",
+                  "The engine sensing layer now keeps one shared record of the foreground app, and the bedtime decision is a pure function with unit tests; later mind-rules will all run on this")));
+        e22400.why = s("让锁既守得住、又讲道理——松开约束之前，先跟当初立约的那个自己说句话；同时把认视频、认软件的本事做扎实",
+                "To keep the lock firm but reasonable — before loosening a rule, say a word to the self who made the pledge; and to make recognising videos and apps solid");
+        e22400.tryIt = s("今晚开着「到点睡觉」，锁定中试着关掉它，看那道跟 AI 说理由的门走不走得通；再去心法页的软件分类里，把一个常用软件改成放行，看锁定时它能不能打开",
+                "Tonight, with Bedtime lock on, try turning it off mid-lock and see how the say-your-reason-to-the-AI gate feels; then open the app categories on the mind-rules page, set an app you use often to allowed, and check whether it opens during the lock");
+        out.add(e22400);
+
         Entry e22300 = new Entry("v2.23.0", "2026-12-10");
         e22300.add(new Group(s("新功能", "New"),
                 s("心法「到点睡觉」接上真触发：晚上 22:30 弹卡问你今晚几点睡，到点再确认一次、可以改一次，之后全屏盖住其他软件，只放行微信聊天与通话、电话和时钟，直到早上你定的解锁时间；默认是关的，在心法页打开才生效",
