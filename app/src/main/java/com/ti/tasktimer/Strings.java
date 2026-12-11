@@ -603,6 +603,17 @@ public final class Strings {
     public static String bedtimeEscapeWait(int sec) { return s("再等 " + sec + " 秒", "Wait " + sec + " s"); }
     public static String bedtimeEscapeOk() { return s("确认关掉", "Turn it off"); }
     public static String bedtimeEscapeNeedReason() { return s("先写一句理由", "Write a reason first"); }
+    // 测试面板（测试者模式）
+    public static String testDot() { return s("测", "Test"); }
+    public static String testTitle(String ver) { return s("这一版要测的 " + ver, "To test in " + ver); }
+    public static String testRefreshing() { return s("正在拉测试清单", "Fetching the test list"); }
+    public static String testRefreshFailed() { return s("没拉到，先用上次的清单", "Couldn't fetch, using the last list"); }
+    public static String testNotLoggedIn() { return s("没登录：结果只存在本机", "Not signed in: results stay on this phone"); }
+    public static String testEmpty() { return s("这一版还没有测试清单", "No test list for this version yet"); }
+    public static String testFastForward() { return s("快进", "Fast-forward"); }
+    public static String testFastForwardDone() { return s("已快进：1 分钟后问几点睡，3 分钟后到点，15 分钟后解除", "Fast-forwarded: asks in 1 min, bedtime in 3 min, unlocks in 15 min"); }
+    public static String testNoteHint() { return s("发生了什么", "What happened"); }
+    public static String testNoteSend() { return s("交", "Send"); }
     // 松开约束的那道门（XinfaGate）
     public static String gateMsgLenient() { return s("这是你事先给自己立的约束。写一句理由发给 AI 看看；它不认可你也可以坚持，会记下来", "You set this for yourself in advance. Write a reason for the AI; if it disagrees you can still insist, and that gets recorded"); }
     public static String gateMsgStrict() { return s("这是你事先给自己立的约束，现在是严格档：写一句理由，AI 认可了才行", "You set this for yourself in advance, and strict mode is on: write a reason, it goes through only if the AI agrees"); }

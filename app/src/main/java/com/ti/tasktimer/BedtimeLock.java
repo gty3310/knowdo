@@ -146,6 +146,11 @@ public final class BedtimeLock {
         nt.bedMin = p.getInt("bed_min", defaultBedMin(c));
         nt.maxDelay = p.getInt("max_delay", BedtimeRules.DEFAULT.maxDelayMin);
         nt.plan = snapshot(p).plan(n0, nt.bedMin);
+        // 测试快进（只有测试者模式能设）：这一晚的三个时间点换成快进的
+        long tUnlock = p.getLong("test_unlock_at", 0);
+        if (tUnlock > now && key.equals(p.getString("test_night", ""))) {
+            nt.plan = new BedtimeRules.Plan(p.getLong("test_ask_at", 0), p.getLong("test_bed_at", 0), tUnlock);
+        }
         return nt;
     }
 
@@ -244,6 +249,30 @@ public final class BedtimeLock {
             hide(c);
             removeCard(c);
         });
+    }
+
+    /**
+     * 测试快进（测试面板用，只在测试者模式下出现）：1 分钟后问几点睡、3 分钟后到点、15 分钟后解除。
+     * 只改这一晚、只存本机；过了解除点自动失效。记账本 bedtime_test_soon。
+     */
+    static void testSoon(Context c) {
+        long now = System.currentTimeMillis();
+        Night nt = night(c, now);
+        sp(c).edit().putString("test_night", nt.key)
+                .putLong("test_ask_at", now + 60_000L)
+                .putLong("test_bed_at", now + 3 * 60_000L)
+                .putLong("test_unlock_at", now + 15 * 60_000L)
+                .putInt("stage", ST_NONE)
+                .putInt("bed_min", minuteOfDay(now + 3 * 60_000L))
+                .apply();
+        log(c, "bedtime_test_soon", null, null);
+        scheduleNext(c);
+    }
+
+    private static int minuteOfDay(long ms) {
+        Calendar k = Calendar.getInstance();
+        k.setTimeInMillis(ms);
+        return k.get(Calendar.HOUR_OF_DAY) * 60 + k.get(Calendar.MINUTE);
     }
 
     private static JSONObject kv(String k1, Object v1, String k2, Object v2) {

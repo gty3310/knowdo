@@ -987,6 +987,7 @@ public class SettingsActivity extends Activity {
         Switch dg = mkSwitch(ScreenGuardPrefs.diagMode(this));
         dg.setOnCheckedChangeListener((b, on) -> {
             ScreenGuardPrefs.setDiagMode(this, on);
+            TestPanel.ensure(this); // 开：出测试面板小圆点；关：收掉
             toast(on ? (Strings.en() ? "Tester mode on: internal errors pop up with their status codes"
                             : "测试者模式已打开：内部报错会弹悬浮窗亮出状态码")
                     : (Strings.en() ? "Tester mode off" : "测试者模式已关闭"));
@@ -994,9 +995,11 @@ public class SettingsActivity extends Activity {
         row(Strings.en() ? "Tester mode" : "测试者模式",
                 Strings.en() ? "For people helping debug and check the app for errors: verdicts show "
                         + "where each call came from, and internal errors pop up in a small overlay "
-                        + "with their HTTP status and reason for about five seconds"
+                        + "with their HTTP status and reason for about five seconds. A small \"Test\" "
+                        + "bubble lists what to test in this version: tick ✓ or ✗ with a note"
                         : "打开后，判定结果会显示来源等诊断信息；软件内部报错还会额外弹一个"
-                        + "悬浮窗（约 5 秒），把状态码和原因亮出来，方便帮忙查错",
+                        + "悬浮窗（约 5 秒），把状态码和原因亮出来，方便帮忙查错。还会出一个"
+                        + "「测」字小圆点，列出这一版要测的，逐条点 ✓ 或 ✗ 并写一句",
                 dg, null);
     }
 
