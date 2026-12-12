@@ -426,6 +426,12 @@ public class KnowDoAccessibilityService extends AccessibilityService {
             String nodeText = collectVisibleText();
             ContentAnalyzer.Result r = analyzer.analyze(this, bmp, task, fg, nodeText);
             VerdictEngine.onResult(this, r, task, bmp); // bmp 仍归本方法：分析后在 finally 里照旧 recycle
+        } catch (Throwable t) {
+            // 兜底：这里跑在后台线程，异常一旦漏出去就会崩掉整个进程；无障碍服务崩过一次，
+            // 系统就不再自动拉起它（要用户去设置里关了再开），睡前锁、一次只看一个会一起失效。
+            // 所以这一帧放弃，记一条非致命报错，服务继续活着。
+            android.util.Log.w("KnowDoA11y", "guard frame failed", t);
+            try { CrashReporter.recordReported(this, "守卫帧", 0, ErrorReporter.summarize(t)); } catch (Throwable ignored) { }
         } finally {
             bmp.recycle(); // 原图只活在内存里，分析完立刻销毁，从不落盘
         }

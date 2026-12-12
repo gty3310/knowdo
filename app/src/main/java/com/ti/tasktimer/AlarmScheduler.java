@@ -76,7 +76,7 @@ public class AlarmScheduler {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
         long now = System.currentTimeMillis();
-        for (TaskItem t : store.tasks) {
+        for (TaskItem t : new java.util.ArrayList<>(store.tasks)) { // 快照：同步线程会同时改任务表，直接遍历会 ConcurrentModificationException 崩进程
             PendingIntent pi = alarmIntent(c, t);
             try { am.cancel(pi); } catch (Exception ignored) { }
             if (t.deleted) continue;

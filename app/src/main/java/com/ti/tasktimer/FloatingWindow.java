@@ -287,7 +287,11 @@ public class FloatingWindow {
     /** 守卫/封禁/呼吸页等在前台时让位；离开前台后由 unsuppressAndShow 立刻恢复。 */
     public static void setSuppressed(boolean s) {
         suppressed = s;
-        if (s) hideInternal();
+        if (!s) return;
+        // 守卫判定在无障碍的后台线程（knowdo-a11y-guard）上调这里；悬浮窗的界面只能在主线程动，
+        // 否则 CalledFromWrongThreadException 会把整个进程连同无障碍服务一起崩掉
+        if (Looper.myLooper() == Looper.getMainLooper()) hideInternal();
+        else ui.post(() -> { if (suppressed) hideInternal(); });
     }
 
     /** 让位结束：清抑制并立刻重建（页 onPause/onDestroy 调用，不等下一秒节拍）。 */

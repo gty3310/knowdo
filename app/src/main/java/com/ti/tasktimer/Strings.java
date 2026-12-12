@@ -603,6 +603,11 @@ public final class Strings {
     public static String bedtimeEscapeWait(int sec) { return s("再等 " + sec + " 秒", "Wait " + sec + " s"); }
     public static String bedtimeEscapeOk() { return s("确认关掉", "Turn it off"); }
     public static String bedtimeEscapeNeedReason() { return s("先写一句理由", "Write a reason first"); }
+    // 无障碍服务停了
+    public static String a11yDeadTitle() { return s("无障碍服务停了", "Accessibility service stopped"); }
+    public static String a11yDeadMsg() { return s("知行的无障碍服务在设置里开着，但系统把它停掉了（之前出过一次错，系统不会自己重开）。到点睡觉、一次只看一个现在都不起作用。去设置里把「知行」关掉再打开就好", "KnowDo's accessibility service is on in Settings, but the system stopped it after an earlier error and won't restart it by itself. Bedtime lock and One video at a time aren't working now. In Settings, turn KnowDo off and on again"); }
+    public static String a11yDeadGo() { return s("去设置", "Open settings"); }
+    public static String a11yDeadLater() { return s("等会儿", "Later"); }
     // 测试面板（测试者模式）
     public static String testDot() { return s("测", "Test"); }
     public static String testTitle(String ver) { return s("这一版要测的 " + ver, "To test in " + ver); }

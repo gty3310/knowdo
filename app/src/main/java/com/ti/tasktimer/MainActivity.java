@@ -290,6 +290,7 @@ public class MainActivity extends Activity {
         if (yangming != null) yangming.start(); // v2.11.0：头像动画只在主界面可见时跑
         if (Ui.dark(this) != appliedDark || Ui.en(this) != appliedEn) { recreate(); return; }
         FloatingWindow.ensureShown(this); // 回前台补一次：系统卸掉 overlay 时立刻重建
+        A11yHealth.check(this); // 无障碍服务开着却被系统停了：提醒关了再开
         try { TestPanel.ensure(this); } catch (Exception e) { android.util.Log.w("MainActivity", "test panel failed", e); } // 测试者模式：测试面板小圆点
         store.load();
         // 昨日未完成滚入今日必干（v1.23.0）：排在晨间门之前——跨过 04:00 日界后的
@@ -1368,7 +1369,7 @@ public class MainActivity extends Activity {
         String lt = listLogicToday != null ? listLogicToday : Rollover.logicalToday(this);
         DayAccount.Result a = DayAccount.compute(this, store, lt);
         int unfinished = 0;
-        for (TaskItem t : store.tasks) {
+        for (TaskItem t : new java.util.ArrayList<>(store.tasks)) { // 快照：同步线程会同时改任务表，直接遍历会 ConcurrentModificationException 崩进程
             if (t.deleted || t.isAi() || t.isDoneToday() || t.isSkippedOn(lt)) continue;
             if (!assigneeFilterMatch(t)) continue;
             int usedToday = (int) (SessionLog.todayMsForTask(this, t.id) / 60000);
