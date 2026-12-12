@@ -36,6 +36,23 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22410 = new Entry("v2.24.1", "2026-12-12");
+        e22410.add(new Group(s("修复", "Fixed"),
+                s("修好「到点睡觉」和「一次只看一个」悄悄失效的根子：守卫在后台线程里误动了悬浮窗界面、把整个进程崩掉；进程一崩，系统就把无障碍服务记成出过问题、不再自动拉起——设置里看着开着，其实没在跑。现在守卫线程不再直接动界面，处理每一帧多加一层兜底，出错只丢这一帧、记一条非致命报错，服务继续活着",
+                  "Fixed the root cause that silently killed Bedtime lock and One video at a time: the guard touched overlay UI from its background thread and crashed the whole process; once the process crashes, Android marks the accessibility service as crashed and never rebinds it — it still looks on in Settings but is not running. The guard thread no longer touches UI directly, and each frame is handled behind a safety net: an error drops that frame, records a non-fatal report, and the service stays alive"),
+                s("顺带修了两个同类崩溃：主页统计和闹钟重排遍历任务表时，同步线程同时在改表、会把进程崩掉——现在都先拿一份快照再遍历",
+                  "Also fixed two crashes of the same kind: the home stats and the alarm rescheduler iterated the task list while the sync thread was mutating it and could crash the process — both now iterate a snapshot")));
+        e22410.add(new Group(s("新功能", "New"),
+                s("无障碍健康检查：打开知行时若发现「到点睡觉」或「一次只看一个」开着、无障碍在设置里也开着、却没在运行，会弹一次提醒，点一下就去设置里把它关了再开、恢复过来",
+                  "Accessibility health check: when KnowDo opens, if Bedtime lock or One video at a time is on and the accessibility service is enabled in Settings but not actually running, a one-time dialog offers a button to the accessibility settings so you can toggle it off and on to revive it"),
+                s("测试者模式加了本版测试清单：悬浮小圆点展开就是这一版要试的条目，每条可打勾或打叉、写一句备注，结果自动存云端；睡觉锁的条目带快进按钮，白天也能试",
+                  "Tester mode gains this version's test checklist: the floating bubble expands into the items to try for this build, each can be marked pass or fail with a one-line note, and results are saved to the cloud; bedtime items carry a fast-forward button so they can be tested in the daytime")));
+        e22410.why = s("让守约的工具先保证自己不倒下——真倒下了也要出声，不许悄悄失效",
+                "The tool that keeps your pledges must first keep itself standing — and if it falls, it must say so, never fail silently");
+        e22410.tryIt = s("装上后先打开一次知行：若弹出去设置恢复无障碍的提醒，照着关了再开；今晚开着「到点睡觉」，看 22:30 问卡来不来、到点锁不锁",
+                "After installing, open KnowDo once: if the dialog offers to revive the accessibility service in Settings, toggle it off and on there; tonight keep Bedtime lock on and check whether the 22:30 ask card comes and the lock engages on time");
+        out.add(e22410);
+
         Entry e22400 = new Entry("v2.24.0", "2026-12-11");
         e22400.add(new Group(s("新功能", "New"),
                 s("锁定中想松开约束多了一道门：关掉「到点睡觉」、或把某个软件改成放行，先写一句理由给小王阳明看——他认可就放行；宽松档（默认）他不认可你也可以坚持，但会记进账本；严格档他不认可就关不掉；断网或他不应答时退回老办法：写理由＋等 30 秒",
