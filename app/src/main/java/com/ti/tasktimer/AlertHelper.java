@@ -33,6 +33,10 @@ public final class AlertHelper {
     public static final int TYPE_HALF = 1;
     public static final int TYPE_END = 2;
     public static final int TYPE_SUB = 3;
+    /** 不定型到大致时间的安静提示（issue #24）：走 CHANNEL_OPEN_QUIET，不响铃不长震。 */
+    public static final int TYPE_OPEN = 4;
+    public static final String CHANNEL_OPEN_QUIET = "timer_open_quiet";
+    public static final int NOTIF_OPEN = 209;
     public static final int NOTIF_GUARD = 201;
     public static final int NOTIF_BLOCK = 208;
     public static final int NOTIF_TASK_ALARM = 203;
@@ -77,6 +81,16 @@ public final class AlertHelper {
         alertsMute.setSound(null, null);
         alertsMute.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(alertsMute);
+
+        // 不定型安静提示（issue #24）：高优先保证全屏意图可用，但无声、只短震一下
+        NotificationChannel openQuiet = new NotificationChannel(
+                CHANNEL_OPEN_QUIET, "不定型到时提示（安静）", NotificationManager.IMPORTANCE_HIGH);
+        openQuiet.setDescription("不定型任务到大致时间时的安静全屏提示，不响铃");
+        openQuiet.setSound(null, null);
+        openQuiet.enableVibration(true);
+        openQuiet.setVibrationPattern(new long[]{0, 80});
+        openQuiet.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(openQuiet);
 
         // 习惯提醒（v1.16.0）：每习惯独立提醒时间的本地通知，普通横幅即可
         NotificationChannel habit = new NotificationChannel(
@@ -182,6 +196,69 @@ public final class AlertHelper {
         if (nm != null) nm.notify(NOTIF_ALERT, b.build());
         TimerState.logEvent(c, type == TYPE_HALF ? "已发出[过半]全屏提醒（通知路径）"
                 : type == TYPE_SUB ? "已发出[子任务]全屏提醒（通知路径）" : "已发出[结束]全屏提醒（通知路径）");
+    }
+
+    /**
+     * 不定型到大致时间的安静全屏提示（issue #24 二次修订口径）：不响闹钟、不长震——
+     * 亮屏未锁时直接拉起 CheckActivity 的 TYPE_OPEN 变体页；熄屏时只短震一下，
+     * 并留一条全屏意图通知，亮屏时点开即是提示页。不武装 EndNag、不走响铃页。
+     */
+    public static void fireOpenQuiet(Context c) {
+        createChannels(c);
+        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        KeyguardManager kg = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
+        boolean interactive = pm != null && pm.isInteractive();
+        boolean locked = kg != null && kg.isKeyguardLocked();
+        if (interactive && !locked) {
+            try {
+                Intent direct = new Intent(c, CheckActivity.class);
+                direct.putExtra(CheckActivity.EXTRA_TYPE, TYPE_OPEN);
+                direct.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(direct);
+                TimerState.logEvent(c, "已弹出[不定型]安静提示页（亮屏路径）");
+                return;
+            } catch (Exception e) {
+                TimerState.logEvent(c, "不定型提示页直接启动失败，退回通知路径："
+                        + e.getClass().getSimpleName());
+            }
+        } else if (!interactive) {
+            // 熄屏：只短震一下，页面等亮屏后经通知点开
+            try {
+                android.os.Vibrator v = (android.os.Vibrator)
+                        c.getSystemService(Context.VIBRATOR_SERVICE);
+                if (v != null && v.hasVibrator()) {
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        v.vibrate(android.os.VibrationEffect.createOneShot(
+                                80, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+                    } else {
+                        v.vibrate(80);
+                    }
+                }
+            } catch (Exception ignored) { }
+        }
+        Intent intent = new Intent(c, CheckActivity.class);
+        intent.putExtra(CheckActivity.EXTRA_TYPE, TYPE_OPEN);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        PendingIntent pi = PendingIntent.getActivity(c, NOTIF_OPEN, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = new Notification.Builder(c, CHANNEL_OPEN_QUIET)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle(Strings.get(c, "open_prompt_title"))
+                .setContentText(Strings.get(c, "open_prompt_text"))
+                .setPriority(Notification.PRIORITY_MAX)
+                .setCategory(Notification.CATEGORY_REMINDER)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setAutoCancel(true)
+                .setFullScreenIntent(pi, true);
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.notify(NOTIF_OPEN, b.build());
+        TimerState.logEvent(c, "已发出[不定型]安静提示（通知路径）");
+    }
+
+    /** 撤下不定型安静提示通知（用户已在页内处置/已加时顺延时调）。 */
+    public static void cancelOpenPrompt(Context c) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel(NOTIF_OPEN);
     }
 
     /**

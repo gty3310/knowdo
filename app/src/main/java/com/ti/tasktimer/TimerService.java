@@ -43,6 +43,9 @@ public class TimerService extends Service {
     /** 开始时按今日已用抵扣的剩余秒数（v1.21.1，仅 startTimerSmart 发出；>0 且 <total 才生效）。 */
     public static final String EXTRA_DEDUCT_REMAIN_SEC = "deduct_remain_sec";
     public static final String EXTRA_ADD_SEC = "add_sec";
+    // issue #24：加时汇点凭证——granted=已过 ExtendFlow 全流程并记账；remote=远端已记账只平移
+    public static final String EXTRA_GRANTED = "granted";
+    public static final String EXTRA_REMOTE = "remote_extend";
     public static final String EXTRA_TASK_ID = "task_id";
     public static final String EXTRA_TASK_TITLE = "task_title";
 
@@ -88,10 +91,16 @@ public class TimerService extends Service {
     public static boolean startTimerSmart(Context c, TaskItem t) {
         if (c == null || t == null || t.id == null || t.id.isEmpty()) return false;
         if (t.hasSubtasks()) return false;
-        int totalSec = Math.max(1, t.durationMinutes) * 60;
-        long elapsedSec = SessionLog.todayMsForTaskSince(c, t.id, StartBaseline.sinceMs(c, t.id)) / 1000;
-        if (elapsedSec <= 0 || elapsedSec >= totalSec) return false;
-        int remain = totalSec - (int) elapsedSec;
+        if (EndTier.OPEN.equals(t.tier())) return false; // 不定型走正计时，不做抵扣
+        // issue #24：抵扣口径与 ACTION_START 汇点一致——剩余＝计划＋当日加时−已用
+        // （ExtendLedger 现算）；已用为 0 照旧全新开始；剩余≤0 时全新开始也会被
+        // 汇点拒收，这里不代劳（堵 startTimerSmart 回落全时长的绕过口）
+        long usedSec = ExtendLedger.usedSecForBudget(c, t);
+        if (usedSec <= 0) return false;
+        long remainL = ExtendLedger.remainingSec(c, t);
+        if (remainL <= 0) return false;
+        int remain = (int) Math.min(Integer.MAX_VALUE, remainL);
+        int totalSec = (int) Math.min(Integer.MAX_VALUE, usedSec + remainL);
         Intent i = new Intent(c, TimerService.class);
         i.setAction(ACTION_START);
         i.putExtra(EXTRA_TOTAL_SEC, totalSec);
@@ -109,6 +118,24 @@ public class TimerService extends Service {
         Intent i = new Intent(c, TimerService.class);
         i.setAction(ACTION_EXTEND);
         i.putExtra(EXTRA_ADD_SEC, addSec);
+        c.startForegroundService(i);
+    }
+
+    /** 已过 ExtendFlow 全流程（动机门＋下一步＋额度）并由其记账的加时（issue #24）。 */
+    public static void extendTimerGranted(Context c, int addSec) {
+        Intent i = new Intent(c, TimerService.class);
+        i.setAction(ACTION_EXTEND);
+        i.putExtra(EXTRA_ADD_SEC, addSec);
+        i.putExtra(EXTRA_GRANTED, true);
+        c.startForegroundService(i);
+    }
+
+    /** 远端（Mac）已记账的加时：本机只平移、不重复记账（issue #24 R1）。 */
+    public static void extendTimerRemote(Context c, int addSec) {
+        Intent i = new Intent(c, TimerService.class);
+        i.setAction(ACTION_EXTEND);
+        i.putExtra(EXTRA_ADD_SEC, addSec);
+        i.putExtra(EXTRA_REMOTE, true);
         c.startForegroundService(i);
     }
 
@@ -220,7 +247,7 @@ public class TimerService extends Service {
         // 新 endAt 产生，本链重置待命）、新计时开始、远端镜像覆盖——都意味着旧的
         // 「结束待确认」已作废或被接管，升级链一并停掉并清状态（无状态时为无-op）
         if (ACTION_STOP.equals(action) || ACTION_PAUSE.equals(action)
-                || ACTION_PAUSE_REMIND.equals(action) || ACTION_EXTEND.equals(action)
+                || ACTION_PAUSE_REMIND.equals(action)
                 || ACTION_START.equals(action) || ACTION_RESUME.equals(action)
                 || ACTION_MIRROR.equals(action) || ACTION_END_PAUSED.equals(action)) {
             EndNag.cancel(this);
@@ -266,6 +293,7 @@ public class TimerService extends Service {
             return START_NOT_STICKY;
         }
         if (ACTION_STOP.equals(action)) {
+            if (TimerState.isOpen(this)) OpenWatch.onTaskEnded(this, "stop");
             TimerState.logEvent(this, "计时已停止/完成");
             SessionLog.close(this);
             TimerState.stop(this);
@@ -279,6 +307,34 @@ public class TimerService extends Service {
             stopSelf();
             PauseLock.onPauseStateChanged(this); // 停表后若还留着旧暂停槽，重新估价
             return START_NOT_STICKY;
+        }
+        // ---- 结束难度汇点（issue #24）：不定型开始与「额度用完拒开」在动作链之前收口 ----
+        // 限额检查放汇点不放调用方：主页/悬浮窗/日历/autoStart/镜像外的全部开始路径都过这里
+        boolean startHandled = false;
+        if (ACTION_START.equals(action)) {
+            String sid0 = intent.getStringExtra(EXTRA_TASK_ID);
+            TaskItem st0 = sid0 == null ? null : new TaskStore(this).byId(sid0);
+            if (st0 != null && EndTier.OPEN.equals(st0.tier())) {
+                startHandled = true;
+                if (!(TimerState.isRunning(this) && sid0.equals(TimerState.taskId(this))
+                        && TimerState.isOpen(this))) {
+                    if (TimerState.isOpen(this)) OpenWatch.onTaskEnded(this, "switch");
+                    if (sid0.equals(TimerState.pausedTaskId(this))) TimerState.clearPaused(this);
+                    long usedMs0 = ExtendLedger.usedSecForBudget(this, st0) * 1000L;
+                    TimerState.startOpen(this, Math.max(1, st0.durationMinutes) * 60,
+                            usedMs0, sid0, st0.title, EndTier.OPEN);
+                    SessionLog.open(this, sid0, st0.title);
+                    OpenWatch.onTaskStarted(this, st0);
+                    TimerState.logEvent(this, "开始计时（不定型）：" + st0.title);
+                    SbTimerSync.onLocalTimerChanged(this);
+                }
+            } else if (st0 != null && ExtendLedger.remainingSec(this, st0) <= 0) {
+                startHandled = true;
+                TimerState.logEvent(this, "开始被拒（计划与加时已用完）：" + st0.title);
+                android.widget.Toast.makeText(this,
+                        Strings.get(this, "start_refused_exhausted"),
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
         }
         if (ACTION_MIRROR.equals(action)) {
             PauseLock.cancel(this);
@@ -298,6 +354,8 @@ public class TimerService extends Service {
                     || (mid != null && mid.equals(TimerState.taskId(this)) && TimerState.halfFired(this));
             TimerState.mirrorStart(this, total, startedAtMs, endAtMs,
                     intent.getStringExtra(EXTRA_TASK_ID), intent.getStringExtra(EXTRA_TASK_TITLE), half);
+            TaskItem mirT = mid == null ? null : new TaskStore(this).byId(mid);
+            TimerState.snapshotRun(this, mirT != null ? mirT.tier() : EndTier.MEDIUM, total);
             // 远端子任务状态一并镜像（老端没带这些 extra 时清掉本机旧子任务态）
             TimerState.applyMirrorSub(this,
                     intent.getIntExtra("sub_index", -1),
@@ -327,6 +385,25 @@ public class TimerService extends Service {
             // 计时/暂停中计划时长被改：按与基线之差平移计时投影（算法见 handleDurationResync）
             handleDurationResync(intent.getStringExtra(EXTRA_TASK_ID));
         } else if (ACTION_RESUME.equals(action)) {
+            boolean openResumed = false;
+            if (EndTier.OPEN.equals(TimerState.pausedTier(this)) && TimerState.isPaused(this)) {
+                String pid = TimerState.pausedTaskId(this);
+                String ptitle = TimerState.pausedTitle(this);
+                TaskItem ot = pid.isEmpty() ? null : new TaskStore(this).byId(pid);
+                int approx = ot != null ? Math.max(1, ot.durationMinutes) * 60
+                        : Math.max(1, TimerState.pausedTotalSec(this));
+                long elapsed = TimerState.pausedOpenElapsedMs(this);
+                IdleAlarm.onNotIdle(this);
+                ResumeReminder.cancel(this);
+                TimerState.startOpen(this, approx, elapsed, pid, ptitle, EndTier.OPEN);
+                TimerState.clearPaused(this);
+                SessionLog.open(this, pid, ptitle);
+                OpenWatch.onTaskStarted(this, ot);
+                TimerState.logEvent(this, "继续计时（不定型）：" + ptitle);
+                SbTimerSync.onLocalTimerChanged(this);
+                openResumed = true;
+            }
+            if (!openResumed) {
             IdleAlarm.onNotIdle(this);
             ResumeReminder.cancel(this);
             TimerState.startResumed(this,
@@ -343,7 +420,8 @@ public class TimerService extends Service {
             SbTimerSync.onLocalTimerChanged(this);
             // 软件名单（v1.26.0）：继续的任务若还没有名单，借这次开始补发一次请求
             AppLists.maybeRequest(this, rt);
-        } else if (ACTION_START.equals(action)) {
+            }
+        } else if (ACTION_START.equals(action) && !startHandled) {
             // 切换判定（v1.93.0）：动手改状态前先记下原在跑的任务，分支末尾与新任务比对
             String prevRunningId = TimerState.isRunning(this) ? TimerState.taskId(this) : null;
             IdleAlarm.onNotIdle(this); // 任何入口开始计时都算：催促周期取消、空档时钟重置
@@ -351,6 +429,9 @@ public class TimerService extends Service {
             int total = intent.getIntExtra(EXTRA_TOTAL_SEC, 60);
             String sid = intent.getStringExtra(EXTRA_TASK_ID);
             TaskItem st = sid == null ? null : new TaskStore(this).byId(sid);
+            if (TimerState.isOpen(this) && prevRunningId != null && !prevRunningId.equals(sid)) {
+                OpenWatch.onTaskEnded(this, "switch"); // 从不定型任务切走：记它的实际时长
+            }
             // 按今日已用抵扣开始（v1.21.1）：只有 startTimerSmart 会带这个 extra；
             // 带子任务的任务双保险拦截（队列位置无法由总已用还原，仍走普通开始/暂停槽）
             int deductRemain = intent.getIntExtra(EXTRA_DEDUCT_REMAIN_SEC, 0);
@@ -391,6 +472,7 @@ public class TimerService extends Service {
             if (prevRunningId != null && !prevRunningId.isEmpty() && !prevRunningId.equals(sid)) {
                 OverPlanGate.maybePop(this);
             }
+            TimerState.snapshotRun(this, st != null ? st.tier() : EndTier.MEDIUM, total);
         } else if (ACTION_END_PAUSED.equals(action)) {
             if (TimerState.isPaused(this) && !TimerState.isRunning(this)) {
                 IdleAlarm.onNotIdle(this);
@@ -404,6 +486,8 @@ public class TimerService extends Service {
                     total = Math.max(1, t != null ? t.durationMinutes * 60 : 60);
                 }
                 TimerState.startResumed(this, total, remain, tid, title);
+                TaskItem rt0 = tid.isEmpty() ? null : new TaskStore(this).byId(tid);
+                TimerState.snapshotRun(this, rt0 != null ? rt0.tier() : EndTier.MEDIUM, total);
                 FocusGuard.reset(this);
                 VerdictEngine.reset(this);
                 KnowDoAccessibilityService.onTimerStarted(this);
@@ -416,12 +500,36 @@ public class TimerService extends Service {
             }
         } else if (ACTION_EXTEND.equals(action)) {
             int add = intent.getIntExtra(EXTRA_ADD_SEC, 30);
-            TimerState.extend(this, add);
-            TimerState.logEvent(this, "加时 " + add + " 秒，新结束时间已顺延");
-            SbTimerSync.onLocalTimerChanged(this);
-            // 排超提醒（v1.93.0）：加时入账后判定，排超则弹安排今日任务页
-            // （Check 页可连点加时，靠 gate 的 30 分钟节流兜底：首次弹、后续不弹）
-            OverPlanGate.maybePop(this);
+            boolean granted = intent.getBooleanExtra(EXTRA_GRANTED, false);
+            boolean remote = intent.getBooleanExtra(EXTRA_REMOTE, false);
+            if (TimerState.isOpen(this)) {
+                if (granted || remote) {
+                    EndNag.cancel(this);
+                    TimerState.extendOpen(this, add);
+                    TimerState.logEvent(this, "不定型顺延 +" + (add / 60) + " 分钟");
+                    if (TimerState.openPromptPending(this)) {
+                        TimerState.setOpenPromptPending(this, false);
+                        AlertHelper.cancelOpenPrompt(this);
+                    }
+                    SbTimerSync.onLocalTimerChanged(this);
+                } else {
+                    refuseExtend(add, "no_grant_open");
+                }
+            } else if (granted || remote) {
+                EndNag.cancel(this); // 真加时才停催促链（v1.21.1 语义收窄到成功路径）
+                TimerState.extend(this, add);
+                TimerState.logEvent(this, remote
+                        ? "同步远端加时 " + add + " 秒（远端已记账，本机只平移）"
+                        : "加时 " + add + " 秒，新结束时间已顺延");
+                SbTimerSync.onLocalTimerChanged(this);
+                // 排超提醒（v1.93.0）：加时入账后判定，排超则弹安排今日任务页
+                // （Check 页可连点加时，靠 gate 的 30 分钟节流兜底：首次弹、后续不弹）
+                OverPlanGate.maybePop(this);
+            } else {
+                // 汇点强校验（issue #24）：无凭证的加时拒收＋记 extend_refused，
+                // 不平移 endAt、不取消 EndNag（没过流程不算「用户已在处理」）
+                refuseExtend(add, "no_grant");
+            }
         }
         // START / EXTEND / 系统重启恢复（intent==null）都汇到这里
         if (TimerState.isRunning(this)) {
@@ -491,6 +599,19 @@ public class TimerService extends Service {
         }
         int delta = DurationResync.deltaSec(planSec, snapSec);
         if (delta == 0) return;
+        // issue #24：计时中（含暂停）禁止把计划调大——否则档位被绕过（连带覆盖
+        // v1.21.x「到点后改大复活」对分档任务的情形，分档口径优先）；调小照旧平移。
+        // open 的时长就是大致时间，不在此限。拒绝值存 prefs 防每轮对账重复记日志
+        if (delta > 0 && !EndTier.OPEN.equals(t.tier())) {
+            android.content.SharedPreferences dp =
+                    getSharedPreferences("timer_state", MODE_PRIVATE);
+            if (dp.getInt("resync_refused_sec", -1) != planSec) {
+                dp.edit().putInt("resync_refused_sec", planSec).apply();
+                TimerState.logEvent(this, "计时中调大计划被拒（档位 " + t.tier()
+                        + "）：「" + t.title + "」");
+            }
+            return;
+        }
         if (t.hasSubtasks()) return; // 计划变化归队列重建，基线由 handleSubResync 维护
         if (running) {
             DurationResync.RunningResult r = DurationResync.running(
@@ -701,6 +822,21 @@ public class TimerService extends Service {
 
     private void tick() {
         if (!TimerState.isRunning(this)) return;
+        if (TimerState.isOpen(this)) {
+            // 不定型：正计时展示＋OpenWatch 节律（到大致时间前不提示不监测）
+            FloatingWindow.ensureShown(this);
+            long elSec = Math.max(0, (System.currentTimeMillis() - TimerState.startedAt(this)) / 1000);
+            FloatingWindow.update(this, "+" + formatSec(elSec));
+            OpenWatch.tick(this);
+            startInForeground();
+            return;
+        }
+        if (TimerState.isHardStopped(this)) {
+            // 已停表：只维持展示，等用户在结束页完成/切换，不再触发到点与守卫逻辑
+            FloatingWindow.ensureShown(this);
+            startInForeground();
+            return;
+        }
         long now = System.currentTimeMillis();
         // 悬浮窗：计时中与到点待确认都保持显示（到点不再藏窗）
         FloatingWindow.ensureShown(this);
@@ -722,8 +858,7 @@ public class TimerService extends Service {
             AlertHelper.fire(this, AlertHelper.TYPE_HALF);
         }
         if (!TimerState.endFired(this) && now >= TimerState.endAt(this)) {
-            TimerState.markEndFired(this);
-            AlertHelper.fire(this, AlertHelper.TYPE_END);
+            onEndPointReached(this);
         }
         FocusGuard.tick(this);
         // 倒计时数字由通知的 chronometer 显示，文本每 tick 刷新一次当前阶段
@@ -733,6 +868,7 @@ public class TimerService extends Service {
     /** 兜底触发点的统一入口（AlertReceiver 也调这里的逻辑标记，避免重复弹）。 */
     public static void onAlarmFired(Context c, int type) {
         if (!TimerState.isRunning(c)) return;
+        if (TimerState.isOpen(c)) return; // 不定型没有过半/子任务/结束点语义，闹钟一律不理
         if (type == AlertHelper.TYPE_SUB) {
             if (!TimerState.subActive(c) || TimerState.subFired(c)) return;
             TimerState.markSubFired(c);
@@ -743,12 +879,79 @@ public class TimerService extends Service {
             TimerState.markHalfFired(c);
         } else {
             if (TimerState.endFired(c)) return;
-            TimerState.markEndFired(c);
+            onEndPointReached(c);
+            return;
         }
         AlertHelper.fire(c, type);
     }
 
+    /** 加时拒收留痕（issue #24）：记 extend_refused 事件＋本地日志，不动 endAt。 */
+    private void refuseExtend(int addSec, String why) {
+        ExtendLedger.event(this, TimerState.taskId(this), ExtendLedger.KIND_REFUSED,
+                "add_sec=" + addSec + ";why=" + why + ";day=" + Rollover.logicalToday(this), "加时");
+        TimerState.logEvent(this, "加时被拒（" + why + "）：" + TimerState.taskTitle(this));
+    }
+
+    /**
+     * 到点统一落点（issue #24）：strict 恒硬停；medium/light 当日次数用尽同样硬停
+     * （P5 暂定，待用户经 Claude Code 确认）；还有次数则照旧弹结束检查页等用户加时。
+     * 硬停：已用截到 endAt（closeAt）、标 hard_stop、记 end_result，再照旧弹结束页。
+     * tick 与 onAlarmFired 共用，两条触发路径口径一致。
+     */
+    static void onEndPointReached(Context c) {
+        String tier = TimerState.runTier(c);
+        boolean hard = EndTier.STRICT.equals(tier);
+        if (!hard && (EndTier.MEDIUM.equals(tier) || EndTier.LIGHT.equals(tier))) {
+            TaskItem t = new TaskStore(c).byId(TimerState.taskId(c));
+            if (t != null && !ExtendLedger.quota(c, t).hasLeft()) hard = true;
+        }
+        TimerState.markEndFired(c);
+        if (hard) {
+            SessionLog.closeAt(c, TimerState.endAt(c));
+            TimerState.markHardStop(c);
+            ExtendLedger.event(c, TimerState.taskId(c), ExtendLedger.KIND_END_RESULT,
+                    "result=hard_stop;tier=" + tier + ";day=" + Rollover.logicalToday(c), "到点");
+            TimerState.logEvent(c, "到点结束（" + tier + "）：" + TimerState.taskTitle(c));
+        }
+        AlertHelper.fire(c, AlertHelper.TYPE_END);
+    }
+
+    static String formatSec(long sec) {
+        sec = Math.max(0, sec);
+        return sec >= 3600
+                ? String.format(java.util.Locale.US, "%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60)
+                : String.format(java.util.Locale.US, "%d:%02d", sec / 60, sec % 60);
+    }
+
+    static String formatMs(long ms) { return formatSec(ms / 1000); }
+
     private void startInForeground() {
+        if (TimerState.isOpen(this)) {
+            long elapsedMs = Math.max(0, System.currentTimeMillis() - TimerState.startedAt(this));
+            Intent openI = new Intent(this, MainActivity.class);
+            PendingIntent piO = PendingIntent.getActivity(this, 0, openI,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            String otext = Strings.get(this, "open_noti_text")
+                    .replace("{used}", formatMs(elapsedMs))
+                    .replace("{approx}", String.valueOf(Math.max(1, TimerState.openApproxSec(this) / 60)));
+            Notification no = new Notification.Builder(this, AlertHelper.CHANNEL_RUNNING)
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentTitle(TimerState.taskTitle(this) + " · 计时中")
+                    .setContentText(otext)
+                    .setContentIntent(piO)
+                    .setOngoing(true)
+                    .setWhen(TimerState.startedAt(this))
+                    .setUsesChronometer(true)
+                    .setChronometerCountDown(false)
+                    .build();
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(AlertHelper.NOTIF_RUNNING, no,
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } else {
+                startForeground(AlertHelper.NOTIF_RUNNING, no);
+            }
+            return;
+        }
         long endAt = TimerState.endAt(this);
         long remainSec = Math.max(0, (endAt - System.currentTimeMillis()) / 1000);
         // 到点待确认：通知深链到响铃页或结束检查页，不再误开主界面把确认页「丢掉」
