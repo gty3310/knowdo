@@ -36,6 +36,25 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22500 = new Entry("v2.25.0", "2026-12-13");
+        e22500.add(new Group(s("新功能", "New"),
+                s("结束难度：每个任务可以选轻、中、重、不定四档，定任务的时候就把「到点能加多少」定死——重：到点直接停表结束；中：每天可加 2 次，第 1 次最多加原计划的一半、第 2 次最多四分之一；轻：次数和每次上限由一份全局设置定（默认 3 次、不限量），在设置页「结束难度」里改",
+                  "End difficulty: every task gets a tier — Light, Medium, Strict or Open — so how much you may extend is decided when you plan, not when the timer rings. Strict stops the timer on the dot; Medium allows 2 extensions a day, the first up to half the plan, the second up to a quarter; Light follows one global setting (default 3 times, unlimited each), editable in Settings"),
+                s("不定型：时长估不准的任务（上课拖堂、改 bug）只给一个大致时间，时间内不打扰；到点只给一个安静的全屏页（不响铃、不长震，熄屏只震一下），加多少你自选；过了大致时间，守卫照常替你看有没有分神，被判分神要写解释给 AI 判",
+                  "Open tier: for tasks whose length nobody can know (a class running over, a stubborn bug) give a rough time only — no disturbance inside it; at the rough time a quiet full-screen page appears (no ringing, no long vibration, one short buzz if the screen is off) and you pick how much longer; past the rough time the guard watches for drifting as usual, and appeals need a written explanation judged by AI"),
+                s("加时统一流程：不管从哪个页面加时，都先过动机门、说一句下一步，再按这个任务今天还剩的次数和上限选时长；次数按云端事件账算，手机和 Mac 同一份，切走再切回、暂停恢复，三个数都不变",
+                  "One extension flow everywhere: motive gate first, one sentence on the next step, then pick a length within today's remaining count and cap for that task. Counts come from the shared cloud event ledger — phone and Mac read the same numbers, and switching away, pausing or resuming changes nothing")));
+        e22500.add(new Group(s("改进", "Improved"),
+                s("同日重开只能接着剩余：今天的计划和加时都用完时，这个任务当天不能再开始，会直接告诉你；想放宽档位（比如把重改成轻），当天已经计过时的任务要先过 AI 把关门，收紧随时可以",
+                  "Restarting the same day resumes from what is left: once today's plan plus extensions are used up, the task cannot start again that day and tells you so. Loosening a tier (say Strict to Light) on a task already timed today must pass the AI gate first; tightening is always free"),
+                s("计时中不能再把计划时长改大：以前到点后改大计划能把结束页收回去接着计，等于绕过加时——现在改大不生效，改小可以，加时请走上面的统一流程",
+                  "The plan can no longer be enlarged mid-timer: enlarging it after the end page appeared used to dismiss the page and keep counting, bypassing extension limits — enlarging now does nothing, shrinking still works, and extending goes through the unified flow above")));
+        e22500.why = s("让「定任务时清醒的我」管住「到点时停不下来的我」——规则提前定好，到点照章办事",
+                "Let the clear-headed self who plans the task govern the self who cannot stop when time is up — rules set in advance, followed on the dot");
+        e22500.tryIt = s("编辑一个任务，把结束难度设成「重」，开始后在测试者模式里用「立刻到点」试一次：到点直接停表、没有加时入口；再把「上课」设成不定、大致时间填短一点，到点看安静页，选还在做、过门继续",
+                "Edit a task, set its tier to Strict, start it and use End now in tester mode: it stops on the dot with no extension entry. Then set a class to Open with a short rough time and watch the quiet page arrive; choose Still working and pass the gate to keep going");
+        out.add(e22500);
+
         Entry e22410 = new Entry("v2.24.1", "2026-12-12");
         e22410.add(new Group(s("修复", "Fixed"),
                 s("修好「到点睡觉」和「一次只看一个」悄悄失效的根子：守卫在后台线程里误动了悬浮窗界面、把整个进程崩掉；进程一崩，系统就把无障碍服务记成出过问题、不再自动拉起——设置里看着开着，其实没在跑。现在守卫线程不再直接动界面，处理每一帧多加一层兜底，出错只丢这一帧、记一条非致命报错，服务继续活着",
