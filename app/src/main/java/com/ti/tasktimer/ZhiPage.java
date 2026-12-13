@@ -1109,7 +1109,10 @@ public final class ZhiPage {
             op.put("eventId", UUID.randomUUID().toString());
             op.put("event", e);
             enqueueOp(c, op);
-        } catch (Exception ignored) { }
+        } catch (Exception e) {
+            // 不静默吞（issue #24 P10）：事件没落盘要留痕，调用方（如 ExtendLedger）另有回读确认
+            android.util.Log.w("ZhiPage", "recordEventExternal failed: kind=" + kind, e);
+        }
         flushLinkOps(c);
     }
     private static final String EVENTS_WM_KEY = "events_wm";

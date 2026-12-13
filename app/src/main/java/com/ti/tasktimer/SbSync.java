@@ -105,6 +105,7 @@ public final class SbSync {
         boolean hasSkip = probeSkipCol(c);
         boolean hasWeekdays = probeWeekdaysCol(c);
         boolean hasDescription = probeDescriptionCol(c);
+        boolean hasEndTier = probeEndTierCol(c);
 
         // 1) 拉云端任务全量
         Map<String, TaskItem> remote = new HashMap<>();
@@ -115,7 +116,7 @@ public final class SbSync {
         if (remote.isEmpty() && !prefs(c).getBoolean("seeded_" + uid, false)) {
             if (!store.tasks.isEmpty()) {
                 JSONArray payload = new JSONArray();
-                for (TaskItem t : store.tasks) payload.put(SbMapper.toRow(t, uid, hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription));
+                for (TaskItem t : store.tasks) payload.put(SbMapper.toRow(t, uid, hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription, hasEndTier));
                 JSONArray back = Supa.restUpsert(c, "tasks", "id", payload);
                 synchronized (STORE_LOCK) {
                     store.load(); // 先拿磁盘最新状态再对齐时间戳，别用旧快照整表盖盘（v1.14.0 修复）
@@ -169,7 +170,7 @@ public final class SbSync {
         }
         if (!toPush.isEmpty()) {
             JSONArray payload = new JSONArray();
-            for (TaskItem t : toPush) payload.put(SbMapper.toRow(t, uid, hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription));
+            for (TaskItem t : toPush) payload.put(SbMapper.toRow(t, uid, hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription, hasEndTier));
             JSONArray back = Supa.restUpsert(c, "tasks", "id", payload);
             synchronized (STORE_LOCK) {
                 store.load(); // 同上：对齐前先重读，且仅当条目未被更新的本地改动动过时才对齐
@@ -308,6 +309,7 @@ public final class SbSync {
         boolean hasHealth = probeUserStateCol(c, "health_data"); // v2.0.0：健康汇总（设置/今晚/话语/每日汇总），列未就绪只用本地、绝不碰此键；该列暂不进 USER_STATE_COLS——列由发版流程在服务端新建，未就绪时进拉取清单会让整份 user_state 拉取被服务端拒掉，故本列单独探测＋单独拉取（见下方合并段）
         boolean hasActDoc = probeUserStateCol(c, "act_doc"); // v2.20.0：行页便签文档段落表，同 health_data 纪律——单独探测＋单独拉取，列未就绪只用本地、绝不碰此键
         boolean hasXinfaPrefs = probeUserStateCol(c, "xinfa_prefs"); // 心法总设置（严格度），同 act_doc 纪律——单独探测＋单独拉取，列未就绪只用本地、绝不碰此键
+        boolean hasEndPrefs = probeUserStateCol(c, "end_prefs"); // issue #24：结束难度全局设置，同 xinfa_prefs 纪律——单独探测＋单独拉取，列未就绪只用本地、绝不碰此键
         // 注：reschedule_request 的 App 侧接线已于 v1.26.0 撤除（日历页「问 AI 重排」
         // 按钮下线，重排改由用户在对话里直接吩咐＋本地自动排程），本方法不再碰
         // 该列；v1.98.1 起该列改作崩溃上报落点，由 CrashReporter 在 doSync 里
@@ -656,6 +658,29 @@ public final class SbSync {
                 if (mergedXp != null && !XinfaPrefs.sameAs(mergedXp, localXp)) XinfaPrefs.adopt(c, mergedXp);
                 if (mergedXp != null && !XinfaPrefs.sameAs(mergedXp, remoteXp)) {
                     write.put("xinfa_prefs", mergedXp);
+                    needWrite = true;
+                }
+            }
+        }
+        if (hasEndPrefs) {
+            // 结束难度全局设置合并（只动 end_prefs 一个键）：单独拉这一列；set_at 新者整份胜出
+            JSONObject remoteEp = null;
+            boolean fetchedEp = false;
+            try {
+                JSONArray eArr = Supa.restGet(c, "user_state?select=end_prefs");
+                fetchedEp = true;
+                if (eArr.length() > 0 && !eArr.getJSONObject(0).isNull("end_prefs")) {
+                    remoteEp = eArr.getJSONObject(0).optJSONObject("end_prefs");
+                }
+            } catch (Exception e) {
+                android.util.Log.w("SbSync", "fetch end_prefs failed", e);
+            }
+            if (fetchedEp) {
+                JSONObject localEp = EndPrefs.load(c);
+                JSONObject mergedEp = EndPrefs.merge(localEp, remoteEp);
+                if (mergedEp != null && !EndPrefs.sameAs(mergedEp, localEp)) EndPrefs.adopt(c, mergedEp);
+                if (mergedEp != null && !EndPrefs.sameAs(mergedEp, remoteEp)) {
+                    write.put("end_prefs", mergedEp);
                     needWrite = true;
                 }
             }
@@ -1348,6 +1373,7 @@ public final class SbSync {
         boolean hasSkip = prefs(c).getBoolean("has_skip_col", false);
         boolean hasWeekdays = prefs(c).getBoolean("has_repeat_weekdays", false);
         boolean hasDescription = prefs(c).getBoolean("has_description", false);
+        boolean hasEndTier = prefs(c).getBoolean("has_end_tier", false);
         try {
             for (int attempt = 0; attempt < 2; attempt++) {
                 TaskItem local;
@@ -1396,7 +1422,7 @@ public final class SbSync {
                     }
                 }
                 JSONArray payload = new JSONArray();
-                payload.put(SbMapper.toRow(local, Supa.userId(c), hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription));
+                payload.put(SbMapper.toRow(local, Supa.userId(c), hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription, hasEndTier));
                 Supa.restUpsert(c, "tasks", "id", payload);
                 // 回读校验
                 JSONArray chk = Supa.restGet(c, "tasks?select=*&id=eq." + taskId);
@@ -1664,6 +1690,18 @@ public final class SbSync {
             has = true;
         } catch (Exception ignored) { }
         prefs(c).edit().putBoolean("has_description", has).apply();
+        return has;
+    }
+
+
+    /** 服务端有没有结束难度列 end_tier（issue #24）。列尚未上线时不写入，本机值由 fromRow 保全。 */
+    private static boolean probeEndTierCol(Context c) {
+        boolean has = false;
+        try {
+            Supa.restGet(c, "tasks?select=end_tier&limit=0");
+            has = true;
+        } catch (Exception ignored) { }
+        prefs(c).edit().putBoolean("has_end_tier", has).apply();
         return has;
     }
 

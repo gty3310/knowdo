@@ -58,6 +58,13 @@ public class TaskItem {
 
     public boolean isAi() { return ASSIGN_AI.equals(assignee); }
 
+    // ---- 结束难度（issue #24）：light 轻 / medium 中（默认）/ strict 重 / open 不定 ----
+    // 归一在 EndTier.norm；null/未知值一律按 medium。open 时 durationMinutes 存「大致时间」。
+    public String endTier;
+
+    /** 归一后的结束难度（永不为 null）。 */
+    public String tier() { return EndTier.norm(endTier); }
+
     /** aiState 展示文案；null/未知值返回 null（调用方只画「AI」标记本身）。 */
     public static String aiStateLabel(String s, boolean en) {
         if (s == null) return null;
@@ -306,6 +313,7 @@ public class TaskItem {
         JSONArray wd = new JSONArray();
         if (repeatWeekdays != null) for (Integer d : repeatWeekdays) if (d != null) wd.put(d.intValue());
         o.put("repeatWeekdays", wd);
+        o.put("endTier", endTier == null ? JSONObject.NULL : endTier);
         o.put("assignee", assignee == null ? ASSIGN_SELF : assignee);
         o.put("aiState", aiState == null ? JSONObject.NULL : aiState);
         o.put("durationMinutes", durationMinutes);
@@ -395,6 +403,9 @@ public class TaskItem {
             }
         }
         // 老本地数据无此两字段时 optString 给默认：assignee=self、aiState=null
+        // 老本地数据无此字段时为 null（按 medium 论，EndTier.norm 归一）
+        t.endTier = o.isNull("endTier") ? null : o.optString("endTier", null);
+        if (t.endTier != null && t.endTier.isEmpty()) t.endTier = null;
         t.assignee = normAssignee(o.optString("assignee", ASSIGN_SELF));
         t.aiState = o.isNull("aiState") ? null : o.optString("aiState", null);
         if (t.aiState != null && t.aiState.isEmpty()) t.aiState = null;
