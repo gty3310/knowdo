@@ -168,7 +168,7 @@ public final class ZhixingPage {
         col.addView(extendsBox);
         final Runnable paintExtends = () -> {
             extendsBox.removeAllViews();
-            String today = Rollover.logicalToday(act);
+            String logicalToday = Rollover.logicalToday(act);
             java.util.Map<String, int[]> byTask = new java.util.LinkedHashMap<>();
             org.json.JSONArray evs = ZhiPage.eventsCache(act);
             for (int i = 0; i < evs.length(); i++) {
@@ -178,7 +178,7 @@ public final class ZhixingPage {
                 if (!ExtendLedger.KIND_EXTEND.equals(e.optString("kind", ""))) continue;
                 java.util.Map<String, String> kv =
                         ExtendLedger.parseKv(e.optString("value", ""));
-                if (!today.equals(kv.get("day"))) continue;
+                if (!logicalToday.equals(kv.get("day"))) continue;
                 int addSec = 0;
                 try { addSec = Integer.parseInt(kv.getOrDefault("add_sec", "0")); }
                 catch (Exception ignored) { }
@@ -191,7 +191,6 @@ public final class ZhixingPage {
                 extendsBox.addView(small(Strings.zhixingExtendsEmpty(), 13));
                 return;
             }
-            TaskStore store = new TaskStore(act);
             for (java.util.Map.Entry<String, int[]> en : byTask.entrySet()) {
                 TaskItem t = store.byId(en.getKey());
                 String name = t != null ? t.title : en.getKey();

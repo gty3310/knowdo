@@ -332,7 +332,7 @@ public class TimerService extends Service {
                 startHandled = true;
                 TimerState.logEvent(this, "开始被拒（计划与加时已用完）：" + st0.title);
                 android.widget.Toast.makeText(this,
-                        Strings.get(this, "start_refused_exhausted"),
+                        Strings.startRefusedExhausted(),
                         android.widget.Toast.LENGTH_LONG).show();
             }
         }
@@ -931,9 +931,8 @@ public class TimerService extends Service {
             Intent openI = new Intent(this, MainActivity.class);
             PendingIntent piO = PendingIntent.getActivity(this, 0, openI,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            String otext = Strings.get(this, "open_noti_text")
-                    .replace("{used}", formatMs(elapsedMs))
-                    .replace("{approx}", String.valueOf(Math.max(1, TimerState.openApproxSec(this) / 60)));
+            String otext = Strings.openNotiText(formatMs(elapsedMs),
+                    String.valueOf(Math.max(1, TimerState.openApproxSec(this) / 60)));
             Notification no = new Notification.Builder(this, AlertHelper.CHANNEL_RUNNING)
                     .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                     .setContentTitle(TimerState.taskTitle(this) + " · 计时中")
