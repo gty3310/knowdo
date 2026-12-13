@@ -105,4 +105,28 @@ public class BedtimeRulesTest {
         assertFalse(BedtimeRules.looksLikeClockOrPhone("com.ss.android.ugc.aweme"));
         assertFalse(BedtimeRules.looksLikeClockOrPhone("com.tencent.mm"));
     }
+
+    // ---- 测试快进：到点由卡上选的时间决定，和手机时钟一致 ----
+    private static long at(int h, int m) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(2026, java.util.Calendar.DECEMBER, 12, h, m, 0);
+        c.set(java.util.Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
+
+    @org.junit.Test public void testPlanFollowsChosenBedTime() {
+        long ask = at(23, 45) + 17_000; // 问点带秒数
+        BedtimeRules.Plan p = BedtimeRules.testPlan(ask, 23 * 60 + 50);
+        assertEquals(ask, p.askAt);
+        assertEquals(at(23, 50), p.bedAt);
+        assertEquals(at(23, 50) + 12 * 60_000L, p.unlockAt);
+    }
+
+    @org.junit.Test public void testPlanCrossesMidnightAndEarlierPickIsDueNow() {
+        long ask = at(23, 45);
+        assertEquals(at(23, 45) + 62 * 60_000L, BedtimeRules.testPlan(ask, 47).bedAt);   // 0:47
+        assertEquals(ask, BedtimeRules.testPlan(ask, 23 * 60 + 30).bedAt);               // 比问点早：问完就到点
+        assertEquals(ask, BedtimeRules.testPlan(ask, 23 * 60 + 45).bedAt);              // 同一分钟
+        assertEquals(at(23, 45) + 62 * 60_000L, BedtimeRules.testPlan(ask, 47 + 1440).bedAt); // 超过 1440 的也按一天内算
+    }
 }

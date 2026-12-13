@@ -107,6 +107,23 @@ public final class BedtimeRules {
         return new Plan(askAt, bedAt, unlockAt);
     }
 
+    /**
+     * 测试快进用的这一晚（只在测试者模式按「快进」后有效）：问点＝快进时定的那一刻，
+     * 到点＝问点之后第一次出现 bedMin 的那一分钟（所以卡上选的时间真的决定几点到点，和手机上的时钟一致），
+     * 解除＝到点后 12 分钟。纯函数，可单测。
+     */
+    static Plan testPlan(long askAtMs, int bedMin) {
+        long askMin = askAtMs / 60_000L;
+        Calendar k = Calendar.getInstance();
+        k.setTimeInMillis(askAtMs);
+        int askOfDay = k.get(Calendar.HOUR_OF_DAY) * 60 + k.get(Calendar.MINUTE);
+        int bm = ((bedMin % 1440) + 1440) % 1440;
+        long gap = ((bm - askOfDay) % 1440 + 1440) % 1440;
+        if (gap > 12 * 60) gap = 0; // 选的时间比问点早：和正式规则一样，问完就到点
+        long bedAt = (askMin + gap) * 60_000L;
+        return new Plan(askAtMs, bedAt, bedAt + 12 * 60_000L);
+    }
+
     static long at(Calendar nightStart, int plusDays, int minuteOfDay) {
         Calendar c = (Calendar) nightStart.clone();
         c.add(Calendar.DAY_OF_MONTH, plusDays);
