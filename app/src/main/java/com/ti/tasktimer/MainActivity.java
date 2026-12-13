@@ -3260,8 +3260,8 @@ public class MainActivity extends Activity {
         chips.addView(chip(Strings.chipEdit(), false, v -> TaskEditSheet.showEdit(this, store, t,
                 taskEditHost())));
         chips.addView(chip(Strings.chipAlarm(), false, v -> dialogAlarm(t)));
-        if (isRunningThis) {
-            // +15 先过加时动机门（v1.72.0）：门内答完直接加时，回本页时 onResume 会重画
+        if (isRunningThis && ExtendFlow.canExtendNow(this, t)) {
+            // +15 走加时全流程（issue #24，原动机门）：全屏宿主里过门＋下一步＋查额度
             chips.addView(chip(Strings.chipPlus15(), false, v ->
                     MotiveGate.launchExtend(MainActivity.this, 15 * 60)));
         }

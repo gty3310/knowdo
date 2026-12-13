@@ -153,6 +153,23 @@ public final class ExtendLedger {
         return event(c, t.id, KIND_EXTEND, value, "加时");
     }
 
+    /** 该任务历次不定型的实际分钟数（open_actual 事件，旧→新），供 OpenEstimate 回算建议。 */
+    public static java.util.List<Integer> openActualHistory(Context c, String taskId) {
+        java.util.List<Integer> out = new java.util.ArrayList<>();
+        if (taskId == null) return out;
+        JSONArray events = ZhiPage.eventsCache(c);
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject e = events.optJSONObject(i);
+            if (!isEvent(e, taskId, KIND_OPEN_ACTUAL, null)) continue;
+            try {
+                int m = Integer.parseInt(parseKv(e.optString("value", ""))
+                        .getOrDefault("actual_min", "0"));
+                if (m > 0) out.add(m);
+            } catch (Exception ignored) { }
+        }
+        return out;
+    }
+
     /** 通用事件写入＋回读确认（缓存条数增长或已含同键事件视为落盘）。 */
     public static boolean event(Context c, String taskId, String kind, String value, String source) {
         if (taskId == null || taskId.isEmpty()) return false;

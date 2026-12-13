@@ -243,8 +243,8 @@ public final class AlertHelper {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(c, CHANNEL_OPEN_QUIET)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle(Strings.get(c, "open_prompt_title"))
-                .setContentText(Strings.get(c, "open_prompt_text"))
+                .setContentTitle(Strings.openPromptTitle())
+                .setContentText(Strings.openPromptText())
                 .setPriority(Notification.PRIORITY_MAX)
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)

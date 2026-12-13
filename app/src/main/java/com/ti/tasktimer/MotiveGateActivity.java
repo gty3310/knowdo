@@ -6,10 +6,10 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 
 /**
- * 页外加时入口的全屏动机门（v1.72.0）：行页/日历任务行的「+15 分钟」先走这里——
- * 渲染与记录都用 MotiveGate 同一层；点「有／没考虑／没有」（v1.75.0 三档）后直接给当前计时加时
- * （EXTRA_ADD_SEC 秒）并关闭。不答就不能加时（本页没有跳过入口；按返回键只是
- * 放弃这次加时，不会绕过门把时间加上）。
+ * 页外加时入口的全屏宿主（v1.72.0 起为动机门，issue #24 起换 ExtendFlow）：
+ * 行页/日历任务行的「+15 分钟」走这里——全流程（动机门＋说下一步＋查额度＋
+ * 带凭证加时）与检查页内同一套 ExtendFlow，EXTRA_ADD_SEC 是意向时长，
+ * 在额度内时置顶为首选。取消/返回即放弃这次加时，不会绕过流程把时间加上。
  */
 public class MotiveGateActivity extends Activity {
     public static final String EXTRA_ADD_SEC = "add_sec";
@@ -25,14 +25,14 @@ public class MotiveGateActivity extends Activity {
         int pad = dp(28);
         root.setPadding(pad, dp(56), pad, pad);
         setContentView(root);
-        MotiveGate.buildInto(this, root, () -> {
-            if (addSec > 0) {
-                TimerService.extendTimer(this, addSec);
-                Toast.makeText(this, Strings.en()
-                        ? "Extended by " + (addSec / 60) + " minutes"
-                        : "已加时 " + (addSec / 60) + " 分钟", Toast.LENGTH_SHORT).show();
+        ExtendFlow.start(this, root, addSec, new ExtendFlow.Host() {
+            @Override public void onExtended(int sec) {
+                Toast.makeText(MotiveGateActivity.this, Strings.en()
+                        ? "Extended by " + (sec / 60) + " minutes"
+                        : "已加时 " + (sec / 60) + " 分钟", Toast.LENGTH_SHORT).show();
+                finish();
             }
-            finish();
+            @Override public void onCancelled() { finish(); }
         });
     }
 

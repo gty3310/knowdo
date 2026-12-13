@@ -212,6 +212,22 @@ public final class TestPanel {
             });
             btns.addView(ff);
         }
+        if ("end_now".equals(it.optString("action"))) {
+            // issue #24：把当前计时立刻快进到点（结束点设到现在，下一拍走到点逻辑），
+            // 测各档到点行为不用真等；不定型任务无结束点，点了只提示去改大致时间
+            TextView ff = chip(c, Strings.testFastForward(), SUB);
+            ff.setOnClickListener(x -> {
+                if (TimerState.isOpen(c)) {
+                    Toast.makeText(c, Strings.en()
+                            ? "Open-ended task: shorten its rough time instead"
+                            : "不定型任务没有结束点：把大致时间改小来测", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                TimerState.finishNow(c);
+                Toast.makeText(c, Strings.testFastForwardDone(), Toast.LENGTH_LONG).show();
+            });
+            btns.addView(ff);
+        }
         TextView ok = chip(c, "✓", OK);
         ok.setOnClickListener(x -> { TestPlan.mark(c, it, TestPlan.PASS, ""); rebuild(); });
         btns.addView(ok);

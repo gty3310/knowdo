@@ -132,6 +132,7 @@ public final class TaskEditSheet {
         final List<Integer> weekdays = new ArrayList<>(
                 src.repeatWeekdays == null ? new ArrayList<>() : src.repeatWeekdays);
         final String[] alarmMode = {TaskItem.normAlarmMode(src.alarmMode)};
+        final String[] endTier = {src.tier()}; // 结束难度（issue #24），保存前不落盘
         final Set<String> scenarios = new LinkedHashSet<>(src.scenarios);
         final boolean subtaskLocked = !creating && src.hasSubtasks();
 
@@ -245,8 +246,9 @@ public final class TaskEditSheet {
                     cal.get(Calendar.DAY_OF_MONTH)).show();
         });
 
-        // 时长
-        col.addView(label(ctx, en ? "Length (minutes)" : "时长（分钟）"));
+        // 时长（open 档时标签换成「大致时间」，refreshTier 里切换）
+        final TextView durLabel = label(ctx, en ? "Length (minutes)" : "时长（分钟）");
+        col.addView(durLabel);
         final EditText durIn = new EditText(ctx);
         durIn.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         durIn.setText(String.valueOf(creating ? 30 : src.durationMinutes));
@@ -260,6 +262,84 @@ public final class TaskEditSheet {
             lockNote.setTextColor(Ui.sub(ctx));
             col.addView(lockNote);
         }
+
+        // 结束难度（issue #24）：四档 chips＋口径说明；计时中（含暂停）的任务锁定；
+        // 选 open 时时长即「大致时间」，有历史实际时长时给回算建议
+        col.addView(label(ctx, Strings.tierSectionLabel()));
+        final boolean tierLocked = !creating
+                && ((TimerState.isRunning(ctx) && src.id.equals(TimerState.taskId(ctx)))
+                    || (TimerState.isPaused(ctx) && src.id.equals(TimerState.pausedTaskId(ctx))));
+        LinearLayout tierRow = new LinearLayout(ctx);
+        tierRow.setOrientation(LinearLayout.HORIZONTAL);
+        final TextView[] tierChips = new TextView[4];
+        final String[] tierVals = {EndTier.LIGHT, EndTier.MEDIUM, EndTier.STRICT, EndTier.OPEN};
+        final TextView tierNote = new TextView(ctx);
+        tierNote.setTextSize(12);
+        tierNote.setTextColor(Ui.sub(ctx));
+        tierNote.setPadding(0, dp(ctx, 4), 0, 0);
+        final TextView tierSuggest = new TextView(ctx);
+        tierSuggest.setTextSize(12);
+        tierSuggest.setTextColor(Ui.accent(ctx));
+        tierSuggest.setPadding(0, dp(ctx, 4), 0, 0);
+        final Runnable refreshTier = () -> {
+            String tv = endTier[0];
+            int base = src.durationMinutes;
+            try {
+                int m = Integer.parseInt(durIn.getText().toString().trim());
+                if (m > 0) base = m;
+            } catch (Exception ignored) { }
+            durLabel.setText(EndTier.OPEN.equals(tv)
+                    ? (en ? "Rough length (minutes)" : "大致时间（分钟）")
+                    : (en ? "Length (minutes)" : "时长（分钟）"));
+            if (tierLocked) {
+                tierNote.setText(Strings.tierLockedNote());
+            } else if (EndTier.STRICT.equals(tv)) {
+                tierNote.setText(Strings.tierStrictNote());
+            } else if (EndTier.LIGHT.equals(tv)) {
+                EndPrefs.Snapshot ep = EndPrefs.snapshot(ctx);
+                tierNote.setText(Strings.tierLightNote(ep.lightMax, ep.capPct));
+            } else if (EndTier.OPEN.equals(tv)) {
+                tierNote.setText(Strings.tierOpenNote()
+                        + (FocusGuard.detectorReady(ctx) ? ""
+                            : "\n" + Strings.openNoUsageAccess()));
+            } else {
+                tierNote.setText(Strings.tierMediumNote(
+                        EndTier.capMin(base, 1, EndTier.MEDIUM, 0),
+                        EndTier.capMin(base, 2, EndTier.MEDIUM, 0)));
+            }
+            Integer sug = null;
+            if (EndTier.OPEN.equals(tv) && !creating) {
+                sug = OpenEstimate.suggest(ExtendLedger.openActualHistory(ctx, src.id), base);
+            }
+            if (sug != null) {
+                final int sugMin = sug;
+                tierSuggest.setText(Strings.openSuggest(sugMin));
+                tierSuggest.setVisibility(View.VISIBLE);
+                tierSuggest.setOnClickListener(v -> durIn.setText(String.valueOf(sugMin)));
+            } else {
+                tierSuggest.setVisibility(View.GONE);
+                tierSuggest.setOnClickListener(null);
+            }
+        };
+        for (int i = 0; i < 4; i++) {
+            final int idx = i;
+            tierChips[i] = chip(ctx, Strings.tierName(tierVals[i]), tierVals[i].equals(endTier[0]));
+            if (tierLocked) {
+                tierChips[i].setEnabled(false);
+                tierChips[i].setAlpha(0.5f);
+            } else {
+                tierChips[i].setOnClickListener(v -> {
+                    endTier[0] = tierVals[idx];
+                    for (int j = 0; j < 4; j++) setChip(tierChips[j], j == idx);
+                    refreshTier.run();
+                });
+            }
+            tierRow.addView(tierChips[i]);
+        }
+        col.addView(tierRow);
+        col.addView(tierNote);
+        col.addView(tierSuggest);
+        refreshTier.run();
 
         // 谁来做（v1.74.0）：与表单其他行同款 chip 小按钮（不用大分段条，用户亲定）；
         // 默认「给我自己做」。选 AI 时时长可不填、保存后由云端 AI 助手接单。
@@ -779,47 +859,68 @@ public final class TaskEditSheet {
                 target.deadline = null;
                 target.deadlineTime = null;
             }
-            target.touch();
+            // 结束难度（issue #24）：放宽且今天已计过时，先过 XinfaGate（AI 认可／
+            // 宽松档坚持／断网写理由等 30 秒，XinfaGate 内部记账），过了才连同其余
+            // 改动一起落盘；收紧与未计过时的放宽直接落盘
+            final String newTier = endTier[0];
+            final String oldTier = target.tier();
+            final Runnable tailSave = () -> {
+                target.endTier = newTier;
+                target.touch();
             if (creating) store.add(target); else store.save();
-            StartReminder.reschedule(ctx, store);
-            dlg.dismiss();
-
-            // 日历新建排块：开始时间仍设着、且日期就是今天才排（用户在层里清掉时间
-            // 或改到别的日子，就只建任务、不排块）；时间以保存后的开始时间为准。
-            // 给 AI 做的任务不排块（v1.74.0：不进自动排程的同一口径）。
-            final String savedStart = target.nextStartAt;
-            if (creating && scheduleBlock && !target.isAi() && savedStart != null && savedStart.length() >= 16
-                    && savedStart.substring(0, 10).equals(TaskItem.today())) {
-                int startMin0 = 0;
-                try {
-                    String[] tp = savedStart.substring(11, 16).split(":");
-                    startMin0 = Integer.parseInt(tp[0]) * 60 + Integer.parseInt(tp[1]);
-                } catch (Exception ignored) { }
-                int startMin = Math.round(startMin0 / 5f) * 5;
-                int blockDur = Math.max(5, Math.round(target.durationMinutes * 1.5f));
-                startMin = Math.max(0, Math.min(startMin, 24 * 60 - blockDur));
-                final String bs = hhmm(startMin), be = hhmm(startMin + blockDur);
-                final String tid = target.id;
-                new Thread(() -> {
-                    String err = SyncManager.addScheduleBlock(ctx, tid, bs, be);
-                    handler.post(() -> {
-                        // 排块照旧生成（保存语义不变）；立刻开始时不弹「已添加」类 toast，
-                        // 由宿主开始路径的提示顶替，避免连弹两个；排块出错两模式都报。
-                        if (err != null) toast(ctx, err);
-                        else if (!startNow) {
-                            toast(ctx, (en ? "Added and planned at " : "已添加，并排到 ") + bs + "–" + be);
-                        }
-                        finishSave(host, target, true, startNow);
-                    });
-                }).start();
-            } else {
-                if (!startNow) {
-                    toast(ctx, creating
-                            ? (en ? "Added" : "已添加")
-                            : (en ? "Saved" : "已保存"));
+                StartReminder.reschedule(ctx, store);
+                dlg.dismiss();
+    
+                // 日历新建排块：开始时间仍设着、且日期就是今天才排（用户在层里清掉时间
+                // 或改到别的日子，就只建任务、不排块）；时间以保存后的开始时间为准。
+                // 给 AI 做的任务不排块（v1.74.0：不进自动排程的同一口径）。
+                final String savedStart = target.nextStartAt;
+                if (creating && scheduleBlock && !target.isAi() && savedStart != null && savedStart.length() >= 16
+                        && savedStart.substring(0, 10).equals(TaskItem.today())) {
+                    int startMin0 = 0;
+                    try {
+                        String[] tp = savedStart.substring(11, 16).split(":");
+                        startMin0 = Integer.parseInt(tp[0]) * 60 + Integer.parseInt(tp[1]);
+                    } catch (Exception ignored) { }
+                    int startMin = Math.round(startMin0 / 5f) * 5;
+                    int blockDur = Math.max(5, Math.round(target.durationMinutes * 1.5f));
+                    startMin = Math.max(0, Math.min(startMin, 24 * 60 - blockDur));
+                    final String bs = hhmm(startMin), be = hhmm(startMin + blockDur);
+                    final String tid = target.id;
+                    new Thread(() -> {
+                        String err = SyncManager.addScheduleBlock(ctx, tid, bs, be);
+                        handler.post(() -> {
+                            // 排块照旧生成（保存语义不变）；立刻开始时不弹「已添加」类 toast，
+                            // 由宿主开始路径的提示顶替，避免连弹两个；排块出错两模式都报。
+                            if (err != null) toast(ctx, err);
+                            else if (!startNow) {
+                                toast(ctx, (en ? "Added and planned at " : "已添加，并排到 ") + bs + "–" + be);
+                            }
+                            finishSave(host, target, true, startNow);
+                        });
+                    }).start();
+                } else {
+                    if (!startNow) {
+                        toast(ctx, creating
+                                ? (en ? "Added" : "已添加")
+                                : (en ? "Saved" : "已保存"));
+                    }
+                    finishSave(host, target, creating, startNow);
                 }
-                finishSave(host, target, creating, startNow);
+            };
+            boolean loosenGate = !creating && !newTier.equals(oldTier)
+                    && EndTier.isLoosening(oldTier, newTier)
+                    && SessionLog.todayMsForTask(ctx, target.id) > 0;
+            if (loosenGate) {
+                XinfaGate.ask(act, "end_tier", Strings.tierChangedLoosenTitle(),
+                        (en ? "Loosen this task's end difficulty from " : "把任务「")
+                                + (en ? "" : target.title + "」的结束难度从 ")
+                                + Strings.tierName(oldTier)
+                                + (en ? " to " : " 放宽到 ") + Strings.tierName(newTier),
+                        (reason, how) -> tailSave.run());
+                return;
             }
+            tailSave.run();
         };
         saveBtn.setOnClickListener(v -> {
             startNowFlag[0] = false;

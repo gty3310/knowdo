@@ -158,7 +158,49 @@ public final class ZhixingPage {
             motiveAll.setText(motiveLine3(s("累计", "All time"), st[3], st[4], st[5]));
         };
         paintMotive.run();
-        ZhiPage.refreshEvents(act, paintMotive);
+
+        // ---- 今日加时（issue #24，P1 对账小段，只读） ----
+        // 数据＝zhi_events 里今天（逻辑日）的 extend 事件行：按任务汇总次数与分钟，
+        // 与 ExtendLedger 的额度计数同一份账，页面只展示、不改任何数据
+        col.addView(sectionTitle(Strings.zhixingExtendsTitle()));
+        final LinearLayout extendsBox = new LinearLayout(act);
+        extendsBox.setOrientation(LinearLayout.VERTICAL);
+        col.addView(extendsBox);
+        final Runnable paintExtends = () -> {
+            extendsBox.removeAllViews();
+            String today = Rollover.logicalToday(act);
+            java.util.Map<String, int[]> byTask = new java.util.LinkedHashMap<>();
+            org.json.JSONArray evs = ZhiPage.eventsCache(act);
+            for (int i = 0; i < evs.length(); i++) {
+                org.json.JSONObject e = evs.optJSONObject(i);
+                if (e == null) continue;
+                if (!ZhiPage.T_TASK.equals(e.optString("subject_type", ""))) continue;
+                if (!ExtendLedger.KIND_EXTEND.equals(e.optString("kind", ""))) continue;
+                java.util.Map<String, String> kv =
+                        ExtendLedger.parseKv(e.optString("value", ""));
+                if (!today.equals(kv.get("day"))) continue;
+                int addSec = 0;
+                try { addSec = Integer.parseInt(kv.getOrDefault("add_sec", "0")); }
+                catch (Exception ignored) { }
+                int[] agg = byTask.get(e.optString("subject_id", ""));
+                if (agg == null) { agg = new int[2]; byTask.put(e.optString("subject_id", ""), agg); }
+                agg[0]++;
+                agg[1] += addSec;
+            }
+            if (byTask.isEmpty()) {
+                extendsBox.addView(small(Strings.zhixingExtendsEmpty(), 13));
+                return;
+            }
+            TaskStore store = new TaskStore(act);
+            for (java.util.Map.Entry<String, int[]> en : byTask.entrySet()) {
+                TaskItem t = store.byId(en.getKey());
+                String name = t != null ? t.title : en.getKey();
+                extendsBox.addView(small(Strings.zhixingExtendsLine(
+                        name, en.getValue()[0], en.getValue()[1] / 60), 13));
+            }
+        };
+        paintExtends.run();
+        ZhiPage.refreshEvents(act, () -> { paintMotive.run(); paintExtends.run(); });
 
         // ---- 本周构成 ----
         col.addView(sectionTitle(s("本周构成", "This week's makeup")));
