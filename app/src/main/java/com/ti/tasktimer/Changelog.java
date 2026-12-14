@@ -36,6 +36,21 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22600 = new Entry("v2.26.0", "2026-12-14");
+        e22600.add(new Group(s("新功能", "New"),
+                s("「知」的笔记能贴照片了：原则、问题、人物，每一条都能加照片（拍照或从相册选，每条最多 9 张），照片排在正文下方，点开全屏看、左右滑切换",
+                  "Notes in Zhi can hold photos now: every principle, question and person entry can carry photos (camera or gallery, up to 9 per entry), shown under the text — tap to view full screen and swipe between them"),
+                s("删照片直接在照片上操作；整条笔记删掉时，它的照片跟着一起删",
+                  "Delete a photo right where it sits; deleting the whole entry removes its photos with it")));
+        e22600.add(new Group(s("说明", "Notes"),
+                s("照片会自动压缩后存到云端（只传压缩版，原图留在你手机相册里），换手机登录同一个账号就能看到；没网时先存手机里，有网自动补传，不丢图",
+                  "Photos are compressed and stored in the cloud (only the compressed copy is uploaded; originals stay in your gallery), so a new phone on the same account sees them. Offline, they wait on the phone and upload automatically once back online")));
+        e22600.why = s("手写笔记、课堂板书、人物照片，光靠文字记不全——拍下来贴进对应的那一条，以后翻笔记时图文都在",
+                "Handwritten notes, blackboard shots and people's faces do not fit in text alone — snap them into the entry they belong to, and words and pictures stay together");
+        e22600.tryIt = s("打开「知」，开任意一条原则或人物，拉到正文下方点「＋」加一张照片；再点缩略图进全屏，左右滑看下一张",
+                "Open Zhi, open any principle or person, scroll below the text and tap + to add a photo; then tap a thumbnail for full screen and swipe");
+        out.add(e22600);
+
         Entry e22500 = new Entry("v2.25.0", "2026-12-13");
         e22500.add(new Group(s("新功能", "New"),
                 s("结束难度：每个任务可以选轻、中、重、不定四档，定任务的时候就把「到点能加多少」定死——重：到点直接停表结束；中：每天可加 2 次，第 1 次最多加原计划的一半、第 2 次最多四分之一；轻：次数和每次上限由一份全局设置定（默认 3 次、不限量），在设置页「结束难度」里改",
