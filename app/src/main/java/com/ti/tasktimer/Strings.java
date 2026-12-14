@@ -318,6 +318,43 @@ public final class Strings {
     public static String btnOk() { return s("好", "OK"); }
     public static String btnCancel() { return s("取消", "Cancel"); }
 
+    // ---------------- 「知」笔记照片（issue #25） ----------------
+    public static String zhiPhotoLabel() { return s("照 片", "Photos"); }
+    public static String zhiPhotoCount(int n) { return n + "/9"; }
+    public static String zhiPhotoSaveFirst() { return s("先保存，再加照片", "Save first, then add photos"); }
+    public static String zhiPhotoTake() { return s("拍照", "Take photo"); }
+    public static String zhiPhotoPick() { return s("从相册选", "From gallery"); }
+    public static String zhiPhotoMax() { return s("最多 9 张", "Up to 9 photos"); }
+    public static String zhiPhotoOverflow() { return s("最多 9 张，多出的没加", "Up to 9 — extras skipped"); }
+    public static String zhiPhotoDup() { return s("这张已经加过了", "Already added"); }
+    public static String zhiPhotoUnreadable(int n) {
+        return en ? n + " couldn't be read" : "有 " + n + " 张读不了";
+    }
+    public static String zhiPhotoNoSpace() { return s("手机空间不够，照片没加", "Not enough storage"); }
+    public static String zhiPhotoNoCamera() { return s("没找到相机", "No camera app"); }
+    public static String zhiPhotoPending(int n) {
+        return en ? n + " waiting to sync" : n + " 张待同步";
+    }
+    public static String zhiPhotoParked(int n) {
+        return en ? n + " failed to upload" : n + " 张没传上去";
+    }
+    public static String zhiPhotoRetry() { return s("重试", "Retry"); }
+    public static String zhiPhotoFetchFail() { return s("照片没能刷新", "Couldn't refresh photos"); }
+    public static String zhiPhotoLocalOnly() { return s("照片暂存本机", "Photos kept on this phone"); }
+    public static String zhiPhotoLoginExpired() { return s("登录过期，照片待同步", "Signed out — photos waiting"); }
+    public static String zhiPhotoGone() { return s("图不在了", "Photo missing"); }
+    public static String zhiPhotoDelAsk() { return s("删掉这张照片？", "Delete this photo?"); }
+    public static String zhiPhotoDel() { return s("删除", "Delete"); }
+    public static String zhiPhotoDeleted() { return s("删掉了", "Deleted"); }
+    public static String zhiPhotoOwnerGone() { return s("这条已删除，照片没加", "Entry deleted — photo not added"); }
+    public static String zhiPhotoAddedTo(String t) {
+        return en ? "Photo added to \"" + t + "\"" : "照片已加到「" + t + "」";
+    }
+    public static String zhiPhotoPager(int i, int n) { return i + " / " + n; }
+    public static String zhiPhotoHas(int n) {
+        return en ? n + " photo(s)" : "有 " + n + " 张照片";
+    }
+
     public static String rowFocusGuard() { return s("专注守卫", "Focus guard"); }
     public static String rowFocusGuardSub() {
         return en ? "Set per task via Edit → Focus rule in the expanded panel; "

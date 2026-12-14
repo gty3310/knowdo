@@ -193,6 +193,87 @@ public final class Supa {
         if (r.status >= 400) throw new Err(r.status, r.body);
     }
 
+    // ---------------- Storage（二进制底座，issue #25） ----------------
+    // 与 rest() 的关键区别：登录过期（accessToken 为 null）直接抛 401，绝不退回
+    // 用 publishable key 当 anon 请求——Storage 私有桶用 anon 只会得到误导性的
+    // 403/404，把「登录过期」伪装成「图不在了」。
+    private static HttpURLConnection storageOpen(Context c, String bucket, String rel,
+                                                 String method) throws Exception {
+        String at = accessToken(c);
+        if (at == null) throw new Err(401, "not signed in");
+        HttpURLConnection con = open(BASE + "/storage/v1/object/" + bucket + "/" + rel, method);
+        con.setRequestProperty("apikey", SupaSecrets.PUBLISHABLE_KEY);
+        con.setRequestProperty("Authorization", "Bearer " + at);
+        con.setReadTimeout(60_000);   // 图片上下行给足 60 秒（open 默认 30 秒）
+        return con;
+    }
+
+    /** 下载一个对象，返回原始字节。404 等错误抛 Err（status 带服务端码）。 */
+    public static byte[] storageGet(Context c, String bucket, String rel) throws Exception {
+        HttpURLConnection con = storageOpen(c, bucket, rel, "GET");
+        try {
+            int status = con.getResponseCode();
+            InputStream in = status >= 400 ? con.getErrorStream() : con.getInputStream();
+            byte[] data = in == null ? new byte[0] : readAllBytes(in);
+            if (status >= 400) throw new Err(status, new String(data, StandardCharsets.UTF_8));
+            return data;
+        } catch (java.io.IOException e) {
+            throw new Err(e);
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    /** 上传/覆盖一个对象（upsert=true 时带 x-upsert，补传重跑覆盖同一对象不产生重复）。 */
+    public static void storagePut(Context c, String bucket, String rel, byte[] data,
+                                  String mime, boolean upsert) throws Exception {
+        HttpURLConnection con = storageOpen(c, bucket, rel, "POST");
+        con.setRequestProperty("Content-Type", mime);
+        if (upsert) con.setRequestProperty("x-upsert", "true");
+        try {
+            con.setDoOutput(true);
+            OutputStream out = con.getOutputStream();
+            out.write(data);
+            out.close();
+            int status = con.getResponseCode();
+            if (status >= 400) {
+                InputStream in = con.getErrorStream();
+                String body = in == null ? "" : readAll(in);
+                throw new Err(status, body);
+            }
+        } catch (java.io.IOException e) {
+            throw new Err(e);
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    /** 删除一个对象；404 视为已删（清理幂等），不抛。 */
+    public static void storageDelete(Context c, String bucket, String rel) throws Exception {
+        HttpURLConnection con = storageOpen(c, bucket, rel, "DELETE");
+        try {
+            int status = con.getResponseCode();
+            if (status >= 400 && status != 404) {
+                InputStream in = con.getErrorStream();
+                String body = in == null ? "" : readAll(in);
+                throw new Err(status, body);
+            }
+        } catch (java.io.IOException e) {
+            throw new Err(e);
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    static byte[] readAllBytes(InputStream in) throws Exception {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[16 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        in.close();
+        return bos.toByteArray();
+    }
+
     private static Resp rest(Context c, String method, String path, Object bodyJson, String prefer) throws Exception {
         String at = accessToken(c);
         HttpURLConnection con = open(REST + "/" + path, method);

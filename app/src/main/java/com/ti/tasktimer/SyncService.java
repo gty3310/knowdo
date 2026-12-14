@@ -68,6 +68,9 @@ public class SyncService extends Service {
     private void tick() {
         SupaRealtime.ensure(this, rtListener);
         sbReconcile(null);
+        // 「知」照片补传（issue #25）：独立 try/catch，照片异常绝不打断上面的对账；
+        // 队列为空时 ZhiPhotos 内部零网络直接返回
+        try { ZhiPhotos.flushIfPending(this); } catch (Exception ignored) { }
         // 睡眠重试：昨晚没读全时按 +30 分/+1 小时/每小时节奏静默补读（SleepRetry 内部自守卫）
         try { SleepRetry.tick(this); } catch (Exception ignored) { }
     }

@@ -5,7 +5,11 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -26,6 +30,7 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -175,6 +180,8 @@ public final class ZhiPage {
     private boolean editing;
     private final List<Ref> editStack = new ArrayList<>();
     private EditState es;
+    // 照片区（issue #25）：当前编辑页挂的那一条，随 renderEdit 重建
+    private ZhiPhotoStrip photoStrip;
 
     // 日记详情状态（v1.60.0；日记不进三类条目的编辑栈，自成一套轻状态）
     private boolean diaryDetail;
@@ -199,6 +206,12 @@ public final class ZhiPage {
         loadCache();
         // 「知」四表 Realtime（v1.67.0）：云端有变更（含别处写入）→ 防抖重拉对应表
         SupaRealtime.setZhiListener(table -> onRealtimeZhi(table));
+        // 照片状态变化（issue #25）：只重建当前条目的照片区，绝不整页重画（设计稿 3.6.4）
+        ZhiPhotos.setListener((t, id) -> {
+            if (photoStrip == null || !editing || es == null || es.ref == null || es.ref.id == null) return;
+            if (t != null && !(t.equals(es.ref.type) && es.ref.id.equals(id))) return;
+            photoStrip.refresh();
+        });
     }
 
     /** Realtime 变更事件：同表防抖 1 秒后重拉该表（拉取本身逐表独立成败）。 */
@@ -293,6 +306,8 @@ public final class ZhiPage {
         renderCurrent();          // 先画缓存（或空区），不白屏
         fetch();                  // 切回知页强制重拉四表（逐表独立成败）
         flushQueue();             // 顺手补传待同步队列（回前台触发点之一）
+        ZhiPhotos.flushIfPending(act);   // 照片补传触发点（issue #25，设计稿 3.5.6）
+        ZhiPhotos.cleanupAsync(act);     // 照片缓存 LRU 清理＋孤儿清扫
         // 察组的「过/动机」读 zhi_events 本地缓存：进页增量补拉，到达后只重画结果区
         refreshEvents(act, () -> {
             if (!editing && !diaryDetail && page == PAGE_CHA && resultsCol != null) renderResults();
@@ -615,6 +630,21 @@ public final class ZhiPage {
         c.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
                 .putString(OPS_KEY, ops.toString()).apply();
     }
+    /** 队列里是否还有该条目的「新建」upsert 未补传（issue #25：照片 ph_add 要等
+     *  条目先上云，否则云端归属检查会误判条目不存在）。 */
+    public static boolean hasPendingNewUpsert(Context c, String type, String id) {
+        try {
+            JSONArray ops = loadOps(c);
+            for (int i = 0; i < ops.length(); i++) {
+                JSONObject op = ops.getJSONObject(i);
+                if ("upsert".equals(op.optString("k")) && op.optBoolean("isNew", false)
+                        && type.equals(op.optString("type")) && id.equals(op.optString("id"))) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
     private void enqueueOp(JSONObject op) { enqueueOp(act, op); }
     private static void enqueueOp(Context c, JSONObject op) {
         synchronized (ZhiPage.class) {
@@ -921,6 +951,9 @@ public final class ZhiPage {
         else if (T_QUESTION.equals(type)) questions.removeIf(q -> q.id.equals(id));
         else people.removeIf(pe -> pe.id.equals(id));
         saveCache();
+        // 照片连带（issue #25，设计稿 3.4.4）：本地照片随条目一起清，失败不拦删除；
+        // 云端另有触发器兜底（别的路径删条目时把照片行置墓碑）
+        ZhiPhotos.onOwnerDeleted(act, type, id);
         try {
             JSONObject op = newOp("delete");
             op.put("type", type);
@@ -2864,6 +2897,7 @@ public final class ZhiPage {
             st.memoIn = fieldBox(st.memo, s("帮你记住这个人的一段话", "A note that helps you remember this person"), 3);
             col.addView(st.memoIn);
             WikiLinks.attach(act, st.memoIn, wikiHost);
+            mountPhotoStrip(col, type, st.ref.id);
         } else {
             if (T_PRINCIPLE.equals(type)) {
                 col.addView(fieldLabel(s("类 型", "Kind")));
@@ -2885,6 +2919,7 @@ public final class ZhiPage {
                     ? s("写下这个问题", "Write the question") : s("写下这条原则", "Write the principle"), 4);
             col.addView(st.bodyIn);
             WikiLinks.attach(act, st.bodyIn, wikiHost);
+            mountPhotoStrip(col, type, st.ref.id);
             if (T_QUESTION.equals(type)) {
                 col.addView(fieldLabel(s("状 态", "Status")));
                 col.addView(twoChoice(new String[]{"pending", "asked"},
@@ -3507,6 +3542,164 @@ public final class ZhiPage {
             if (people.get(i).id.equals(np.id)) { people.set(i, np); return; }
         }
         people.add(np);
+    }
+
+    // ---------------- 照片区（issue #25） ----------------
+    // 加/删即时生效、不随「保存」走（P2 裁决，防加了图忘保存而丢）；拍照/选图
+    // 发起前把归属落盘 pendingPick，相机期间 MainActivity 被回收也能挂回去（3.4.1）。
+    static final int REQ_PHOTO_PICK = 9411;
+    static final int REQ_PHOTO_CAPTURE = 9412;
+    private static final String PICK_PREF = "zhi_photo_pick";
+
+    private void mountPhotoStrip(LinearLayout col, String type, String ownerId) {
+        LinearLayout box = new LinearLayout(act);
+        box.setOrientation(LinearLayout.VERTICAL);
+        col.addView(box);
+        photoStrip = new ZhiPhotoStrip(act, box, photoHost, type, ownerId);
+        photoStrip.render();
+    }
+
+    private final ZhiPhotoStrip.Host photoHost = new ZhiPhotoStrip.Host() {
+        @Override public void onAddClicked(String type, String id) { showPhotoSourceDialog(type, id); }
+        @Override public void onPhotoClicked(String type, String id, String photoId) {
+            Intent it = new Intent(act, ZhiPhotoActivity.class);
+            it.putExtra(ZhiPhotoActivity.EXTRA_OWNER_TYPE, type);
+            it.putExtra(ZhiPhotoActivity.EXTRA_OWNER_ID, id);
+            it.putExtra(ZhiPhotoActivity.EXTRA_PHOTO_ID, photoId);
+            act.startActivity(it);
+        }
+        @Override public void onPhotoLongClicked(String type, String id, final String photoId) {
+            new AlertDialog.Builder(act)
+                    .setMessage(Strings.zhiPhotoDelAsk())
+                    .setPositiveButton(Strings.zhiPhotoDel(), (d, w) -> {
+                        ZhiPhotos.deletePhoto(act, photoId);
+                        toast(Strings.zhiPhotoDeleted());
+                    })
+                    .setNegativeButton(Strings.btnCancel(), null)
+                    .show();
+        }
+        @Override public void onRetryClicked(String type, String id) {
+            ZhiPhotos.retryParked(act, type, id);
+            ZhiPhotos.fetchOwner(act, type, id, true);
+            ZhiPhotos.flushIfPending(act);
+        }
+    };
+
+    private void showPhotoSourceDialog(final String type, final String id) {
+        collectDraft();   // 选择器回来可能重画，先把草稿收回（设计稿 3.6.2）
+        if (ZhiPhotos.countVisible(act, type, id) >= ZhiPhotos.MAX_PER_OWNER) {
+            toast(Strings.zhiPhotoMax());
+            return;
+        }
+        new AlertDialog.Builder(act)
+                .setItems(new CharSequence[]{Strings.zhiPhotoTake(), Strings.zhiPhotoPick()},
+                        (d, which) -> {
+                            if (which == 0) startCapture(type, id);
+                            else startPick(type, id);
+                        })
+                .setNegativeButton(Strings.btnCancel(), null)
+                .show();
+    }
+
+    private void savePendingPick(int req, String type, String id, String capturePath) {
+        act.getSharedPreferences(PICK_PREF, Context.MODE_PRIVATE).edit()
+                .putInt("req", req)
+                .putString("type", type)
+                .putString("id", id)
+                .putString("capture", capturePath == null ? "" : capturePath)
+                .apply();
+    }
+    private void clearPendingPick() {
+        act.getSharedPreferences(PICK_PREF, Context.MODE_PRIVATE).edit().clear().apply();
+    }
+
+    private void startCapture(String type, String id) {
+        File f = new File(ZhiPhotos.captureDir(act), UUID.randomUUID() + ".jpg");
+        Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                act, act.getPackageName() + ".fileprovider", f);
+        Intent it = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        it.putExtra(MediaStore.EXTRA_OUTPUT, uri);
+        it.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        if (it.resolveActivity(act.getPackageManager()) == null) {
+            toast(Strings.zhiPhotoNoCamera());
+            return;
+        }
+        savePendingPick(REQ_PHOTO_CAPTURE, type, id, f.getAbsolutePath());
+        act.startActivityForResult(it, REQ_PHOTO_CAPTURE);
+    }
+
+    private void startPick(String type, String id) {
+        int remaining = ZhiPhotos.MAX_PER_OWNER - ZhiPhotos.countVisible(act, type, id);
+        if (remaining <= 0) { toast(Strings.zhiPhotoMax()); return; }
+        Intent it;
+        if (Build.VERSION.SDK_INT >= 33) {
+            it = new Intent(MediaStore.ACTION_PICK_IMAGES);
+            it.setType("image/*");
+            if (remaining > 1) it.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, remaining);
+        } else {
+            it = new Intent(Intent.ACTION_GET_CONTENT);
+            it.setType("image/*");
+            it.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        }
+        savePendingPick(REQ_PHOTO_PICK, type, id, null);
+        act.startActivityForResult(it, REQ_PHOTO_PICK);
+    }
+
+    /** MainActivity.onActivityResult 转发到这里。 */
+    public void onActivityResult(int req, int resultCode, Intent data) {
+        if (req != REQ_PHOTO_PICK && req != REQ_PHOTO_CAPTURE) return;
+        SharedPreferences pp = act.getSharedPreferences(PICK_PREF, Context.MODE_PRIVATE);
+        if (pp.getInt("req", 0) != req) return;   // 不是本页发起的（或已处理过）
+        final String type = pp.getString("type", "");
+        final String id = pp.getString("id", "");
+        String capturePath = pp.getString("capture", "");
+        clearPendingPick();
+        if (resultCode != Activity.RESULT_OK) {
+            // 取消：清拍照临时文件，不提示（设计稿 3.4.1）
+            if (req == REQ_PHOTO_CAPTURE && !capturePath.isEmpty()) new File(capturePath).delete();
+            return;
+        }
+        List<Object> sources = new ArrayList<>();
+        if (req == REQ_PHOTO_CAPTURE) {
+            if (!capturePath.isEmpty()) sources.add(new File(capturePath));
+        } else if (data != null) {
+            if (data.getClipData() != null) {
+                for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+                    Uri u = data.getClipData().getItemAt(i).getUri();
+                    if (u != null) sources.add(u);
+                }
+            } else if (data.getData() != null) {
+                sources.add(data.getData());
+            }
+        }
+        if (sources.isEmpty()) return;
+        // 归属条目已被删（相机期间在别处删的）：丢弃，不静默挂错地方
+        boolean ownerAlive = T_PRINCIPLE.equals(type) ? principleById(id) != null
+                : T_QUESTION.equals(type) ? questionById(id) != null : personById(id) != null;
+        if (!ownerAlive) {
+            if (req == REQ_PHOTO_CAPTURE && !capturePath.isEmpty()) new File(capturePath).delete();
+            toast(Strings.zhiPhotoOwnerGone());
+            return;
+        }
+        final boolean backToEdit = editing && es != null && es.ref != null
+                && type.equals(es.ref.type) && id.equals(es.ref.id);
+        ZhiPhotos.addSources(act, type, id, sources, r -> {
+            if (r.overflow > 0) toast(Strings.zhiPhotoOverflow());
+            else if (r.noSpace) toast(Strings.zhiPhotoNoSpace());
+            else if (r.unreadable > 0) toast(Strings.zhiPhotoUnreadable(r.unreadable));
+            else if (r.dup > 0 && r.added == 0) toast(Strings.zhiPhotoDup());
+            if (!backToEdit && r.added > 0) {
+                // 选图期间用户已离开这条：照片照常挂上（归属在 pendingPick 里），出声告知
+                toast(Strings.zhiPhotoAddedTo(displayOf(type, id)));
+            }
+            if (photoStrip != null && editing && es != null && es.ref != null
+                    && type.equals(es.ref.type) && id.equals(es.ref.id)) photoStrip.refresh();
+        });
+    }
+
+    /** MainActivity.onResume 调用：从全屏查看页回来后就地刷新照片区（3.6.3）。 */
+    public void onPhotosChanged() {
+        if (photoStrip != null && editing) photoStrip.refresh();
     }
 
     private void confirmDeleteItem() {

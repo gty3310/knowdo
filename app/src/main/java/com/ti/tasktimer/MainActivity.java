@@ -329,6 +329,8 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) { }
         adapter.notifyDataSetChanged();
+        // 从照片全屏查看页回来（issue #25）：知页照片区就地刷新（删除已在查看页生效）
+        if (zhiPage != null) zhiPage.onPhotosChanged();
         StartReminder.reschedule(this, store);
         AlarmScheduler.rescheduleAll(this, store);
         handler.removeCallbacks(statusLoop);
@@ -365,6 +367,17 @@ public class MainActivity extends Activity {
         AppUpdate.checkOnResume(this);
         // 任务衔接守卫（v1.10.0）：冷启动/回到主页时若处于空档，全屏问「下一个任务」
         IdleGuard.checkAndFire(this);
+    }
+
+    /** 「知」笔记照片的拍照/选图回调（issue #25）：本类此前没有 onActivityResult，
+     *  这里只做转发；归属恢复（相机期间本页被回收）靠 ZhiPage 的 pendingPick 落盘。
+     *  zhiPage 尚不存在时（进程被杀后重建）先按既有入口把它建出来再转发。 */
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != ZhiPage.REQ_PHOTO_PICK && requestCode != ZhiPage.REQ_PHOTO_CAPTURE) return;
+        if (zhiPage == null && zhiContainer != null) zhiPage = new ZhiPage(this, zhiContainer);
+        if (zhiPage != null) zhiPage.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override
