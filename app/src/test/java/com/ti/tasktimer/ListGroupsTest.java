@@ -10,7 +10,8 @@ import java.util.List;
 
 /**
  * issue #29 行页分组在场的纯判定（2026-12-21 19:11 最终定案）：
- * 按组判在场、每组最多一份；跳过只摘今天组；默认只有今天组展开。
+ * 按组判在场、每组最多一份；跳过与重复任务今日已完成（19:23 拍板）
+ * 都只摘今天组；默认只有今天组展开。
  * 基准日 2026-12-21（周一），本周周日为 2026-12-27。
  */
 public class ListGroupsTest {
@@ -92,9 +93,42 @@ public class ListGroupsTest {
         p = ListGroups.presence("2026-12-22", false, NONE, false, true, false, MON);
         assertTrue(p[ListGroups.TOMORROW]);
 
-        // 已完成又被标跳过：按完成算，今天组仍在场（已完成维持现行）
+        // 已完成又被标跳过（19:23 拍板后）：完成与跳过同等待遇，今天组摘除
         p = ListGroups.presence(null, true, NONE, true, true, false, MON);
+        assertFalse(p[ListGroups.TODAY]);
+    }
+
+    @Test public void doneTodayRecurringLosesOnlyTodayPresence() {
+        // 每日任务今日已完成（19:23 拍板）：今天组摘除，明天/本周/以后照常
+        boolean[] p = ListGroups.presence(null, true, NONE, true, false, false, MON);
+        assertFalse(p[ListGroups.TODAY]);
+        assertTrue(p[ListGroups.TOMORROW] && p[ListGroups.WEEK] && p[ListGroups.LATER]);
+
+        // 每周一三五今日已完成：今天摘除；明天（周二）本不在场、
+        // 本周（周三）在场、以后在场——其他组判定不受完成影响
+        p = ListGroups.presence(null, false, Arrays.asList(1, 3, 5), true, false, false, MON);
+        assertFalse(p[ListGroups.TODAY]);
+        assertFalse(p[ListGroups.TOMORROW]);
+        assertTrue(p[ListGroups.WEEK] && p[ListGroups.LATER]);
+
+        // 今日完成＋今日跳过互不干扰：两个标记都在，也只是摘除今天组
+        p = ListGroups.presence(null, true, NONE, true, true, false, MON);
+        assertFalse(p[ListGroups.TODAY]);
+        assertTrue(p[ListGroups.TOMORROW] && p[ListGroups.WEEK] && p[ListGroups.LATER]);
+
+        // 今日已完成且今天排了时段块：完成摘除优先于排程加在场（与跳过同等待遇）
+        p = ListGroups.presence(null, true, NONE, true, false, true, MON);
+        assertFalse(p[ListGroups.TODAY]);
+        assertTrue(p[ListGroups.TOMORROW] && p[ListGroups.WEEK] && p[ListGroups.LATER]);
+
+        // 一次性任务 status 已完成（调用方传 doneToday=true、weekdays=null）：
+        // 不在此列，维持现行落点——今天到期仍在今天组、明天到期仍在明天组
+        p = ListGroups.presence(MON, false, null, true, false, false, MON);
         assertTrue(p[ListGroups.TODAY]);
+        assertFalse(p[ListGroups.TOMORROW] || p[ListGroups.WEEK] || p[ListGroups.LATER]);
+        p = ListGroups.presence("2026-12-22", false, null, true, false, false, MON);
+        assertTrue(p[ListGroups.TOMORROW]);
+        assertFalse(p[ListGroups.TODAY]);
     }
 
     @Test public void weeklyPresenceFollowsWeekdays() {
