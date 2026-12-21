@@ -599,6 +599,8 @@ public final class Strings {
                 "AI is unavailable. You can skip in " + sec + "s");
     }
     public static String aiUnavailableSkipHint() { return s("AI 不可用，可以跳过这次解释", "AI is unavailable — you can skip this explanation"); }
+    public static String aiUnavailableSkipNow() { return s("AI 暂不可用，可直接放行", "AI unavailable — you can let it through"); }
+    public static String appealDraftRestored() { return s("已恢复刚才写的", "Draft restored"); }
     public static String skipAiUnavailable() { return s("跳过（AI 不可用）", "Skip (AI unavailable)"); }
     public static String taskDescriptionLabel() { return s("任务说明", "Task description"); }
     public static String taskDescriptionHint() { return s("给守卫看的背景说明，与笔记分开", "Background for the guard, separate from the note"); }

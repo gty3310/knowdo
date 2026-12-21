@@ -3,6 +3,7 @@ package com.ti.tasktimer;
 import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
 import android.content.Intent;
+import android.provider.Settings;
 
 /**
  * 专注守卫的执行层（为日后强力版留的扩展点）：
@@ -30,6 +31,26 @@ public final class GuardActions {
      * 处理用）。安卓不许一个应用杀掉另一个应用，能做的就是按 HOME 让它退到
      * 后台。无障碍服务不在时返回 false，调用方自行决定兜底与记录口径。
      */
+    /**
+     * 这个包是不是当前默认输入法（issue #28）：盖屏申诉时用户点输入框，
+     * 前台会短暂变成输入法包——它不是「切去别的软件」，盖屏链不能据此
+     * 收起申诉页。FocusGuard／PipelineAnalyzer 里有同款内联判断，本期
+     * 不动它们，只给新代码用这一份。
+     */
+    public static boolean isImePackage(Context c, String pkg) {
+        if (pkg == null) return false;
+        try {
+            String ime = Settings.Secure.getString(c.getContentResolver(),
+                    Settings.Secure.DEFAULT_INPUT_METHOD);
+            if (ime == null) return false;
+            int slash = ime.indexOf('/');
+            String imePkg = slash > 0 ? ime.substring(0, slash) : ime;
+            return pkg.equals(imePkg);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     public static boolean pressHome(Context c) {
         KnowDoAccessibilityService svc = KnowDoAccessibilityService.get();
         if (svc == null) return false;

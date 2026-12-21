@@ -20,7 +20,8 @@ import java.util.Locale;
  *
  * 与原页的唯一路径差异：申诉钮在原页是页内展开 OverturnFlow 输入框
  * （需要 Activity 宿主），大窗里点它改为收回大窗、转回 BlockActivity
- * 原页完成申诉流程，功能与出口都不变。
+ * 原页完成申诉流程，功能与出口都不变。转原页时带 EXTRA_OPEN_APPEAL
+ * （issue #28）：原页直接进申诉态展开输入区，不用再点一次。
  */
 public final class BlockOverlay implements BigOverlay.Content {
     private TextView countView;
@@ -85,6 +86,7 @@ public final class BlockOverlay implements BigOverlay.Content {
             try {
                 Intent i = new Intent(c, BlockActivity.class);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                i.putExtra(BlockActivity.EXTRA_OPEN_APPEAL, true);
                 c.startActivity(i);
             } catch (Exception ignored) { }
         });

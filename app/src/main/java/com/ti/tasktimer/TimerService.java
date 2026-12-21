@@ -323,6 +323,10 @@ public class TimerService extends Service {
                     long usedMs0 = ExtendLedger.usedSecForBudget(this, st0) * 1000L;
                     TimerState.startOpen(this, Math.max(1, st0.durationMinutes) * 60,
                             usedMs0, sid0, st0.title, EndTier.OPEN);
+                    // 不定型路径补齐与普通开始一致的守卫 reset（issue #28）：
+                    // 上一场的宽限/放行/申诉豁免不带进新一场
+                    FocusGuard.reset(this);
+                    VerdictEngine.reset(this);
                     SessionLog.open(this, sid0, st0.title);
                     OpenWatch.onTaskStarted(this, st0);
                     TimerState.logEvent(this, "开始计时（不定型）：" + st0.title);
@@ -397,6 +401,8 @@ public class TimerService extends Service {
                 ResumeReminder.cancel(this);
                 TimerState.startOpen(this, approx, elapsed, pid, ptitle, EndTier.OPEN);
                 TimerState.clearPaused(this);
+                FocusGuard.reset(this); // 同不定型开始：守卫状态不跨场带入（issue #28）
+                VerdictEngine.reset(this);
                 SessionLog.open(this, pid, ptitle);
                 OpenWatch.onTaskStarted(this, ot);
                 TimerState.logEvent(this, "继续计时（不定型）：" + ptitle);
