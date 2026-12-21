@@ -317,6 +317,14 @@ public final class VerdictEngine {
      *        页面，关掉问询页底下就是当时那个分神软件，按 grace_pkg 执行。
      */
     private static void applyEnforcement(Context c, boolean assumeOnPkg) {
+        // 免监测任务（issue #27）：宽限到点也不处置，清掉宽限状态即可
+        if (GuardGate.suppressed(c)) {
+            prefs(c).edit().remove("grace_cat").remove("grace_until")
+                    .remove("grace_pkg").apply();
+            GraceEnforcer.cancel(c);
+            TimerState.logEvent(c, "屏幕内容守卫：当前任务免监测，宽限到点不处置");
+            return;
+        }
         SharedPreferences p = prefs(c);
         String cat = p.getString("grace_cat", null);
         String pkg = p.getString("grace_pkg", null);

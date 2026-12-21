@@ -149,6 +149,12 @@ public final class OverPlanGate {
      */
     public static void applyPendingGrace(Context c) {
         try {
+            // 免监测任务（issue #27）：待生效宽限直接弃槽，不落到这个任务头上
+            if (GuardGate.suppressed(c)) {
+                clearPendingGrace(c);
+                TimerState.logEvent(c, "排超延迟宽限：当前任务免监测，弃掉待生效宽限");
+                return;
+            }
             SharedPreferences p = prefs(c);
             String kind = p.getString("pend_kind", null);
             if (kind == null) return;
@@ -166,5 +172,11 @@ public final class OverPlanGate {
                 FocusGuard.applyGraceNow(c, pkg, seconds);
             }
         } catch (Exception ignored) { }
+    }
+
+    /** 清掉待生效宽限槽（issue #27 免监测收尾用）：只清 pend_* 五键，不动节流状态。 */
+    public static void clearPendingGrace(Context c) {
+        prefs(c).edit().remove("pend_kind").remove("pend_pkg").remove("pend_cat")
+                .remove("pend_seconds").remove("pend_ms").apply();
     }
 }

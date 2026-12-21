@@ -546,6 +546,12 @@ public final class AlertHelper {
      * GuardActivity.EXTRA_REASON 带到问询页副文案；为 null 时走原文案。
      */
     public static void fireGuard(Context c, String fgPkg, String reason) {
+        // 出口兜底（issue #27）：免监测任务不出问询并留日志——这行日志
+        // 出现即说明有入口漏判 GuardGate，终审查漏靠它
+        if (GuardGate.suppressed(c)) {
+            TimerState.logEvent(c, "免监测任务计时中，拦下一次问询（来源未在源头拦住）");
+            return;
+        }
         createChannels(c);
         // 未决问询落盘（v1.97.0）：进程被杀后由 GuardPending 在服务重启时重出
         GuardPending.save(c, false, fgPkg, "", "", reason, false);
@@ -645,6 +651,12 @@ public final class AlertHelper {
 
     /** 屏幕内容守卫问询页的统一出口：复用 GuardActivity（content 模式），策略与应用级守卫一致。 */
     public static void fireGuardContent(Context c, String category, String detail) {
+        // 出口兜底（issue #27）：同 fireGuard；suppressed 本身暂停期恒假，
+        // 暂停期问询（哨兵）不受影响
+        if (GuardGate.suppressed(c)) {
+            TimerState.logEvent(c, "免监测任务计时中，拦下一次内容问询（来源未在源头拦住）");
+            return;
+        }
         createChannels(c);
         // 未决问询落盘（v1.97.0）：暂停期标记与 GuardActivity 的判定同表达式
         GuardPending.save(c, true, "", category, detail, "",

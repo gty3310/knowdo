@@ -54,6 +54,12 @@ public final class AppBlock {
     /** content=true 时带上内容守卫的类别，盖屏上点误判才能按「这一类」放行。 */
     public static void start(Context c, String pkg, String category, boolean content) {
         if (pkg == null || pkg.equals(c.getPackageName())) return; // 本包永远不封
+        if (GuardGate.suppressed(c)) {
+            // 出口兜底（issue #27）：源头漏判时在这里拦下并留日志，日志
+            // 出现即说明有入口没判闸，终审查漏靠它
+            TimerState.logEvent(c, "免监测任务计时中，拦下一次盖屏（来源未在源头拦住）");
+            return;
+        }
         if (isBlockExempt(c, pkg)) {
             // 申诉放行过的软件（issue #28，用户 2026-12-21 定 B2）：本次计时
             // 内不再盖、也不再问询，留一行日志可查，不静默吞掉这次盖屏请求
@@ -152,6 +158,11 @@ public final class AppBlock {
         String pkg = p.getString("block_pkg", null);
         if (pkg == null) return false;
         if (p.getLong("block_until", 0) <= System.currentTimeMillis()) {
+            clear(c);
+            return false;
+        }
+        // 免监测任务（issue #27）：盖屏不该在身，清掉并交还调用方
+        if (GuardGate.suppressed(c)) {
             clear(c);
             return false;
         }

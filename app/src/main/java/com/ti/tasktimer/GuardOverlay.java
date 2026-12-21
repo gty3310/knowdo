@@ -309,10 +309,11 @@ public final class GuardOverlay implements BigOverlay.Content {
     public boolean tick(Context c) {
         tickBreath();
         // 问询成立的前提没了（计时停了／暂停结束了）就自动收回，等价原页
-        // 随 Activity 生命周期的自然消失；失效收回时未决问询一并作废
+        // 随 Activity 生命周期的自然消失；失效收回时未决问询一并作废。
+        // 免监测任务同理（issue #27，暂停期分支不判——哨兵与本开关无关）
         boolean valid = pauseGuardMode
                 ? TimerState.isPaused(c) && !TimerState.isRunning(c)
-                : TimerState.isRunning(c);
+                : TimerState.isRunning(c) && !GuardGate.suppressed(c);
         if (!valid) GuardPending.clear(c);
         return valid;
     }

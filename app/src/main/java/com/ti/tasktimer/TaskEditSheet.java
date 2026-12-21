@@ -133,6 +133,7 @@ public final class TaskEditSheet {
                 src.repeatWeekdays == null ? new ArrayList<>() : src.repeatWeekdays);
         final String[] alarmMode = {TaskItem.normAlarmMode(src.alarmMode)};
         final String[] endTier = {src.tier()}; // 结束难度（issue #24），保存前不落盘
+        final boolean[] noGuard = {src.noGuard}; // 不需要监测分神（issue #27），保存前不落盘
         final Set<String> scenarios = new LinkedHashSet<>(src.scenarios);
         final boolean subtaskLocked = !creating && src.hasSubtasks();
 
@@ -480,6 +481,35 @@ public final class TaskEditSheet {
         refreshScen.run();
         scenBtn.setOnClickListener(v -> pickScenarios(act, store, src, scenarios, refreshScen));
 
+        // 分神监测（issue #27）：「不需要监测分神」开关，新建/编辑两态都有。
+        // 勾选后编辑态的「专注规则」「软件名单」chip 置灰不隐藏——配置还在，
+        // 取消勾选即原样恢复；chip 仍可点（对话框顶部有暂不生效的提示）
+        col.addView(label(ctx, Strings.noGuardSection()));
+        final TextView[] focusDimChips = new TextView[2];
+        final TextView noGuardChip = chip(ctx, Strings.noGuardToggle(), noGuard[0]);
+        final TextView noGuardHint = new TextView(ctx);
+        noGuardHint.setText(Strings.noGuardOnHint());
+        noGuardHint.setTextSize(12);
+        noGuardHint.setTextColor(Ui.sub(ctx));
+        noGuardHint.setPadding(0, dp(ctx, 4), 0, 0);
+        final Runnable refreshNoGuard = () -> {
+            setChip(noGuardChip, noGuard[0]);
+            noGuardHint.setVisibility(noGuard[0] ? View.VISIBLE : View.GONE);
+            for (TextView fc : focusDimChips) {
+                if (fc != null) fc.setAlpha(noGuard[0] ? 0.4f : 1f);
+            }
+        };
+        noGuardChip.setOnClickListener(v -> {
+            noGuard[0] = !noGuard[0];
+            refreshNoGuard.run();
+        });
+        LinearLayout ngRow = new LinearLayout(ctx);
+        ngRow.setOrientation(LinearLayout.HORIZONTAL);
+        ngRow.addView(noGuardChip);
+        col.addView(ngRow);
+        col.addView(noGuardHint);
+        refreshNoGuard.run();
+
         // 编辑态的既有高级入口
         if (!creating) {
             LinearLayout moreRow = new LinearLayout(ctx);
@@ -493,6 +523,7 @@ public final class TaskEditSheet {
                 if (host != null) host.onFocusRule(src);
             });
             moreRow.addView(focusBtn);
+            focusDimChips[0] = focusBtn;
             TextView resetBtn = chip(ctx, en ? "Reset timer" : "重置计时", false);
             resetBtn.setOnClickListener(v -> {
                 Dialog dlg = (Dialog) resetBtn.getTag();
@@ -508,6 +539,8 @@ public final class TaskEditSheet {
                 AppListActivity.open(act, src.id, src.title);
             });
             moreRow.addView(appListBtn);
+            focusDimChips[1] = appListBtn;
+            refreshNoGuard.run(); // 免监测时两 chip 置灰（不隐藏、仍可点）
             col.addView(moreRow);
             // AI 聊天入口（v1.22.0）：陪用户把这个任务聊成型，改法走提案卡、点应用才落盘
             TextView chatBtn = chip(ctx, en ? "Chat with AI about this task" : "和 AI 聊聊这个任务", false);
@@ -866,8 +899,17 @@ public final class TaskEditSheet {
             final String oldTier = target.tier();
             final Runnable tailSave = () -> {
                 target.endTier = newTier;
+                final boolean wasNoGuard = target.noGuard;
+                target.noGuard = noGuard[0]; // 只改开关本身，不碰 focusMode 等原配置
                 target.touch();
             if (creating) store.add(target); else store.save();
+                GuardGate.invalidate();
+                if (!creating && !wasNoGuard && noGuard[0]
+                        && TimerState.isRunning(ctx) && target.id.equals(TimerState.taskId(ctx))) {
+                    // 计时中把正在跑的任务改成免监测（用户定 A2：随时可改＋
+                    // 留痕，不设门槛）：保存后立刻收尾，在身盖屏/问询一并解除
+                    GuardGate.applySuppressCleanup(ctx, "编辑改为免监测");
+                }
                 StartReminder.reschedule(ctx, store);
                 dlg.dismiss();
     

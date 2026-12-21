@@ -20,6 +20,8 @@ import android.provider.Settings;
  * v1.96.0：暂停空窗底线模式——哨兵任务（暂停守卫）且目的文本为空时，在豁免
  * 之后直接短路到第 2 步 NudeNet 并返回：只有黄图能出结论，相关性/语义层不判；
  * 目的填完后哨兵任务带上目的文本，走下面全套管线按目的判。
+ * issue #27：免监测任务（noGuard）同款短路（用户定 A1 黄图底线保留）——
+ * 名单/语义/盖屏/问询/巡查由 GuardGate 在别处全停，采样只剩黄图一条链。
  */
 public class PipelineAnalyzer implements ContentAnalyzer {
     private final NudeNetAnalyzer nudeNet = new NudeNetAnalyzer();
@@ -53,6 +55,16 @@ public class PipelineAnalyzer implements ContentAnalyzer {
         // 暂停空窗底线模式（v1.96.0）：目的还没填时只守黄图底线，其余不表态
         if (task != null && task.pauseGuard
                 && (task.title == null || task.title.trim().isEmpty())) {
+            Result nn = nudeNet.analyze(c, bmp, task, fgPkg);
+            ActivityStream.noteFrame(c, task, fgPkg, lastText, nn);
+            return nn;
+        }
+
+        // 免监测底线模式（issue #27，用户 2026-12-21 定 A1）：任务勾了
+        // 「不需要监测分神」时与暂停空窗同款短路——采样照常，只跑本地
+        // NudeNet 黄图一条链，跳过关键词与云端语义层；黄图照常出结论、
+        // 照常记录与处置，其余一律不表态
+        if (task != null && task.noGuard) {
             Result nn = nudeNet.analyze(c, bmp, task, fgPkg);
             ActivityStream.noteFrame(c, task, fgPkg, lastText, nn);
             return nn;

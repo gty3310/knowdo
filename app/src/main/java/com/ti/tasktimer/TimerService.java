@@ -329,6 +329,7 @@ public class TimerService extends Service {
                     VerdictEngine.reset(this);
                     SessionLog.open(this, sid0, st0.title);
                     OpenWatch.onTaskStarted(this, st0);
+                    GuardGate.onTaskStarted(this, st0, "不定型开始");
                     TimerState.logEvent(this, "开始计时（不定型）：" + st0.title);
                     SbTimerSync.onLocalTimerChanged(this);
                 }
@@ -370,6 +371,8 @@ public class TimerService extends Service {
             // 队列快照跟本地任务列表对齐（镜像端不重建，仅作呈现/对账基线；任务不在本地时不动）
             TaskItem mt = mid == null ? null : new TaskStore(this).byId(mid);
             if (mt != null) TimerState.setSubSnapshot(this, mt.subtasks);
+            // 远端开始的若是免监测任务，本机在身的盖屏/问询一并解除（issue #27）
+            GuardGate.onTaskStarted(this, mt, "镜像开始");
         } else if (ACTION_SUB_ADVANCE.equals(action)) {
             TaskItem t = new TaskStore(this).byId(TimerState.taskId(this));
             if (t != null && t.hasSubtasks() && TimerState.subActive(this)) {
@@ -405,6 +408,7 @@ public class TimerService extends Service {
                 VerdictEngine.reset(this);
                 SessionLog.open(this, pid, ptitle);
                 OpenWatch.onTaskStarted(this, ot);
+                GuardGate.onTaskStarted(this, ot, "不定型继续");
                 TimerState.logEvent(this, "继续计时（不定型）：" + ptitle);
                 SbTimerSync.onLocalTimerChanged(this);
                 openResumed = true;
@@ -422,10 +426,12 @@ public class TimerService extends Service {
             // 队列快照按最新列表重写：暂停期间的重建已让暂停槽与列表一致，这里对齐基线
             TaskItem rt = new TaskStore(this).byId(intent.getStringExtra(EXTRA_TASK_ID));
             TimerState.setSubSnapshot(this, rt != null ? rt.subtasks : null);
+            GuardGate.onTaskStarted(this, rt, "继续");
             TimerState.logEvent(this, "继续计时：" + TimerState.taskTitle(this));
             SbTimerSync.onLocalTimerChanged(this);
-            // 软件名单（v1.26.0）：继续的任务若还没有名单，借这次开始补发一次请求
-            AppLists.maybeRequest(this, rt);
+            // 软件名单（v1.26.0）：继续的任务若还没有名单，借这次开始补发一次请求；
+            // 免监测任务不需要名单，跳过省一次云端信箱往返（issue #27）
+            if (rt == null || !rt.noGuard) AppLists.maybeRequest(this, rt);
             }
         } else if (ACTION_START.equals(action) && !startHandled) {
             // 切换判定（v1.93.0）：动手改状态前先记下原在跑的任务，分支末尾与新任务比对
@@ -458,14 +464,16 @@ public class TimerService extends Service {
                         + st.subtasks.size() + " 个子任务，先跑「" + st.subtasks.get(0).title + "」");
             }
             // 软件名单（v1.26.0）：全部开始入口（主页/展开面板/日历/悬浮窗/衔接页/
-            // autoStart）都汇到本 ACTION_START——任务还没有名单时在这里收口发请求
-            AppLists.maybeRequest(this, st);
+            // autoStart）都汇到本 ACTION_START——任务还没有名单时在这里收口发请求；
+            // 免监测任务不需要名单，跳过省一次云端信箱往返（issue #27）
+            if (st == null || !st.noGuard) AppLists.maybeRequest(this, st);
             // 队列快照（v1.13.0）：记下这轮计时是按哪版子任务列表跑的，供中途接管对账
             TimerState.setSubSnapshot(this, st != null ? st.subtasks : null);
             FocusGuard.reset(this);
             VerdictEngine.reset(this);
             KnowDoAccessibilityService.onTimerStarted(this);
             SessionLog.open(this, sid, intent.getStringExtra(EXTRA_TASK_TITLE));
+            GuardGate.onTaskStarted(this, st, "开始");
             if (deducted) {
                 TimerState.logEvent(this, "继续计时（今日已用抵扣）：" + TimerState.taskTitle(this)
                         + "（总 " + total + " 秒，剩余 " + deductRemain + " 秒）");
@@ -500,6 +508,7 @@ public class TimerService extends Service {
                 SessionLog.open(this, tid, title);
                 TaskItem rt = tid.isEmpty() ? null : new TaskStore(this).byId(tid);
                 TimerState.setSubSnapshot(this, rt != null ? rt.subtasks : null);
+                GuardGate.onTaskStarted(this, rt, "暂停中打开结束检查");
                 TimerState.finishNow(this);
                 TimerState.logEvent(this, "暂停中打开结束检查：「" + title + "」");
                 SbTimerSync.onLocalTimerChanged(this);

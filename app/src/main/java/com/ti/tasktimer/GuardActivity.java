@@ -36,6 +36,14 @@ public class GuardActivity extends Activity {
     /** 经大窗转回本页（v1.97.0，申诉要打字时）：问询计数已由大窗 onShown 记过，本页不再重复记。 */
     public static final String EXTRA_FROM_OVERLAY = "from_overlay";
 
+    /** 外部收起句柄（issue #27 免监测收尾用）：照 BlockActivity 的静态 current 模式。 */
+    private static volatile GuardActivity current;
+
+    public static void dismissCurrent() {
+        GuardActivity a = current;
+        if (a != null) a.finish();
+    }
+
     private String fgPkg;
     private boolean contentMode;
     private String category = "";
@@ -93,6 +101,7 @@ public class GuardActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        current = this;
         Strings.init(this);
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true);
@@ -531,6 +540,13 @@ public class GuardActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // 免监测任务（issue #27）：问询不该在这个任务上出现，回到前台即自收
+        // （暂停期问询除外——哨兵与本开关无关，pauseGuardMode 时不判闸）
+        if (!pauseGuardMode && GuardGate.suppressed(this)) {
+            GuardPending.clear(this);
+            finish();
+            return;
+        }
         // 回到前台重新让位：onPause 已放悬浮窗回来，且下层页（如检查页）的 onPause
         // 会在本页 onResume 之前清掉抑制，不在这里补上悬浮窗就会盖在守卫页上
         FloatingWindow.setSuppressed(true);
@@ -544,6 +560,7 @@ public class GuardActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (current == this) current = null;
         breathHandler.removeCallbacks(breathTick);
         // 问询在本页了结（用户点了某个出口正常 finish）：未决落盘清除（v1.97.0）；
         // 系统回收/配置变更等非 finish 销毁不清，留给 GuardPending 重出

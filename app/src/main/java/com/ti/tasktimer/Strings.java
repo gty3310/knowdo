@@ -606,6 +606,13 @@ public final class Strings {
     public static String taskDescriptionHint() { return s("给守卫看的背景说明，与笔记分开", "Background for the guard, separate from the note"); }
     public static String overturnThis() { return s("这是误判", "False alarm"); }
 
+    // ---------------- 不需要监测分神（issue #27） ----------------
+    public static String noGuardSection() { return s("分神监测", "Distraction watch"); }
+    public static String noGuardToggle() { return s("不需要监测分神", "No distraction watch"); }
+    public static String noGuardOnHint() { return s("计时中不问询、不盖屏", "No prompts or covers while timing"); }
+    public static String focusRuleInactiveNoGuard() { return s("已设不需要监测分神，规则暂不生效", "Watch is off for this task — rules paused"); }
+    public static String focusCellNoGuard() { return s("免监测", "No watch"); }
+
     // ---------------- 设置页两级（v1.83.0） ----------------
     public static String settingsBack() { return s("‹ 设置", "‹ Settings"); }
     public static String setGuardDifficulty() { return s("守卫难度", "Guard difficulty"); }

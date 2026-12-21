@@ -116,8 +116,9 @@ public final class PatrolOverlay implements BigOverlay.Content {
 
     @Override
     public boolean tick(Context c) {
-        // 任务停了提醒就没对象了，自动收回（等价原页随生命周期消失）
-        return TimerState.isRunning(c);
+        // 任务停了提醒就没对象了，自动收回（等价原页随生命周期消失）；
+        // 免监测任务也不出巡查（issue #27）
+        return TimerState.isRunning(c) && !GuardGate.suppressed(c);
     }
 
     @Override

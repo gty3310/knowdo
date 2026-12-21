@@ -98,6 +98,10 @@ public class TaskItem {
     public List<String> blockedApps = new ArrayList<>();
     public List<String> allowedApps = new ArrayList<>();
     public String primaryApp;          // 指定的主软件包名：被拦下时跳回它；为空则跳知行「当前任务页」
+    // 不需要监测分神（issue #27）：true 时本任务计时中守卫全停（名单/语义/
+    // 盖屏/问询/巡查），仅保留本地黄图底线（用户 2026-12-21 定 A1）；
+    // 与 focusMode 独立，取消勾选后原专注规则原样恢复
+    public boolean noGuard = false;
     public List<String> doneDates = new ArrayList<>();
     // 跳过日期（v1.79.0）：重复任务点「跳过今天」记下的日期，与 doneDates 并列——
     // 记在这里的那一天，该任务既不算完成也不算未完成（知行指数与时间账都剔除）。
@@ -328,6 +332,7 @@ public class TaskItem {
         o.put("subtasks", subs);
         o.put("focusRule", focusRule);
         o.put("focusMode", focusMode);
+        o.put("noGuard", noGuard);
         JSONArray ba = new JSONArray();
         for (String s : blockedApps) ba.put(s);
         o.put("blockedApps", ba);
@@ -425,6 +430,7 @@ public class TaskItem {
         }
         t.focusRule = o.optString("focusRule", "");
         t.focusMode = o.optString("focusMode", "off");
+        t.noGuard = o.optBoolean("noGuard", false); // 缺省＝监测，旧任务行为不变
         JSONArray ba = o.optJSONArray("blockedApps");
         if (ba != null) for (int i = 0; i < ba.length(); i++) t.blockedApps.add(ba.getString(i));
         JSONArray aa = o.optJSONArray("allowedApps");

@@ -92,6 +92,7 @@ public final class BgPatrol {
 
         if (!ScreenGuardPrefs.enabled(c)) return;
         if (!TimerState.isRunning(c)) return;
+        if (GuardGate.suppressed(c)) return; // 免监测任务不巡查（issue #27）
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         if (hour >= 23 || hour < 6) return;
 
@@ -158,6 +159,7 @@ public final class BgPatrol {
     /** 真出窗才记冷却；任务已经换了/停了就作罢，这一轮不算弹过。 */
     private static void show(Context c, String taskId, String text, String detail) {
         if (!TimerState.isRunning(c)) return;
+        if (GuardGate.suppressed(c)) return; // 生成期间可能已切到免监测任务（issue #27）
         String cur = TimerState.taskId(c);
         if (taskId != null && !taskId.isEmpty() && !taskId.equals(cur)) return;
         if (BigOverlay.requestPatrol(c, text, detail)) {

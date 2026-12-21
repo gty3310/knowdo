@@ -64,6 +64,9 @@ public final class OpenWatch {
             AlertHelper.fireOpenQuiet(c);
             return;
         }
+        // 免监测任务（issue #27）：到点安静提示照旧（上面已发），但不武装
+        // 守卫、也不出监测失效降级提示
+        if (GuardGate.suppressed(c)) return;
         // 过了大致时间：武装现有守卫（分神判定＋申辩＋AI 终判全走现有管线）
         if (!p.getBoolean("armed", false)) {
             if (FocusGuard.detectorReady(c)) {
