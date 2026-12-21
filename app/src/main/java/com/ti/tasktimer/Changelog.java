@@ -36,6 +36,28 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22700 = new Entry("v2.27.0", "2026-12-21");
+        e22700.add(new Group(s("新功能", "New"),
+                s("任务可以勾「不需要监测分神」：编辑任务时在「分神监测」一节勾上，这个任务计时中不再弹问询、不盖屏、不巡查；专注规则和软件名单都还在、只是暂不生效，取消勾选原样恢复",
+                  "A task can now opt out of distraction watching: tick 'No distraction watch' in the task editor and, while it runs, there are no prompts, no cover screens and no patrols. Focus rules and app lists stay configured, just paused, and unticking restores them as they were"),
+                s("正计时的任务也能改：把正在跑的任务改成免监测，保存后立刻解除在身的盖屏和问询，不用先停表",
+                  "You can change it mid-timer too: switching the running task to no-watch lifts any cover screen or prompt already up, right away, without stopping the timer first")));
+        e22700.add(new Group(s("修复", "Fixed"),
+                s("盖屏页的申诉死循环修了：申诉区现在能上下滚动，点开就聚焦、弹键盘写原因；从大窗点「这是误判」直接进申诉态，不用再点一次；写了一半被切走，草稿还在",
+                  "The block-screen appeal loop is fixed: the appeal area scrolls now, opens focused with the keyboard up; tapping 'False alarm' on the big overlay goes straight into the appeal form instead of making you tap again; a half-written explanation survives being switched away"),
+                s("AI 复核连不上时不再干等：没网、或刚失败过，直接给跳过钮；其余情况 8 秒还没回就作罢，再等 2 秒就能跳过；申诉放行后，同一软件在本次计时内盖屏和问询都不再来",
+                  "When the AI review is unreachable there is no more long wait: offline, or right after a recent failure, the skip button appears at once; otherwise an 8-second timeout applies and skipping opens after 2 more seconds. Once an appeal is granted, that app is left alone — no covers, no prompts — for the rest of this session")));
+        e22700.add(new Group(s("说明", "Notes"),
+                s("免监测只留一条底线：黄图检测照常跑（只在这台手机本地判，不上云端），真撞上黄图照常记录和处置；其余监测全停",
+                  "One bottom line stays on even for no-watch tasks: explicit-image detection keeps running, judged locally on this phone only, nothing uploaded — a real hit is still recorded and handled as before. Everything else is off"),
+                s("这个开关先在本机生效，换手机的云端同步等服务恢复后自动补上，不用你再操作",
+                  "The switch takes effect on this phone immediately; cross-device cloud sync for it follows automatically once the service is back, nothing for you to do")));
+        e22700.why = s("有些任务本来就要用微信、用浏览器办事，被自己的守卫拦住反而办不成事；申诉是给误判留的出口，出口自己卡死就成了困局——这一版把开关交回你手里，也把出口修通",
+                "Some tasks are done inside WeChat or a browser, and being blocked by your own guard defeats the task itself; an appeal is the exit for false alarms, and an exit that jams shut becomes a trap. This release hands the switch back to you and unjams the exit");
+        e22700.tryIt = s("编辑一个要回微信消息的任务，勾上「不需要监测分神」再开始计时，去微信里正常打字回复，应该全程不被盖屏；再故意触发一次盖屏，点「这是误判」，看能不能一次点到输入框、写完提交",
+                "Edit a task that involves replying on WeChat, tick 'No distraction watch', start it and type a reply — no cover screen should appear. Then trigger a block on purpose and tap 'False alarm': you should land in the explanation box in one tap and be able to finish and submit");
+        out.add(e22700);
+
         Entry e22600 = new Entry("v2.26.0", "2026-12-14");
         e22600.add(new Group(s("新功能", "New"),
                 s("「知」的笔记能贴照片了：原则、问题、人物，每一条都能加照片（拍照或从相册选，每条最多 9 张），照片排在正文下方，点开全屏看、左右滑切换",
