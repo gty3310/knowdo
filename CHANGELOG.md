@@ -2,6 +2,35 @@
 
 本文件按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范维护：每版一个标题（版本＋ISO 日期），条目按 新增／改进／修复／移除 分类，每版附「为什么」一行与发布提交短号＋版本比较链接（自 v1.13.0 起严格执行，v1.9.0–v1.12.0 于 v1.13.0 发布时回补分类与追溯行，v1.8.0 及更早保留原始条目顺序、仅统一标题并补「为什么」）。新版本 append 在最上方；每个发布提交打同名标注标签（如 v1.13.0），App 内版本行带构建提交短号，与此处所记一致。（v1.6.0 及更早版本的记录见 git 提交历史。）
 
+## [2.27.0] - 2026-12-21（versionCode 180）
+
+新功能：任务级开关「不需要监测分神」（issue #27）。编辑任务时在「分神监测」一节勾选后，该任务计时中名单问询、内容判定、宽限处置、盖屏、后台巡查、问询重出全停（新建 GuardGate 单一总闸判各入口，问询/盖屏出口再兜底拦一道并留日志）；开始一个免监测任务时，在身的盖屏、问询、宽限、巡查大窗一并解除；计时中把正在跑的任务改成免监测，保存后立刻收尾脱身。专注规则与软件名单配置保留不删、仅置灰暂不生效，取消勾选原样恢复；任务表格格显示「免监测」。唯一例外（用户定 A1）：内容采样照常，只降级为仅本地 NudeNet 黄图一条链（跳过关键词与云端语义层），黄图照常记录与处置。修复：盖屏页误判申诉死循环（issue #28）——申诉页加 ScrollView＋ADJUST_RESIZE、展开即滚动/聚焦/弹键盘，大窗点「这是误判」带 EXTRA_OPEN_APPEAL 直进申诉态；申诉进行中标记 appeal_until＋草稿保全，盖屏拉起链认本包/输入法/系统界面不再误收申诉页（疑因 4）；AI 复核不可用时无网或 10 分钟内刚失败过直出跳过钮、不发探测，其余超时 25→8 秒、跳过等待 5→2 秒；申诉放行后同一软件本次计时内盖屏与问询一并按包豁免
+
+为什么：用户 2026-12-20 真机计时中被盖屏申诉死循环困住、完全用不了微信，当场提出任务级开关「不需要监测分神」；助理代码核查定主因在本机（盖屏重拉＋申诉输入区被挤出屏幕且不可滚动），Supabase 402 使 AI 复核走不通为加重因素；Claude 设计工作流出稿（run 50563146786），助理复核基本通过（REVIEW-noguard-2026-12-20）；2026-12-21 用户拍板四处口径——黄图底线由用户改定为保留开启，其余三处（计时中随时可改＋留痕、阈值 8 秒/2 秒/10 分钟、放行连问询按包豁免）按助理推荐
+
+发布提交：`80d31ab`（本版 APK 的构建提交，应用内版本行短号与之一致）· [v2.26.0...v2.27.0 比较](https://github.com/gty3310/knowdo/compare/v2.26.0...v2.27.0)
+
+### 新增
+
+- GuardGate 免监测总闸：suppressed() 按 taskId 3 秒缓存判定，查不到任务回落为照常监测＋日志；入口判闸覆盖 FocusGuard.tick、AppBlock.checkForeground、VerdictEngine.applyEnforcement、OverPlanGate 待生效宽限、GuardPending 重出、BgPatrol、OpenWatch 武装段、问询/巡查大窗 tick、GuardActivity.onResume 自收；出口兜底 AlertHelper.fireGuard/fireGuardContent 与 AppBlock.start（命中兜底即留「来源未在源头拦住」日志）；applySuppressCleanup 幂等收尾挂 TimerService 六个开始分支＋TaskEditSheet 计时中改勾选
+- TaskItem.noGuard（本地 JSON 恒写、缺省 false 旧任务兼容）；SbMapper 照 end_tier 先例加 hasNoGuardCol 级联与 fromRow 本地保全；SbSync probeNoGuardCol 区分「列不存在」（400＋42703/PGRST204 才记 false）与网络/402 失败（上抛让本轮同步失败），列上线后 maybeBackfillNoGuard 逐条只 PATCH no_guard 一列并回读
+- TaskEditSheet「分神监测」节（新建/编辑两态）：开关 chip＋勾选小字，专注规则/软件名单 chip 置灰不隐藏仍可点，保存只写 noGuard 不碰 focusMode；MainActivity/CalendarPanel 的 dialogFocus 顶部提示行与表格格「免监测」
+
+### 修复
+
+- 盖屏申诉死循环（issue #28）：BlockActivity 整页 ScrollView＋SOFT_INPUT_ADJUST_RESIZE（照 GuardActivity v1.25 修法），OverturnFlow.reveal 统一展开动作（滚入可见区＋聚焦＋弹键盘，问询页共用同受益）；大窗转原页带 EXTRA_OPEN_APPEAL 直进申诉态；AppBlock 申诉标记 appeal_until（时间戳、进程被杀不永久卡住）＋草稿 appeal_draft（onPause 存、重建回填）；checkForeground 对本包/输入法/系统界面不收盖屏，申诉中 show() 回申诉原页而非大窗
+- AI 复核不可用快速通道：展开申诉区先本地预判（无 VALIDATED 网络或 overturn_state.ai_fail_at 在 10 分钟内）直出跳过钮且不发探测请求；提交兜底超时 25→8 秒、跳过等待 5→2 秒，失败落盘、AI 成功清记忆；跳过钮构造抽 ensureSkipButton 共用
+- 申诉放行按包豁免（B2）：OverturnFlow.allowNow 把包加入 AppBlock.block_exempt_pkgs，AppBlock.start 与 VerdictEngine.onResult 入口均认，VerdictEngine.reset 每场清空；不定型开始/继续两路径顺手补 FocusGuard/VerdictEngine reset（B3），豁免与宽限不跨场带入
+
+### 说明
+
+- 红线六文件（ZhixingCalc/DayAccount/SelfChecks/SemanticJudge/HabitData/Rollover）零 diff；分神指数公式本无计时分母，免监测期间不产生守卫事件与自检记录，天然不计好坏
+- 与设计稿的偏差一处（已在实施报告写明理由）：设计稿 E5 按 A1 全关写的是采样全停；用户改定黄图保留后改用设计稿 §9-A1 预留替代方案——PipelineAnalyzer 在豁免判定后加与暂停空窗同款的底线短路，只跑本地 NudeNet，采样入口本身不加闸
+- 云端 tasks.no_guard 列**未执行**：Supabase 组织 egress 402 限流未解除，DDL 只入仓草案 docs/migrations/2026-12-21-task-no-guard.sql；本版开关本地先行生效，列于配额恢复（约 2026-12-24）后补执行并验同步/回填；app_release 信号与 test_plans 写入同因 402 待补
+- 验证分层：实施方两轮 release 构建成功＋JVM 单测 118 条全过（新增 GuardGateTest 2 条、NoGuardMapperTest 4 条；IntentPipelineTest 因手工 classpath 缺三方 jar 未纳入，与被测类本次未改动）；发版方亲自全量复核 diff（28 文件逐项对照设计稿与用户定案）、合并后复跑构建成功、包身份校验 PASS（vc180/短号 80d31ab/更新令牌在包）；**真机与模拟器均未实跑**（VM 无 /dev/kvm，疑因 4 未能先复现、属代码推演），行为待真机按 test_plans vc180 验收
+
+试用：编辑一个要回微信消息的任务，勾上「不需要监测分神」开始计时，去微信正常打字回复，全程不应被盖屏；再故意触发一次盖屏，点「这是误判」，一次点到输入框写完提交；飞行模式下再触发一次盖屏申诉，应直接出现跳过钮
+
 ## [2.26.0] - 2026-12-14（versionCode 179）
 
 新功能：「知」三类条目（原则/问题/人物）的笔记支持照片。每条可加最多 9 张（拍照或从相册选），照片区在编辑页正文下方横排缩略图，点开全屏、左右滑切换；加/删即时生效，不等保存按钮。上传前压缩（长边 ≤1600、质量阶梯压到 ≤约 400KB、另出 320px 缩略图、重编码剥 EXIF），只传压缩版。存储走 PhotoBackend 抽象：本版 Supabase Storage 私有桶 zhi-photos，照片行只存相对路径＋backend 标记，日后迁 Cloudflare R2 只换实现、不改数据与界面。本地先行：没网先落本地＋独立照片队列，有网经 SyncService 循环三步幂等补传；查看懒加载＋LRU 缓存（大图 200MB/缩略图 30MB，未上云的永不清）。条目硬删由云端触发器连带软删其照片行，存储对象随后清扫
