@@ -1,0 +1,128 @@
+package com.ti.tasktimer;
+
+import static org.junit.Assert.*;
+
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * issue #29 行页分组在场的纯判定（2026-12-21 19:11 最终定案）：
+ * 按组判在场、每组最多一份；跳过只摘今天组；默认只有今天组展开。
+ * 基准日 2026-12-21（周一），本周周日为 2026-12-27。
+ */
+public class ListGroupsTest {
+
+    private static final String MON = "2026-12-21"; // 周一
+    private static final List<Integer> NONE = Collections.emptyList();
+
+    private static boolean[] one(String deadline, boolean scheduled) {
+        return ListGroups.presence(deadline, false, NONE, false, false, scheduled, MON);
+    }
+
+    @Test public void defaultOpenOnlyToday() {
+        assertTrue(ListGroups.defaultOpen(ListGroups.TODAY));
+        assertFalse(ListGroups.defaultOpen(ListGroups.TOMORROW));
+        assertFalse(ListGroups.defaultOpen(ListGroups.WEEK));
+        assertFalse(ListGroups.defaultOpen(ListGroups.LATER));
+    }
+
+    @Test public void weekEndIsSundayOfSameIsoWeek() {
+        assertEquals("2026-12-27", ListGroups.weekEndOf(MON));
+        assertEquals("2026-12-27", ListGroups.weekEndOf("2026-12-25")); // 周五
+        assertEquals("2026-12-27", ListGroups.weekEndOf("2026-12-27")); // 周日当天
+    }
+
+    @Test public void oneTimeTaskLandsInExactlyOneGroup() {
+        boolean[] p = one(MON, false); // 今天到期：只在今天组
+        assertTrue(p[ListGroups.TODAY]);
+        assertFalse(p[ListGroups.TOMORROW] || p[ListGroups.WEEK] || p[ListGroups.LATER]);
+
+        p = one("2026-12-19", false); // 逾期：归今天组
+        assertTrue(p[ListGroups.TODAY]);
+        assertFalse(p[ListGroups.TOMORROW] || p[ListGroups.WEEK] || p[ListGroups.LATER]);
+
+        p = one("2026-12-22", false); // 明天
+        assertTrue(p[ListGroups.TOMORROW]);
+        assertFalse(p[ListGroups.TODAY] || p[ListGroups.WEEK] || p[ListGroups.LATER]);
+
+        p = one("2026-12-24", false); // 本周内
+        assertTrue(p[ListGroups.WEEK]);
+        assertFalse(p[ListGroups.TODAY] || p[ListGroups.TOMORROW] || p[ListGroups.LATER]);
+
+        p = one("2026-12-27", false); // 本周周日仍算本周
+        assertTrue(p[ListGroups.WEEK]);
+
+        p = one("2026-12-28", false); // 下周一 → 以后
+        assertTrue(p[ListGroups.LATER]);
+        assertFalse(p[ListGroups.TODAY] || p[ListGroups.TOMORROW] || p[ListGroups.WEEK]);
+
+        p = one(null, false); // 无日期 → 以后
+        assertTrue(p[ListGroups.LATER]);
+        assertFalse(p[ListGroups.TODAY] || p[ListGroups.TOMORROW] || p[ListGroups.WEEK]);
+    }
+
+    @Test public void scheduledTodayAddsTodayPresence() {
+        boolean[] p = one("2026-12-30", true); // 落日在以后，但今天排了时段块
+        assertTrue(p[ListGroups.TODAY]);
+        assertTrue(p[ListGroups.LATER]); // 落日组照常在场
+    }
+
+    @Test public void dailyTaskPresentInEveryGroupOnce() {
+        boolean[] p = ListGroups.presence(null, true, NONE, false, false, false, MON);
+        assertTrue(p[ListGroups.TODAY] && p[ListGroups.TOMORROW]
+                && p[ListGroups.WEEK] && p[ListGroups.LATER]);
+    }
+
+    @Test public void skippedTodayOnlyLosesTodayPresence() {
+        // 每日任务今天跳过：今天组没有，明天/本周/以后照常
+        boolean[] p = ListGroups.presence(null, true, NONE, false, true, false, MON);
+        assertFalse(p[ListGroups.TODAY]);
+        assertTrue(p[ListGroups.TOMORROW] && p[ListGroups.WEEK] && p[ListGroups.LATER]);
+
+        // 一次性任务今天到期又被跳过：今天不在任何组（明天起按逾期回到今天组，
+        // 那是明天的判定，不在本用例内）
+        p = ListGroups.presence(MON, false, NONE, false, true, false, MON);
+        assertFalse(p[ListGroups.TODAY] || p[ListGroups.TOMORROW]
+                || p[ListGroups.WEEK] || p[ListGroups.LATER]);
+
+        // 一次性任务明天到期、今天被顺手跳过：明天组在场不受影响
+        p = ListGroups.presence("2026-12-22", false, NONE, false, true, false, MON);
+        assertTrue(p[ListGroups.TOMORROW]);
+
+        // 已完成又被标跳过：按完成算，今天组仍在场（已完成维持现行）
+        p = ListGroups.presence(null, true, NONE, true, true, false, MON);
+        assertTrue(p[ListGroups.TODAY]);
+    }
+
+    @Test public void weeklyPresenceFollowsWeekdays() {
+        // 每周一三五：今天（周一）在场、明天（周二）不在场、本周（周三）在场、以后在场
+        boolean[] p = ListGroups.presence(null, false, Arrays.asList(1, 3, 5),
+                false, false, false, MON);
+        assertTrue(p[ListGroups.TODAY]);
+        assertFalse(p[ListGroups.TOMORROW]);
+        assertTrue(p[ListGroups.WEEK]);
+        assertTrue(p[ListGroups.LATER]);
+
+        // 只周日：今天/明天不在场、本周在场（27 日周日）
+        p = ListGroups.presence(null, false, Arrays.asList(7), false, false, false, MON);
+        assertFalse(p[ListGroups.TODAY]);
+        assertFalse(p[ListGroups.TOMORROW]);
+        assertTrue(p[ListGroups.WEEK]);
+        assertTrue(p[ListGroups.LATER]);
+
+        // 只周一：本周组区间（22–27 日）无周一 → 本周不在场，以后在场
+        p = ListGroups.presence(null, false, Arrays.asList(1), false, false, false, MON);
+        assertTrue(p[ListGroups.TODAY]);
+        assertFalse(p[ListGroups.TOMORROW]);
+        assertFalse(p[ListGroups.WEEK]);
+        assertTrue(p[ListGroups.LATER]);
+
+        // 每周未选星期：无出现，只在「以后」（同无日期口径）
+        p = ListGroups.presence(null, false, NONE, false, false, false, MON);
+        assertTrue(p[ListGroups.LATER]);
+        assertFalse(p[ListGroups.TODAY] || p[ListGroups.TOMORROW] || p[ListGroups.WEEK]);
+    }
+}

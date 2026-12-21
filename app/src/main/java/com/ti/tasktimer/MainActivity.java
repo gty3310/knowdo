@@ -99,6 +99,11 @@ public class MainActivity extends Activity {
     private boolean notePendingDelete;      // 待办的一次删字（同上）
     private String expandedCardId;          // 卡片式：当前展开成编辑大卡的任务 id（一次一张）
     private boolean historyFoldOpen;        // 「更早已完成的任务」折叠条是否已点开加载
+    // 分组折叠（issue #29）：各日期组的展开态，ui_prefs 持久化（键 list_group_open_<组号>）；
+    // 默认只有今天组展开。listForceExpandAll 是给将来搜索入口预留的全展开开关——
+    // 行页目前没有任务搜索框，搜索接入时置位它即可（口径：搜索时自动全部展开）。
+    private final boolean[] listGroupOpen = new boolean[ListGroups.COUNT];
+    private boolean listForceExpandAll;
     private String pendingWeeklyTaskId;     // 卡内改重复：待选星期的任务（选第一个星期才落盘每周）
     private final java.util.Set<String> fullTextIds = new java.util.HashSet<>(); // 展开卡里已「展开全文」的备注/说明（id:note / id:desc）
     // ---- v2.13.0 行页顶部今日时段条（与今天安排页共用 DayStrip 绘制器） ----
@@ -510,6 +515,11 @@ public class MainActivity extends Activity {
         }
         if (actViewMode < 0 || actViewMode > 2) actViewMode = 2;
         actCardMode = actViewMode == 0;
+        // 分组折叠态（issue #29）：与视图模式同存 ui_prefs；无键时按组默认
+        // （今天展开、其余折叠），点组头切换即落盘
+        for (int g = 0; g < ListGroups.COUNT; g++) {
+            listGroupOpen[g] = uiPrefs.getBoolean(prefListGroup(g), ListGroups.defaultOpen(g));
+        }
         FrameLayout root = new FrameLayout(this);
         rootFrame = root;
         root.setBackgroundColor(Ui.bg(this));
@@ -684,6 +694,7 @@ public class MainActivity extends Activity {
                         .putInt(PREF_ACT_VIEW_MODE, mode)
                         .putBoolean(PREF_ACT_CARD_MODE, mode == 0).apply();
                 paintActModeChips();
+                applyTopChipsFlat();
                 renderTable();
             });
             LinearLayout.LayoutParams mlp = (LinearLayout.LayoutParams) actModeChips[i].getLayoutParams();
@@ -692,6 +703,7 @@ public class MainActivity extends Activity {
             asgFilterRow.addView(actModeChips[i]);
         }
         content.addView(asgFilterRow);
+        applyTopChipsFlat();
 
         // 内容区分屏行（v1.18.0）：左＝表格区（权重 1），右＝日历容器（默认藏）。
         // 日历不再盖在 root 上：它只占日程页内容区、永远在底部三 Tab 之上；
@@ -1455,6 +1467,8 @@ public class MainActivity extends Activity {
         static Row header(String date, int count) { Row r = new Row(); r.kind = 1; r.date = date; r.count = count; return r; }
         static Row history(TaskItem t) { Row r = new Row(); r.kind = 2; r.t = t; return r; }
         static Row fold(int count) { Row r = new Row(); r.kind = 3; r.count = count; return r; }
+        int group; // kind=4 专用：日期组号（ListGroups 常量）
+        static Row group(int group, int count) { Row r = new Row(); r.kind = 4; r.group = group; r.count = count; return r; }
     }
 
     // ---------------- 任务表渲染（v1.8.0） ----------------
@@ -1592,6 +1606,7 @@ public class MainActivity extends Activity {
             if (r.kind == 1) bodyInner.addView(dateHeaderView(r));
             else if (r.kind == 2) bodyInner.addView(historyRowView(r));
             else if (r.kind == 3) bodyInner.addView(historyFoldView(r));
+            else if (r.kind == 4) bodyInner.addView(groupHeaderView(r));
             else bodyInner.addView(taskRowView(r.t));
         }
         setW(headerInner, curTableW);
@@ -1626,6 +1641,8 @@ public class MainActivity extends Activity {
                 cardInner.addView(h);
             } else if (r.kind == 3) {
                 cardInner.addView(historyFoldView(r));
+            } else if (r.kind == 4) {
+                cardInner.addView(groupHeaderView(r));
             } else {
                 cardInner.addView(taskCardView(r.t));
             }
@@ -2086,7 +2103,7 @@ public class MainActivity extends Activity {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setPadding(dp(12), dp(5), dp(12), dp(5));
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
         bg.setColor(done ? Ui.doneBg(this) : isRunningThis ? Ui.runningBg(this) : skinCard());
         bg.setCornerRadius(dp(10));
@@ -2094,7 +2111,7 @@ public class MainActivity extends Activity {
         card.setBackground(bg);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(0, 0, 0, dp(8));
+        clp.setMargins(0, 0, 0, dp(5));
         card.setLayoutParams(clp);
         card.setTag(t.id);
 
@@ -2139,7 +2156,7 @@ public class MainActivity extends Activity {
         LinearLayout meta = new LinearLayout(this);
         meta.setOrientation(LinearLayout.HORIZONTAL);
         meta.setGravity(Gravity.CENTER_VERTICAL);
-        meta.setPadding(0, dp(5), 0, 0);
+        meta.setPadding(0, dp(2), 0, 0);
         int usedMin = (int) ((t.isRecurring()
                 ? SessionLog.todayMsForTask(this, t.id)
                 : SessionLog.totalMsForTask(this, t.id)) / 60000);
@@ -2197,9 +2214,9 @@ public class MainActivity extends Activity {
         b.setText(text);
         b.setTextSize(12.5f);
         b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(12), dp(6), dp(12), dp(6));
+        b.setPadding(dp(12), dp(2), dp(12), dp(2));
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setCornerRadius(dp(15));
+        g.setCornerRadius(dp(10));
         g.setColor(Ui.surface(this));
         g.setStroke(1, Ui.line(this));
         b.setBackground(g);
@@ -2218,7 +2235,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(8), 0, 0);
+        row.setPadding(0, dp(3), 0, 0);
 
         final String[] priLabels = {Strings.priMust(), Strings.priImportant(),
                 Strings.priSecondary(), Strings.priLeisure()};
@@ -2480,7 +2497,7 @@ public class MainActivity extends Activity {
         String cur = t.repeat == null ? TaskItem.REPEAT_NONE : t.repeat;
         for (int i = 0; i < 3; i++) {
             final String val = vals[i];
-            row.addView(chip(names[i], val.equals(cur), v -> {
+            row.addView(cardChip(names[i], val.equals(cur), v -> {
                 if (TaskItem.REPEAT_WEEKLY.equals(val)
                         && (t.repeatWeekdays == null || t.repeatWeekdays.isEmpty())) {
                     pendingWeeklyTaskId = t.id;
@@ -2510,7 +2527,7 @@ public class MainActivity extends Activity {
                     t.repeatWeekdays == null ? new ArrayList<>() : t.repeatWeekdays);
             for (int d = 0; d < 7; d++) {
                 final int iso = d + 1;
-                TextView dc = chip(DayUtil.weekdayName(d), sel.contains(iso), v -> {
+                TextView dc = cardChip(DayUtil.weekdayName(d), sel.contains(iso), v -> {
                     java.util.List<Integer> next = new ArrayList<>(sel);
                     if (next.contains(iso)) next.remove((Integer) iso);
                     else next.add(iso);
@@ -2528,7 +2545,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams dlp = (LinearLayout.LayoutParams) dc.getLayoutParams();
                 dlp.setMargins(0, 0, dp(4), 0);
                 dc.setLayoutParams(dlp);
-                dc.setPadding(dp(8), dp(6), dp(8), dp(6));
+                dc.setPadding(dp(8), dp(2), dp(8), dp(2));
                 dc.setTextSize(12);
                 days.addView(dc);
             }
@@ -2552,7 +2569,7 @@ public class MainActivity extends Activity {
         String cur = TaskItem.normAlarmMode(t.alarmMode);
         for (int i = 0; i < vals.length; i++) {
             final String val = vals[i];
-            row.addView(chip(names[i], val.equals(cur), v -> {
+            row.addView(cardChip(names[i], val.equals(cur), v -> {
                 TaskItem c2 = freshCopyOf(t);
                 c2.alarmMode = val;
                 c2.touch(); store.save(); adapter.notifyDataSetChanged();
@@ -2570,14 +2587,14 @@ public class MainActivity extends Activity {
         if (t.isRecurring()) {
             LinearLayout rrow = new LinearLayout(this);
             rrow.setOrientation(LinearLayout.HORIZONTAL);
-            rrow.setPadding(0, dp(8), 0, 0);
-            rrow.addView(chip(t.isDaily() ? Strings.dateDaily() : t.weeklyLabel(), true,
+            rrow.setPadding(0, dp(3), 0, 0);
+            rrow.addView(cardChip(t.isDaily() ? Strings.dateDaily() : t.weeklyLabel(), true,
                     v -> dialogDeadline(t)));
             return rrow;
         }
         HorizontalScrollView hsv = new HorizontalScrollView(this);
         hsv.setHorizontalScrollBarEnabled(false);
-        hsv.setPadding(0, dp(8), 0, 0);
+        hsv.setPadding(0, dp(3), 0, 0);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         String lt = listLogicToday != null ? listLogicToday : Rollover.logicalToday(this);
@@ -2588,7 +2605,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
             boolean on = values[i] != null && !values[i].isEmpty() && values[i].equals(t.deadline);
-            row.addView(chip(labels[i], on, v -> {
+            row.addView(cardChip(labels[i], on, v -> {
                 if (idx == 4) { // 挑选日期
                     Calendar cal = Calendar.getInstance();
                     if (t.deadline != null) {
@@ -2639,7 +2656,7 @@ public class MainActivity extends Activity {
     private View cardPriorityChips(final TaskItem t) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(8), 0, 0);
+        row.setPadding(0, dp(3), 0, 0);
         final String[] labels = {Strings.priMust(), Strings.priImportant(), Strings.priSecondary(), Strings.priLeisure()};
         final String[] values = {"must", "important", "secondary", "leisure"};
         String cur = t.priority;
@@ -2647,7 +2664,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < labels.length; i++) {
             final String val = values[i];
             boolean on = TaskItem.priorityRank(val) == curRank;
-            row.addView(chip(labels[i], on, v -> {
+            row.addView(cardChip(labels[i], on, v -> {
                 TaskItem c2 = freshCopyOf(t);
                 c2.priority = val;
                 c2.touch(); store.save(); adapter.notifyDataSetChanged();
@@ -2657,12 +2674,47 @@ public class MainActivity extends Activity {
         return row;
     }
 
-    /** 行数据：可见任务在前（v1.57.0 起走 listPageSorted 的日期主轴口径）；
-     * 其后是昨天以前已了结的历史——默认只出一行折叠条（只带总数），点开
-     * 才逐日加载（行页改版定案：平时不渲染历史，治打开行页卡顿）。 */
+    /** 行数据：可见任务按日期组在场出头行（issue #29，listPageSorted 的既有
+     * 顺序只做逐组分桶、组内顺序不动）；其后是昨天以前已了结的历史——
+     * 默认只出一行折叠条（只带总数），点开才逐日加载（行页改版定案：
+     * 平时不渲染历史，治打开行页卡顿）。 */
+    private static String prefListGroup(int g) { return "list_group_open_" + g; }
+
+    private boolean groupOpen(int g) { return listForceExpandAll || listGroupOpen[g]; }
+
+    /** 点组头切换展开态：即时落盘 ui_prefs，下次打开保持（issue #29 口径 4）。 */
+    private void toggleGroup(int g) {
+        listGroupOpen[g] = !listGroupOpen[g];
+        getSharedPreferences("ui_prefs", MODE_PRIVATE).edit()
+                .putBoolean(prefListGroup(g), listGroupOpen[g]).apply();
+        renderTable();
+    }
+
     private java.util.List<Row> buildRows() {
         java.util.List<Row> rows = new ArrayList<>();
-        for (TaskItem t : listPageSorted()) rows.add(Row.task(t));
+        // 分组在场（issue #29 最终定案）：按 ListGroups.presence 逐组判在场——
+        // 一件任务可在多组各出现一份（每组内最多一份、组内顺序沿用
+        // listPageSorted 既有顺序，排序口径不动）；组序今天→明天→本周→
+        // 以后，默认只有今天组展开，其余点组头才渲染组内行。
+        java.util.List<java.util.List<TaskItem>> buckets = new ArrayList<>();
+        for (int g = 0; g < ListGroups.COUNT; g++) buckets.add(new ArrayList<>());
+        final String lt = listLogicToday != null ? listLogicToday : Rollover.logicalToday(this);
+        for (TaskItem t : listPageSorted()) {
+            boolean[] p = ListGroups.presence(
+                    t.isRecurring() ? null : t.deadline,
+                    t.isDaily(),
+                    t.isWeekly() ? t.repeatWeekdays : null,
+                    t.isDoneToday(), t.isSkippedOn(lt), todayBlockIds.contains(t.id), lt);
+            for (int g = 0; g < ListGroups.COUNT; g++) {
+                if (p[g]) buckets.get(g).add(t);
+            }
+        }
+        for (int g = 0; g < ListGroups.COUNT; g++) {
+            java.util.List<TaskItem> b = buckets.get(g);
+            if (b.isEmpty()) continue;
+            rows.add(Row.group(g, b.size()));
+            if (groupOpen(g)) for (TaskItem t : b) rows.add(Row.task(t));
+        }
         String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                 .format(new java.util.Date());
         java.util.Map<String, java.util.List<TaskItem>> byDate = new java.util.TreeMap<>(
@@ -2690,6 +2742,23 @@ public class MainActivity extends Activity {
             }
         }
         return rows;
+    }
+
+    /** 日期组标题行（issue #29）：箭头＋组名＋数量，点按切换折叠态；
+     * 列表式与卡片式共用同一行（buildRows 同口径）。 */
+    private View groupHeaderView(final Row r) {
+        TextView h = new TextView(this);
+        boolean open = groupOpen(r.group);
+        h.setText((open ? "▼ " : "▶ ") + Strings.actGroupName(r.group)
+                + Strings.actGroupCount(r.count));
+        h.setTextSize(12.5f);
+        h.setTextColor(skinSub());
+        h.setLetterSpacing(0.06f);
+        h.setPadding(dp(12), dp(14), dp(12), dp(6));
+        h.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        h.setOnClickListener(v -> toggleGroup(r.group));
+        return h;
     }
 
     /** 「更早已完成的任务」折叠条：只一行计数，点开/收起切换 historyFoldOpen；
@@ -3452,13 +3521,36 @@ public class MainActivity extends Activity {
     }
 
     private TextView chip(String label, boolean filled, View.OnClickListener cl) {
+        return chip(label, filled, cl, false);
+    }
+
+    /** 卡片视图专用 chip（issue #29 压扁口径）：字号不变，只砍纵向 padding
+     * 与圆角，整体明显变扁；列表/便签与顶部筛选行仍走普通 chip 不变。 */
+    private TextView cardChip(String label, boolean filled, View.OnClickListener cl) {
+        return chip(label, filled, cl, true);
+    }
+
+    /** 顶部筛选/视图 chip 行的密度（issue #29 压扁口径只限卡片视图）：这行
+     * chip 是三视图共用的同一批控件、同一时刻只显示一个视图，故按当前视图
+     * 模式改纵向 padding——卡片模式压扁（7→2dp），列表/便签恢复原样。圆角
+     * 在背景 drawable 里、不随模式变，本项只动高度。 */
+    private void applyTopChipsFlat() {
+        boolean flat = actViewMode == 0;
+        int v = flat ? dp(2) : dp(7);
+        int hPad = flat ? dp(12) : dp(14);
+        for (TextView c : asgFilterChips) if (c != null) c.setPadding(hPad, v, hPad, v);
+        for (TextView c : actModeChips) if (c != null) c.setPadding(hPad, v, hPad, v);
+    }
+
+    private TextView chip(String label, boolean filled, View.OnClickListener cl, boolean compact) {
         TextView c = new TextView(this);
         c.setText(label);
         c.setTextSize(13);
         c.setGravity(Gravity.CENTER);
-        c.setPadding(dp(14), dp(7), dp(14), dp(7));
+        if (compact) c.setPadding(dp(12), dp(2), dp(12), dp(2));
+        else c.setPadding(dp(14), dp(7), dp(14), dp(7));
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setCornerRadius(dp(17));
+        g.setCornerRadius(dp(compact ? 10 : 17));
         if (filled) {
             g.setColor(Ui.accent(this));
             c.setTextColor(Ui.onAccent(this));

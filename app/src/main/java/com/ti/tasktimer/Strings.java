@@ -238,6 +238,18 @@ public final class Strings {
         return en ? "Earlier done · " + n + " (tap to load)"
                   : "更早已完成的任务 · " + n + " 件，点开加载";
     }
+    // 行页分组折叠（issue #29）：组标题行＝组名＋数量，点开/收起
+    public static String actGroupName(int group) {
+        switch (group) {
+            case ListGroups.TOMORROW: return s("明天", "Tomorrow");
+            case ListGroups.WEEK: return s("本周", "This week");
+            case ListGroups.LATER: return s("以后", "Later");
+            default: return s("今天", "Today");
+        }
+    }
+    public static String actGroupCount(int n) {
+        return en ? " · " + n : " · " + n + " 件";
+    }
     public static String actFieldTitle() { return s("标题", "Title"); }
     public static String actFieldNote() { return s("备注", "Note"); }
     public static String actFieldDesc() { return s("说明", "Description"); }
