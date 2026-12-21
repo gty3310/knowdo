@@ -36,6 +36,21 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22800 = new Entry("v2.28.0", "2026-12-21");
+        e22800.add(new Group(s("新功能", "New"),
+                s("行页的任务按「今天／明天／本周／以后」分成四组：默认只展开今天，其他组收起来，点组头才展开；每组展开还是收起会记住，下次打开还是你留下的样子",
+                  "The task list is grouped into Today / Tomorrow / This week / Later. Only Today is expanded by default; tap a group header to open the rest. Each group remembers whether you left it open or folded"),
+                s("什么时候有，就在什么时候能看到：重复任务在它会出现的那一组里都有一份，但同一组里只出现一次；今天跳过或做完的任务不再留在今天组，到它下一次该出现的那一组就能找到它",
+                  "A task shows wherever it occurs: a repeating task appears once in every group it occurs in, never twice in the same group. Tasks you skip or finish today leave the Today group and can be found in the group of their next occurrence")));
+        e22800.add(new Group(s("改进", "Improved"),
+                s("卡片视图压扁了：按钮、标签和卡片本身都更扁更紧凑，一屏能看下更多，字号没有变小；列表和便签视图保持原样，便签不分组",
+                  "The card view is flatter: buttons, chips and the cards themselves are slimmer and more compact, so more fits on screen — type size unchanged. The list and note views are untouched, and notes stay ungrouped")));
+        e22800.why = s("任务一多，今天真正要做的事就被明天和以后的事淹住了；先只看见今天，其他先收起来，要看再展开",
+                "With many tasks, what today actually needs drowns in tomorrow's and later's. See today first; the rest stays folded until you want it");
+        e22800.tryIt = s("打开行页：默认应该只展开今天；点开「明天」组头看看明天的事，再收回去；把一个每日任务点跳过，它会从今天组消失、到明天组能找到；最后切到卡片视图，看卡片是不是明显变扁了",
+                "Open the task list: only Today should be expanded. Open the Tomorrow header and fold it back. Skip a daily task — it leaves Today and shows up under Tomorrow. Then switch to the card view and check the cards feel flatter");
+        out.add(e22800);
+
         Entry e22700 = new Entry("v2.27.0", "2026-12-21");
         e22700.add(new Group(s("新功能", "New"),
                 s("任务可以勾「不需要监测分神」：编辑任务时在「分神监测」一节勾上，这个任务计时中不再弹问询、不盖屏、不巡查；专注规则和软件名单都还在、只是暂不生效，取消勾选原样恢复",
