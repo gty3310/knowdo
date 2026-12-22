@@ -36,6 +36,21 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22900 = new Entry("v2.29.0", "2026-12-22");
+        e22900.add(new Group(s("新功能", "New"),
+                s("行页今天组的卡片（列表展开区也一样）多了一个红字的「跳过」按钮：点一下，这个任务今天就不做了，当场离开今天组，到它下一次出现的那一组还能找到；正在计时或暂停中的任务不显示这个按钮",
+                  "Cards in the Today group (and the expanded list rows) gain a red Skip button: tap it and the task is done for today — it leaves the Today group at once and stays findable in the group of its next occurrence. Tasks being timed or paused don't show it"),
+                s("删除换成红色垃圾桶图标，点一下就删、不再弹确认框；删完页面底部会浮出一条「已删除『任务名』」加「撤销」，6 秒内点撤销就能把刚删的任务找回；连着删几件时，只有最近删的那一件能撤销",
+                  "Delete is now a red trash-can icon and deletes immediately, no confirmation dialog. A bar appears at the bottom — Deleted 'task name' with an Undo button — for 6 seconds; tap Undo to bring the task back. If you delete several in a row, only the most recent one can be undone")));
+        e22900.add(new Group(s("说明", "Notes"),
+                s("撤销只找回任务本身：删任务时一并解除的「知」关联不会跟着恢复；需要的话到知页重新关联",
+                  "Undo restores the task itself only: Zhi links removed along with the deletion are not reconnected — relink from the Zhi page if needed")));
+        e22900.why = s("跳过今天还要绕路去别的页面、删除又要多点一次确认，都太慢；今天组里顺手就能跳过，删错了 6 秒内还能反悔",
+                "Skipping today used to mean detouring to another page, and deleting took an extra confirmation tap. Now skipping is right there in the Today group, and a mistaken delete can be undone within 6 seconds");
+        e22900.tryIt = s("打开行页今天组：随便找一张卡点红字「跳过」，它应该当场离开今天组（每日任务到明天组还能找到）；再点一张卡右边的红色垃圾桶，卡片立刻消失、底部浮出撤销条，趁 6 秒内点「撤销」，任务应回到原位；再删一件别管它，等撤销条自己消失",
+                "In the Today group, tap the red Skip on any card — it should leave Today at once (a daily task shows up under Tomorrow). Then tap the red trash can on another card: it vanishes, an undo bar appears at the bottom — tap Undo within 6 seconds and the task returns. Delete once more and just watch the bar expire");
+        out.add(e22900);
+
         Entry e22800 = new Entry("v2.28.0", "2026-12-21");
         e22800.add(new Group(s("新功能", "New"),
                 s("行页的任务按「今天／明天／本周／以后」分成四组：默认只展开今天，其他组收起来，点组头才展开；每组展开还是收起会记住，下次打开还是你留下的样子",
