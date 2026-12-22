@@ -159,4 +159,38 @@ public class ListGroupsTest {
         assertTrue(p[ListGroups.LATER]);
         assertFalse(p[ListGroups.TODAY] || p[ListGroups.TOMORROW] || p[ListGroups.WEEK]);
     }
+
+    @Test public void skipButtonOnlyOnTodayGroupIdleTask() {
+        // 今天组＋未计时＋未暂停＋未完成＋未跳过 → 显示
+        assertTrue(ListGroups.skipButtonVisible(
+                ListGroups.TODAY, false, false, false, false));
+        // 其他组一律不显示（哪怕任务本身可跳）
+        assertFalse(ListGroups.skipButtonVisible(
+                ListGroups.TOMORROW, false, false, false, false));
+        assertFalse(ListGroups.skipButtonVisible(
+                ListGroups.WEEK, false, false, false, false));
+        assertFalse(ListGroups.skipButtonVisible(
+                ListGroups.LATER, false, false, false, false));
+        assertFalse(ListGroups.skipButtonVisible(
+                -1, false, false, false, false)); // 分组区外（历史行等）
+        // 计时中/暂停中不显示（计时流程自有出口）
+        assertFalse(ListGroups.skipButtonVisible(
+                ListGroups.TODAY, true, false, false, false));
+        assertFalse(ListGroups.skipButtonVisible(
+                ListGroups.TODAY, false, true, false, false));
+        // 今日已完成/已跳过不显示
+        assertFalse(ListGroups.skipButtonVisible(
+                ListGroups.TODAY, false, false, true, false));
+        assertFalse(ListGroups.skipButtonVisible(
+                ListGroups.TODAY, false, false, false, true));
+    }
+
+    @Test public void skipHidesTodayPresenceForWeeklyToo() {
+        // 每周一三五、今天（周一）被跳过：今天组摘除，本周（周三）与以后照常
+        boolean[] p = ListGroups.presence(null, false, Arrays.asList(1, 3, 5),
+                false, true, false, MON);
+        assertFalse(p[ListGroups.TODAY]);
+        assertTrue(p[ListGroups.WEEK]);
+        assertTrue(p[ListGroups.LATER]);
+    }
 }

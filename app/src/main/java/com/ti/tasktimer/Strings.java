@@ -268,6 +268,9 @@ public final class Strings {
     public static String actDoneBtn() { return s("完成", "Done"); }
     public static String actUndoneBtn() { return s("取消完成", "Undo done"); }
     public static String actDeleteBtn() { return s("删除", "Delete"); }
+    public static String actSkipBtn() { return s("跳过", "Skip"); }
+    public static String actUndo() { return s("撤销", "Undo"); }
+    public static String actDeletedMsg(String title) { return s("已删除「" + title + "」", "Deleted \"" + title + "\""); }
 
     // ---------- 暂停 30 秒无下一步遮罩 ----------
     public static String pauseLockBanner() {

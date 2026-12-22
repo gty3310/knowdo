@@ -31,6 +31,17 @@ public final class ListGroups {
     /** 默认展开态：只有今天组默认展开，其余默认折叠。 */
     public static boolean defaultOpen(int group) { return group == TODAY; }
 
+    /**
+     * 「跳过」钮的显示条件（issue #30）：跳过是「今天不做」的动作，只在今天
+     * 组的卡片/行上出现；正在计时或暂停中（计时流程自有出口）、今日已完成、
+     * 今日已跳过的都不出现——后两者的今天组在场已被 presence 摘除，这里再
+     * 兜一层，保证渲染侧口径与在场口径一致。
+     */
+    public static boolean skipButtonVisible(int group, boolean running, boolean paused,
+                                            boolean doneToday, boolean skippedToday) {
+        return group == TODAY && !running && !paused && !doneToday && !skippedToday;
+    }
+
     /** 本周（ISO：周一至周日）的周日日期；星期解析失败时回落到 today+7 天。 */
     public static String weekEndOf(String today) {
         int iso = TaskItem.isoWeekday(today);
