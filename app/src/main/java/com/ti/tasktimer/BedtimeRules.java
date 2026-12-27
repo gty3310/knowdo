@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
  *
  * 认得的说法（数字可写阿拉伯数字或一二两三…十）：
  * - 「晚上 10:30 问」/「晚上十点半问」：几点问今晚几点睡（默认 22:30）
- * - 「最多再推 60 分钟」/「最多再推 1 小时」：到点后那一次改时间最多往后推多久（默认 60 分钟；写 0 ＝ 不许改）
+ * - 「最多再推 120 分钟」/「最多再推 2 小时」：到点后那一次改时间最多往后推多久（默认 120 分钟，用户 2026-12-27 定；写 0 ＝ 不许改；上限 180）
  * - 「到早上 6:00 解除」/「早上六点解除」：锁到几点（默认 06:00）
  * 认不出的那一条退回默认值；英文界面的文字暂不解析。
  *
@@ -24,7 +24,7 @@ public final class BedtimeRules {
     public final int maxDelayMin;
     public final int unlockMin;
 
-    public static final BedtimeRules DEFAULT = new BedtimeRules(22 * 60 + 30, 60, 6 * 60);
+    public static final BedtimeRules DEFAULT = new BedtimeRules(22 * 60 + 30, 120, 6 * 60);
 
     BedtimeRules(int askMin, int maxDelayMin, int unlockMin) {
         this.askMin = askMin;
