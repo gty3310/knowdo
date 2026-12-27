@@ -131,6 +131,19 @@ public class ListGroupsTest {
         assertFalse(p[ListGroups.TODAY]);
     }
 
+    @Test public void pastDoneOneTimeTaskLeavesTodayGroup() {
+        // issue #30（2026-12-27）：截止早于今天、已做完的一次性任务不在任何组
+        boolean[] p = ListGroups.presence("2026-12-19", false, null, true, false, false, MON);
+        assertFalse(p[ListGroups.TODAY] || p[ListGroups.TOMORROW]
+                || p[ListGroups.WEEK] || p[ListGroups.LATER]);
+        // 没做完的逾期任务照旧在今天组
+        p = ListGroups.presence("2026-12-19", false, null, false, false, false, MON);
+        assertTrue(p[ListGroups.TODAY]);
+        // 今天日程里还有它的块：今天组照常在场
+        p = ListGroups.presence("2026-12-19", false, null, true, false, true, MON);
+        assertTrue(p[ListGroups.TODAY]);
+    }
+
     @Test public void weeklyPresenceFollowsWeekdays() {
         // 每周一三五：今天（周一）在场、明天（周二）不在场、本周（周三）在场、以后在场
         boolean[] p = ListGroups.presence(null, false, Arrays.asList(1, 3, 5),

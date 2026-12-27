@@ -67,7 +67,8 @@ public final class AiReschedule {
                 String proposal = extractProposal(fullText);
                 List<LocalAutoScheduler.Block> blocks = proposal == null
                         ? new ArrayList<>() : parseBlocks(store, proposal,
-                                DayAvail.blockedWall(host, Rollover.logicalToday(host)));
+                                DayAvail.blockedWall(host, Rollover.logicalToday(host)),
+                                Rollover.logicalToday(host));
                 List<String> unscheduled = proposal == null
                         ? new ArrayList<>() : parseUnscheduled(proposal);
                 if (blocks.isEmpty() && unscheduled.isEmpty()) {
@@ -107,8 +108,12 @@ public final class AiReschedule {
         StringBuilder unscheduledMust = new StringBuilder();
         StringBuilder allOpen = new StringBuilder();
         int open = 0;
+        String logicTodayC = Rollover.logicalToday(host);
         for (TaskItem t : store.visibleSorted()) {
             if (t.isDoneToday()) continue;
+            // issue #30：只把「属于今天」的任务给 AI（与自动排程/快速重排同一份 TodayScope 口径），
+            // 截止在今天之后的任务 AI 看不到、也就排不进今天
+            if (!TodayScope.schedulableOn(t, logicTodayC)) continue;
             boolean must = "must".equals(t.priority);
             if (must && !scheduledIds.contains(t.id)) {
                 unscheduledMust.append("- 〔").append(t.id).append("〕").append(t.title)
@@ -125,7 +130,7 @@ public final class AiReschedule {
         }
         sb.append("还没排进今天的必做任务：\n")
           .append(unscheduledMust.length() > 0 ? unscheduledMust.toString() : "（没有）\n");
-        sb.append("今天全部未完成的任务（排程只能引用这里的 taskId）：\n")
+        sb.append("今天该做、还没完成的任务（截止在今天之后的不在这里，也不许排；排程只能引用这里的 taskId）：\n")
           .append(allOpen.length() > 0 ? allOpen.toString() : "（没有）\n");
         DayAccount.Result a = DayAccount.compute(store);
         sb.append("今日时间账：还剩约 ").append(DayAccount.fmtDur(a.remainMin))
@@ -181,7 +186,7 @@ public final class AiReschedule {
           .append("blocks 给出你建议的、尚未开始的块；unscheduled 放实在排不下的任务名，没有就给空数组。")
           .append("排程硬规矩，必须遵守：")
           .append("每件任务按它的计划时长×1.5 留缓冲来占时间；")
-          .append("优先级顺序：必做无条件先排，然后今天到期的重要、今天到期的次要，最后未到期的重要、未到期的次要；优先级层级永不自动变，你也不许改任何任务的优先级；休息（leisure）是娱乐类，永不排进日程；")
+          .append("优先级顺序：必做无条件先排，然后今天到期的重要、今天到期的次要；截止日期在今天之后的任务不排进今天；优先级层级永不自动变，你也不许改任何任务的优先级；休息（leisure）是娱乐类，永不排进日程；")
           .append("已经过去的块和已完成任务的块不许动，也不要把它们写进 blocks（应用时它们会被原样保留）；")
           .append("块的开始时间不许早于现在；")
           .append("不许把块排进上面列出的锁时段与睡眠时段，压线重叠也不行；")
@@ -258,7 +263,7 @@ public final class AiReschedule {
      * v1.28.0 feature 9：与锁时段/睡眠段重叠的块一律滤掉（硬约束不靠模型自觉）。
      */
     static List<LocalAutoScheduler.Block> parseBlocks(TaskStore store, String proposalJson,
-                                                      List<int[]> blocked) {
+                                                      List<int[]> blocked, String logicToday) {
         List<LocalAutoScheduler.Block> out = new ArrayList<>();
         try {
             JSONObject p = new JSONObject(proposalJson);
@@ -270,6 +275,8 @@ public final class AiReschedule {
                 if (o == null) continue;
                 String tid = o.optString("taskId", "");
                 if (tid.isEmpty() || store.byId(tid) == null) continue;
+                // issue #30：AI 给出不属于今天的任务（截止在未来等）一律不收，提案框里也就不出现
+                if (!TodayScope.schedulableOn(store.byId(tid), logicToday)) continue;
                 int s = LocalAutoScheduler.parseHhmm(o.optString("start", ""));
                 int e = LocalAutoScheduler.parseHhmm(o.optString("end", ""));
                 if (s < 0 || e <= s || e > DayAccount.DAY_END_MIN) continue;

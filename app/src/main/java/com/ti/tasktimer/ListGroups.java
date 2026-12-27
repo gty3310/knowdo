@@ -16,7 +16,8 @@ import java.util.List;
  *   与跳过同等待遇：今天组摘除、不设组不留标记；一次性任务的已完成
  *   （status=done）维持现行落点不动。跳过/完成都不影响其他组的在场。
  * - 一次性任务：只在它落日所在的那组出现一份；今天排了时段块的，额外
- *   在今天组在场。
+ *   在今天组在场。截止早于今天、已经做完的一次性任务不在任何组（issue #30，
+ *   2026-12-27）：它们是往日的事，行页收进「更早已完成」折叠。
  * 本类只算在场、不排序：组内顺序完全沿用 listPageSorted 的既有顺序。
  */
 public final class ListGroups {
@@ -57,7 +58,8 @@ public final class ListGroups {
      * @param weekdays       每周重复的星期集（ISO 1..7）；非每周/未选星期传 null 或空
      * @param doneToday      今日已完成（重复任务＝doneDates 含逻辑今天）：与跳过
      *                       同等待遇摘除今天组；一次性任务的 status 已完成传此
-     *                       参数不摘除（维持现行落点）
+     *                       参数：今天及以后到期的维持现行落点，截止早于今天的
+     *                       不在任何组（issue #30）
      * @param skippedToday   今日已跳过（只摘掉今天组的在场，其他组照常）
      * @param scheduledToday 今天日程里有它的时段块（只给今天组加一份在场）
      * @param today          逻辑今天（Rollover 口径，yyyy-MM-dd）
@@ -82,7 +84,12 @@ public final class ListGroups {
             }
             p[LATER] = true; // 每周重复在下周以后必然再出现
         } else if (deadline != null) {
-            if (deadline.compareTo(today) <= 0) p[TODAY] = true;       // 到期与逾期
+            if (deadline.compareTo(today) < 0) {
+                // 逾期：没做完的归今天组；已做完的一次性任务（status=done）是往日的事，
+                // 不进今天组（issue #30：2026-12-27 今天组 106 件里八成是这种旧的已完成任务），
+                // 行页把它们收进「更早已完成」折叠里，按截止日归日
+                p[TODAY] = !doneToday;
+            } else if (deadline.equals(today)) p[TODAY] = true;       // 今天到期（含今天已完成）
             else if (deadline.equals(tomorrow)) p[TOMORROW] = true;
             else if (deadline.compareTo(weekEnd) <= 0) p[WEEK] = true;
             else p[LATER] = true;

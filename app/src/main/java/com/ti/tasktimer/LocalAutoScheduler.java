@@ -24,6 +24,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 置顶组（≤15 分钟＋重要以上＋今天到期）→ 其余必做 → 今天到期的重要 →
  * 今天到期的次要 → 未到期的重要 → 未到期的次要；休息（leisure）是
  * 娱乐类，永不自动排。
+ * v2.30 起（issue #30，用户 2026-12-27 截图报：截止明天的任务被排进今天、今天组 106 件）：
+ * 候选池先过 TodayScope.schedulableOn——只有「属于今天」的任务进 plan()：今天出现的重复
+ * 任务、截止 ≤ 逻辑今天的一次性任务、无截止的必做。截止在今天之后的一次性任务与今天
+ * 不出现的每周任务一律不落今天的块。排序函数 candidateOrder/schedTier 一字未动（今天
+ * 安排页给灰卡排序仍用它），只是第 4/5 档里不再有截止在未来的任务进入打包。
  *
  * 分工：本类只有纯算法（plan）＋快照/触发脚手架；真正落盘走 SyncManager 的
  * sanction 写入口（autoFillSchedule），写前在那边回读云端最新 schedule 合并，
@@ -65,7 +70,9 @@ public final class LocalAutoScheduler {
         public final boolean must;
         public final int rank; // 优先级档位序（TaskItem.priorityRank：0 必做 1 重要 2 次要 3 休息）
         public final boolean doneToday;
-        Candidate(TaskItem t) {
+        /** 属于 logicToday、可排进今天（TodayScope.schedulableOn，issue #30）。 */
+        public final boolean schedulable;
+        Candidate(TaskItem t, String logicToday) {
             id = t.id;
             title = t.title;
             durationMinutes = Math.max(1, t.durationMinutes);
@@ -74,6 +81,7 @@ public final class LocalAutoScheduler {
             must = "must".equals(t.priority);
             rank = TaskItem.priorityRank(t.priority);
             doneToday = t.isDoneToday();
+            schedulable = TodayScope.schedulableOn(t, logicToday);
         }
     }
 
@@ -93,7 +101,7 @@ public final class LocalAutoScheduler {
         for (TaskItem t : store.tasks) {
             if (t.deleted || t.isAi()) continue;
             if (t.isSkippedOn(logicToday)) continue;
-            out.add(new Candidate(t));
+            out.add(new Candidate(t, logicToday));
         }
         return out;
     }
@@ -196,7 +204,7 @@ public final class LocalAutoScheduler {
     public static String rulesText() {
         return "先排置顶组：时长不超过 15 分钟、优先级是必做或重要、且截止日期是今天（或已逾期）的任务，"
                 + "组内按时长从短到长；然后排其余必做；然后排今天到期的重要；然后排今天到期的次要；"
-                + "然后排还没到期的重要；最后排还没到期的次要。同一组里截止早的先排、没有截止日的最后、"
+                + "截止日期在今天之后的任务（比如明天、下周才到期的）不排进今天。同一组里截止早的先排、没有截止日的最后、"
                 + "再按创建时间先后。每件任务按计划时长×1.5 占时间，从现在起依次排到 22:30 为止；"
                 + "休息（leisure）是娱乐类，永不排进日程。";
     }
@@ -252,6 +260,7 @@ public final class LocalAutoScheduler {
         List<Candidate> todo = new ArrayList<>();
         for (Candidate cd : cands) {
             if (cd.rank >= 3 || cd.doneToday) continue; // 休息档永不自动排
+            if (!cd.schedulable) continue; // issue #30：不属于今天的（截止在未来等）不落今天的块
             if (scheduledIds.contains(cd.id)) continue;
             todo.add(cd);
         }
