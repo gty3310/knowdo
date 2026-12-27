@@ -9,12 +9,13 @@ import java.util.Set;
 
 public class BlockRegistryTest {
 
-    @Test public void standardHasTheFirstBatchOf25() {
+    /** B2 首批 25 块，加上从 B4 提前的「正在计时做事」（设计 11.3）。 */
+    @Test public void standardHasTheFirstBatch() {
         BlockRegistry r = BlockRegistry.standard();
-        assertEquals(25, r.size());
+        assertEquals(26, r.size());
         String[] ids = {
                 "trigger.daily", "trigger.window", "trigger.every", "trigger.calendar", "trigger.task_due",
-                "cond.using_class", "cond.lasted", "cond.when", "cond.focus_ratio", "cond.drift_count",
+                "cond.using_class", "cond.lasted", "cond.timer_running", "cond.when", "cond.focus_ratio", "cond.drift_count",
                 "flow.if", "flow.wait", "flow.cooldown",
                 "write.count", "write.ledger",
                 "ui.card", "ui.chat", "ui.options", "ui.reason", "ui.pick_time", "ui.read",

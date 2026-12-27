@@ -105,6 +105,69 @@ public final class XinfaSpec {
         return raw.opt(k);
     }
 
+    /** 由别处带着跑、不自己排时（如 distract_shadow 跟着 BgPatrol）。 */
+    public boolean hasDrivenBy() {
+        return hasField(BuiltinSpecs.FIELD_DRIVEN_BY);
+    }
+
+    /** 不出现在心法列表里（内部心法）。 */
+    public boolean hidden() {
+        return raw.optBoolean(BuiltinSpecs.FIELD_HIDDEN, false);
+    }
+
+    /** 用户在旧界面改过的触发文字（11.4），没有回空串。 */
+    public String triggerNote() {
+        return raw.optString(BuiltinSpecs.FIELD_TRIGGER_NOTE, "");
+    }
+
+    /** 改一项顶层字段，返回改好的新 JSON（原对象不动）；rev 加一。 */
+    public String with(String key, Object value) throws SpecException {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(raw.toString());
+            o.put(key, value);
+            o.put("rev", o.optInt("rev", 0) + 1);
+            return o.toString();
+        } catch (JSONException e) {
+            throw new SpecException(e.getMessage());
+        }
+    }
+
+    /**
+     * 改某一步（或某个触发）的一个旋钮，返回改好的新 JSON（原对象不动）；rev 加一。
+     * 找不到这一步抛 SpecException。改完是否合格由调用方再跑一遍 SpecValidator。
+     */
+    public String withParam(String stepId, String name, Object value) throws SpecException {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(raw.toString());
+            org.json.JSONObject st = find(o.optJSONArray("triggers"), stepId);
+            if (st == null) st = find(o.optJSONArray("steps"), stepId);
+            if (st == null) throw new SpecException("no step " + stepId);
+            org.json.JSONObject p = st.optJSONObject("p");
+            if (p == null) {
+                p = new org.json.JSONObject();
+                st.put("p", p);
+            }
+            p.put(name, value);
+            o.put("rev", o.optInt("rev", 0) + 1);
+            return o.toString();
+        } catch (JSONException e) {
+            throw new SpecException(e.getMessage());
+        }
+    }
+
+    private static org.json.JSONObject find(org.json.JSONArray a, String id) {
+        if (a == null) return null;
+        for (int i = 0; i < a.length(); i++) {
+            org.json.JSONObject x = a.optJSONObject(i);
+            if (x == null) continue;
+            if (id.equals(x.optString("id", ""))) return x;
+            org.json.JSONObject in = find(x.optJSONArray("then"), id);
+            if (in == null) in = find(x.optJSONArray("else"), id);
+            if (in != null) return in;
+        }
+        return null;
+    }
+
     public List<SpecStep> triggers() {
         return triggers;
     }

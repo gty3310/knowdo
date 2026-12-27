@@ -78,4 +78,13 @@ public class SpecReadbackTest {
         assertEquals("弹出大窗「停一下」", rb.step(s.steps().get(0)));
         assertEquals("弹出大窗「该上课了」", rb.step(s.steps().get(1)));
     }
+
+    @Test public void readsBuiltins() throws Exception {
+        SpecReadback rb = new SpecReadback(BlockRegistry.standard(), false);
+        assertEquals("已关\n当 日历事件开始前 10 分钟，标题含「张老师」\n1. 弹出大窗「上课之前」",
+                rb.text(XinfaSpec.parse(BuiltinSpecs.template(BuiltinSpecs.PRECLASS, "x").toString())));
+        String night = rb.text(XinfaSpec.parse(BuiltinSpecs.template(BuiltinSpecs.NIGHT, "x").toString()));
+        assertTrue(night, night.contains("当 每天 22:00\n1. 弹出聊天，最多 3 个来回\n2. 如果「弹出聊天框」聊完了"));
+        assertTrue(night, night.endsWith("每天最多 1 次"));
+    }
 }
