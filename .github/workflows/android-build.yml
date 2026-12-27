@@ -1,0 +1,46 @@
+name: Android Build Check
+
+# 只做编译＋JVM 单测，不出可发布的包、不签名、不碰任何密钥：
+# 三个构建期生成类用空串占位（与 build-gradle.sh 缺文件时同口径），
+# 正式打包仍按 docs/PACKAGING-FOR-AGENTS.md 在发版机上做。
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - "build.gradle"
+      - "settings.gradle"
+      - "gradle.properties"
+      - ".github/workflows/android-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Placeholder build-time classes (no secrets)
+        run: |
+          d=app/src/main/java/com/ti/tasktimer
+          printf 'package com.ti.tasktimer;\npublic final class SupaSecrets {\n    public static final String PUBLISHABLE_KEY = "";\n    private SupaSecrets() {}\n}\n' > $d/SupaSecrets.java
+          printf 'package com.ti.tasktimer;\npublic final class ResourcesSecrets {\n    public static final String GITEE_TOKEN = "";\n    private ResourcesSecrets() {}\n}\n' > $d/ResourcesSecrets.java
+          printf 'package com.ti.tasktimer;\npublic final class BuildInfo {\n    public static final String GIT_SHORT = "%s";\n    public static final String VERSION_NAME = "ci";\n    private BuildInfo() {}\n}\n' "$(git rev-parse --short HEAD)" > $d/BuildInfo.java
+      - name: Compile + unit tests
+        run: gradle :app:compileReleaseJavaWithJavac :app:testReleaseUnitTest --no-daemon --console=plain
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/
+          if-no-files-found: ignore
