@@ -109,11 +109,22 @@ public final class BlockSurface implements Arbiter.Surface {
             Intent i = new Intent(app, XinfaCardActivity.class)
                     .putExtra(XinfaCardActivity.EXTRA_INTENT, intentId)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            android.app.Activity top = KnowDoApp.currentActivity();
+            if (top != null && !top.isFinishing() && screenUsable()) {
+                // 知行自己的页面在前台、亮屏：全屏通知这时通常只在顶部冒一条，直接拉起那一页
+                try {
+                    top.startActivity(i);
+                    return;
+                } catch (Exception e) {
+                    CrashReporter.crumb("xinfa_direct_fail:" + e.getClass().getSimpleName());
+                }
+            }
             PendingIntent pi = PendingIntent.getActivity(app, NOTIF_ID, i,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             XinfaCardContent c = content(intentId);
             String title = c == null ? Strings.xinfaTitle() : c.title();
-            Notification n = new Notification.Builder(app, AlertHelper.CHANNEL_ALERTS)
+            // 走用户的熄屏设置（默认熄屏不出声），和 AlertHelper 其它提醒同一套频道
+            Notification n = new Notification.Builder(app, AlertHelper.alertsChannel(app, false))
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
                     .setContentTitle(title)
                     .setContentText(Strings.xinfaCardTapToOpen())
