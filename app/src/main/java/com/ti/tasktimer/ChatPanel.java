@@ -1525,11 +1525,14 @@ public class ChatPanel {
             JSONArray arr = p.optJSONArray("blocks");
             if (arr == null) return out;
             int nowMin = DayAccount.nowMinutes();
+            String logicToday = Rollover.logicalToday(act);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
                 String tid = o.optString("taskId", "");
                 if (tid.isEmpty() || store.byId(tid) == null) continue;
+                // issue #30：不属于今天的任务（截止在未来等）不落今天的块，卡面清单里也不列
+                if (!TodayScope.schedulableOn(store.byId(tid), logicToday)) continue;
                 int s = LocalAutoScheduler.parseHhmm(o.optString("start", ""));
                 int e = LocalAutoScheduler.parseHhmm(o.optString("end", ""));
                 if (s < 0 || e <= s || e > DayAccount.DAY_END_MIN) continue;

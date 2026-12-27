@@ -1365,23 +1365,6 @@ public class TodayPlanActivity extends Activity {
         refreshCards();
     }
 
-    /** 本周六：基准日是周六即基准日；周日取即将到来的周六（不取刚过去的）。 */
-    private static String saturdayOf(String date) {
-        Calendar cal = DayUtil.parse(date);
-        if (cal == null) return date;
-        int delta = (Calendar.SATURDAY - cal.get(Calendar.DAY_OF_WEEK) + 7) % 7;
-        return DayUtil.addDays(date, delta);
-    }
-
-    /** 下一个周一：基准日是周一则 +7 天。 */
-    private static String nextMondayOf(String date) {
-        Calendar cal = DayUtil.parse(date);
-        if (cal == null) return date;
-        int delta = (Calendar.MONDAY - cal.get(Calendar.DAY_OF_WEEK) + 7) % 7;
-        if (delta == 0) delta = 7;
-        return DayUtil.addDays(date, delta);
-    }
-
     /** 「挑选日期」：系统日期选择器，初始停在任务现 deadline（无则今天），选定即设。 */
     private void pickDeadline(final TaskItem t) {
         String base = t.deadline != null ? t.deadline : logicToday;
@@ -1706,10 +1689,13 @@ public class TodayPlanActivity extends Activity {
             // 日期，六钮分两行（标签列定宽对齐）；点击都与「改到今天」同一走法——
             // 设 deadline 后 persistTask 落盘＋同步；高亮口径一致：deadline 正好
             // 等于该钮日期时该钮亮。日期以本页逻辑今天 logicToday 为基准。
+            // issue #31：四个日期走 TodayScope.deadlineShortcuts，任何星期几都互不相同
+            // （改前周六取「本周六」、周六当天与「改到今天」同值；下周一周日时与明天同值）。
             final String today0 = logicToday;
-            final String tomorrow = today0 == null ? null : DayUtil.addDays(today0, 1);
-            final String saturday = today0 == null ? null : saturdayOf(today0);
-            final String nextMon = today0 == null ? null : nextMondayOf(today0);
+            final String[] sc = today0 == null ? null : TodayScope.deadlineShortcuts(today0);
+            final String tomorrow = sc == null ? null : sc[1];
+            final String saturday = sc == null ? null : sc[2];
+            final String nextMon = sc == null ? null : sc[3];
             LinearLayout row = deadlineRow(s("截止日期", "Due"));
             row.addView(chip(s("改到今天", "Move to today"),
                     today0 != null && today0.equals(t.deadline),

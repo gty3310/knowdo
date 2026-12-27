@@ -11,12 +11,9 @@ import com.ti.tasktimer.dynui.DynUiSurfaceView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -156,10 +153,13 @@ final class ChatDynUi implements DynUiCatalog.ActionHandler {
 
         JSONArray deadlines = new JSONArray();
         deadlines.put(new JSONObject().put("label", Strings.dynDeadlineNone()).put("value", ""));
-        deadlines.put(new JSONObject().put("label", Strings.dynToday()).put("value", TaskItem.today()));
-        deadlines.put(new JSONObject().put("label", Strings.dynTomorrow()).put("value", plusDays(1)));
-        deadlines.put(new JSONObject().put("label", Strings.dynSat()).put("value", nextWeekday(Calendar.SATURDAY)));
-        deadlines.put(new JSONObject().put("label", Strings.dynNextMon()).put("value", nextWeekday(Calendar.MONDAY)));
+        // issue #31：与行页卡片同一份快捷日期（TodayScope.deadlineShortcuts，四值互不相同），
+        // 锚点改用逻辑今天（Rollover，04:00 日界），不再自算自然日
+        String[] sc = TodayScope.deadlineShortcuts(Rollover.logicalToday(act));
+        deadlines.put(new JSONObject().put("label", Strings.dynToday()).put("value", sc[0]));
+        deadlines.put(new JSONObject().put("label", Strings.dynTomorrow()).put("value", sc[1]));
+        deadlines.put(new JSONObject().put("label", Strings.dynSat()).put("value", sc[2]));
+        deadlines.put(new JSONObject().put("label", Strings.dynNextMon()).put("value", sc[3]));
         // 当前截止不在选项里时补一项原值，避免打开表单就丢信息
         TaskItem t = store.byId(taskId);
         String cur = t == null || t.deadline == null ? "" : t.deadline;
@@ -176,21 +176,6 @@ final class ChatDynUi implements DynUiCatalog.ActionHandler {
 
     private static JSONObject bind(String path) throws Exception {
         return new JSONObject().put("path", path);
-    }
-
-    private static String plusDays(int n) {
-        Calendar cal = Calendar.getInstance();
-        cal.add(Calendar.DAY_OF_YEAR, n);
-        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.getTime());
-    }
-
-    /** 本周内（含今天）最近的该星期几；今天就是则取下周同一天，保证是未来日期。 */
-    private static String nextWeekday(int dow) {
-        Calendar cal = Calendar.getInstance();
-        int add = (dow - cal.get(Calendar.DAY_OF_WEEK) + 7) % 7;
-        if (add == 0) add = 7;
-        cal.add(Calendar.DAY_OF_YEAR, add);
-        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.getTime());
     }
 
     // ---------------- 外部变更回流 ----------------

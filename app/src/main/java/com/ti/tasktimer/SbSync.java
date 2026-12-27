@@ -1041,6 +1041,70 @@ public final class SbSync {
     }
 
     /**
+     * 不属于当天的自动块清理（issue #30 存量清理）：云端 schedule 里自动排进去、但按
+     * TodayScope.schedulableOn 不属于那一天的块（截止在未来的一次性任务、那天不出现的
+     * 每周任务、无截止的非必做）摘掉。用户亲手拖定的、已完成的、计时中的块保留。
+     * 纪律与 removeTaskBlocksToday 一致：读云端最新 schedule → 只摘命中的块（只写
+     * schedule 一列）→ 写回本地缓存 → 回读校验。后台线程调用；返回 null＝成功或本来
+     * 就干净，否则是可读的失败原因（调用方负责留痕，不许静默）。
+     */
+    public static String purgeNotTodayBlocks(Context c, TaskStore store, String updatedBy) {
+        if (!Supa.isLoggedIn(c)) return null; // 未登录只有本地缓存，本地那份调用方已清
+        try {
+            JSONArray us = Supa.restGet(c, "user_state?select=schedule");
+            if (us.length() == 0) return null;
+            JSONObject sch = us.getJSONObject(0).optJSONObject("schedule");
+            String runningId = TimerState.isRunning(c) ? TimerState.taskId(c) : null;
+            JSONObject cleaned = TodayScope.purgeNotOnDay(sch, tasksById(store), runningId);
+            if (cleaned == null) return null;
+            cleaned.put("updatedAtMs", System.currentTimeMillis());
+            cleaned.put("updatedBy", updatedBy);
+            JSONObject write = new JSONObject();
+            write.put("user_id", Supa.userId(c));
+            write.put("schedule", cleaned);
+            Supa.restUpsertOne(c, "user_state", "user_id", write);
+            SyncManager.cacheSchedule(c, cleaned);
+            JSONArray chk = Supa.restGet(c, "user_state?select=schedule");
+            JSONObject s2 = chk.length() > 0 ? chk.getJSONObject(0).optJSONObject("schedule") : null;
+            JSONArray cb = s2 == null ? null : s2.optJSONArray("blocks");
+            JSONArray want = cleaned.optJSONArray("blocks");
+            if (cb == null || want == null || cb.length() != want.length()) {
+                return "已写回但回读块数对不上";
+            }
+            return null;
+        } catch (Supa.Err e) {
+            if (e.network) return "离线，云端日程里的非今天块还没清";
+            return "清理云端日程失败（" + e.status + "）";
+        } catch (Exception e) {
+            return "清理云端日程失败：" + e.getMessage();
+        }
+    }
+
+    /** 本地日程缓存的同口径清理（同步执行，不发网络）；有块被摘返回 true。 */
+    public static boolean purgeNotTodayBlocksLocal(Context c, TaskStore store) {
+        try {
+            String runningId = TimerState.isRunning(c) ? TimerState.taskId(c) : null;
+            JSONObject cleaned = TodayScope.purgeNotOnDay(SyncManager.latestSchedule(c),
+                    tasksById(store), runningId);
+            if (cleaned == null) return false;
+            cleaned.put("updatedAtMs", System.currentTimeMillis());
+            cleaned.put("updatedBy", "KnowDo App（清理非今天的自动块）");
+            SyncManager.cacheSchedule(c, cleaned);
+            return true;
+        } catch (Exception e) {
+            ErrorReporter.report(c, Strings.en() ? "Schedule cleanup" : "日程清理", 0,
+                    ErrorReporter.summarize(e));
+            return false;
+        }
+    }
+
+    private static java.util.Map<String, TaskItem> tasksById(TaskStore store) {
+        java.util.Map<String, TaskItem> m = new java.util.HashMap<>();
+        if (store != null) for (TaskItem t : store.tasks) if (t.id != null) m.put(t.id, t);
+        return m;
+    }
+
+    /**
      * 日历页把任务拖进日历（Supabase 模式下的 schedule 唯一写入口之二，纪律与桥时代一致）：
      * 读云端最新 user_state → 只往 blocks 加这一块 → upsert → 回读校验。
      * 云端还没有今天的日程时，就地为今天新建一份只含这一块的日程（拖入即是给今天排）。
