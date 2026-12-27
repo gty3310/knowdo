@@ -167,7 +167,7 @@ public final class Supa {
 
     /** upsert 一批行（onConflict 指定冲突列），返回服务端 representation（拿回 updated_at）。 */
     public static JSONArray restUpsert(Context c, String table, String onConflict, JSONArray rows) throws Exception {
-        Resp r = rest(c, "POST", table + "?on_conflict=" + onConflict, rows,
+        Resp r = rest(c, "POST", table + "?on_conflict=" + onConflict + liteSelect(table), rows,
                 "resolution=merge-duplicates,return=representation");
         if (r.status >= 400) throw new Err(r.status, r.body);
         return r.body.trim().isEmpty() ? new JSONArray() : r.jsonArr();
@@ -180,9 +180,25 @@ public final class Supa {
         return restUpsert(c, table, onConflict, arr);
     }
 
+    /**
+     * 写回时服务端回传哪些列（省流量）：PostgREST 的 return=representation 默认
+     * 回传整行——user_state 一行连同不再使用的旧列有数百 KB，每写一次就整行
+     * 下行一次。这两张表的调用方只用回传的 id/user_id 与 updated_at（对齐时间戳、
+     * 判断服务端是否自动更新 updated_at），故只回传这几列；其它表照旧整行。
+     */
+    static String liteSelect(String table) {
+        if ("user_state".equals(table)) return "&select=user_id,updated_at";
+        if ("tasks".equals(table)) return "&select=id,updated_at";
+        return "";
+    }
+
     /** PATCH 部分列（字段级更新，只动 body 里给的列），返回服务端 representation。 */
     public static JSONArray restPatch(Context c, String path, JSONObject body) throws Exception {
-        Resp r = rest(c, "PATCH", path, body, "return=representation");
+        String table = path.contains("?") ? path.substring(0, path.indexOf('?')) : path;
+        String sel = liteSelect(table);
+        String p = sel.isEmpty() || path.contains("select=") ? path
+                : path + (path.contains("?") ? sel : "?" + sel.substring(1));
+        Resp r = rest(c, "PATCH", p, body, "return=representation");
         if (r.status >= 400) throw new Err(r.status, r.body);
         return r.body.trim().isEmpty() ? new JSONArray() : r.jsonArr();
     }

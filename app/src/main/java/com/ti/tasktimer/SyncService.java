@@ -13,10 +13,14 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 
 /**
- * 实时同步服务：前台服务（低打扰常驻通知），持有 Supabase Realtime 推送连接，
- * 并每 30 秒跑一次全量对账兜底（SbSync.syncNow：漏掉的变更、autoStart 立即
- * 开始、计时状态跨设备镜像都在对账里收敛）。云端有更新 → 发广播让主界面刷新。
- * （v1.26.0：本服务原有的 Drive 桥 30 秒轮询支路随桥整套移除，只剩 Supabase。）
+ * 实时同步服务：前台服务（低打扰常驻通知），持有 Supabase Realtime 推送连接。
+ * 云端改动平时靠推送即时到达；对账（SbSync.syncNow）只做兜底——推送连着时
+ * 15 分钟一次、断开时 3 分钟一次、推送（重）连上时补一次（节奏见
+ * SyncThrottle.reconcileDue）。心跳仍是 30 秒：保推送连接、照片补传、睡眠重试。
+ * 云端有更新 → 发广播让主界面刷新。
+ * （v1.26.0：本服务原有的 Drive 桥 30 秒轮询支路随桥整套移除，只剩 Supabase。
+ * 2026-12-28：原先每 30 秒整份对账一次，一天约 1.5GB 出流量，超了 Supabase
+ * 免费额度，改为上述兜底节奏。）
  */
 public class SyncService extends Service {
     public static final String ACTION_SYNC_UPDATED = "com.ti.tasktimer.SYNC_UPDATED";
@@ -42,7 +46,7 @@ public class SyncService extends Service {
     public void onCreate() {
         super.onCreate();
         createChannel();
-        startForeground(NOTIF_ID, buildNotification("Supabase 实时同步中：云端推送 + 每 30 秒对账"));
+        startForeground(NOTIF_ID, buildNotification("Supabase 实时同步中：云端推送 + 定时对账"));
         thread = new HandlerThread("knowdo-sync");
         thread.start();
         handler = new Handler(thread.getLooper());
@@ -67,7 +71,10 @@ public class SyncService extends Service {
 
     private void tick() {
         SupaRealtime.ensure(this, rtListener);
-        sbReconcile(null);
+        if (SyncThrottle.reconcileDue(System.currentTimeMillis(), SbSync.lastSyncAt(this),
+                lastAttemptAt, SupaRealtime.isJoined())) {
+            sbReconcile(null);
+        }
         // 「知」照片补传（issue #25）：独立 try/catch，照片异常绝不打断上面的对账；
         // 队列为空时 ZhiPhotos 内部零网络直接返回
         try { ZhiPhotos.flushIfPending(this); } catch (Exception ignored) { }
@@ -77,6 +84,8 @@ public class SyncService extends Service {
 
     // ---------------- Realtime 推送 + 30 秒对账 ----------------
     private boolean sbFirst = true;
+    /** 本服务最近一次发起对账的时间（只在 handler 线程读写）。 */
+    private long lastAttemptAt = 0;
 
     private final SupaRealtime.Listener rtListener = new SupaRealtime.Listener() {
         @Override public void onTaskRow(org.json.JSONObject record, String type) {
@@ -101,6 +110,7 @@ public class SyncService extends Service {
         @Override public void onJoined() {
             // (重)连成功：跑一次全量对账，补上断线期间漏掉的变更/autoStart/计时状态
             if (handler != null) handler.post(() -> {
+                if (!SyncThrottle.reconcileOnJoin(System.currentTimeMillis(), SbSync.lastSyncAt(SyncService.this))) return;
                 try { sbReconcile("实时推送已连接"); } catch (Exception ignored) { }
             });
             // 断线期间新版信号同样到不了：重连成功顺手补查一次更新（内部 15 分钟节流，v1.45.0）
@@ -109,6 +119,7 @@ public class SyncService extends Service {
     };
 
     private void sbReconcile(String note) {
+        lastAttemptAt = System.currentTimeMillis();
         TaskStore store = new TaskStore(this);
         String result = SbSync.syncNow(this, store);
         if ("同步中…".equals(result)) return;

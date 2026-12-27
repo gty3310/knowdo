@@ -39,6 +39,9 @@ public final class SbSync {
 
     static boolean isSyncing() { return SYNCING.get(); }
 
+    /** 最近一次同步成功完成的时间（任何入口触发的都算），0＝从没成功过。 */
+    static long lastSyncAt(Context c) { return prefs(c).getLong("last_sync_at", 0); }
+
     // ---------------- 状态行 ----------------
     public static String statusText(Context c, TaskStore store) {
         if (!Supa.isLoggedIn(c)) return "Supabase：未登录（点「账号」登录）";
@@ -108,13 +111,28 @@ public final class SbSync {
         boolean hasEndTier = probeEndTierCol(c);
         boolean hasNoGuard = probeNoGuardCol(c);
 
-        // 1) 拉云端任务全量
+        // 1) 拉云端任务：整份或只拉改动部分（省流量，2026-12-28）。
+        //    增量只在确认服务端每次修改都自动更新 updated_at 之后才启用，每天至少整份一次，
+        //    判定见 SyncThrottle.needFullTasks；增量模式下没拉到的行以本机签名（上次已知
+        //    云端时间）代替云端快照，推送判断与签名语义保持不变。
+        long now0 = System.currentTimeMillis();
+        Map<String, Long> sigBefore = loadSig(c);
+        boolean fullPull = SyncThrottle.needFullTasks(serverBumps(c), bumpsConfirmedAt(c),
+                prefs(c).getLong("tasks_cursor_" + uid, 0),
+                prefs(c).getLong("tasks_full_at_" + uid, 0), sigBefore.isEmpty(), now0);
         Map<String, TaskItem> remote = new HashMap<>();
         Map<String, Long> remoteMs = new HashMap<>();
-        pullTasks(c, store, remote, remoteMs);
+        long seenMax = pullTasks(c, store, remote, remoteMs,
+                fullPull ? null : SyncThrottle.sinceIso(prefs(c).getLong("tasks_cursor_" + uid, 0)));
+        if (!fullPull) {
+            Map<String, Long> base = new HashMap<>(sigBefore);
+            base.putAll(remoteMs);
+            remoteMs = base;
+        }
 
         // 2) 首次登录且云端为空 → 播种：本机全量 upsert 成本人数据，再拉一次拿权威快照
-        if (remote.isEmpty() && !prefs(c).getBoolean("seeded_" + uid, false)) {
+        //    （只在整份拉取时判断：增量拉到零行是常态，不代表云端为空）
+        if (fullPull && remote.isEmpty() && !prefs(c).getBoolean("seeded_" + uid, false)) {
             if (!store.tasks.isEmpty()) {
                 JSONArray payload = new JSONArray();
                 for (TaskItem t : store.tasks) payload.put(SbMapper.toRow(t, uid, hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription, hasEndTier, hasNoGuard));
@@ -128,7 +146,7 @@ public final class SbSync {
             prefs(c).edit().putBoolean("seeded_" + uid, true).apply();
             remote.clear();
             remoteMs.clear();
-            pullTasks(c, store, remote, remoteMs);
+            seenMax = pullTasks(c, store, remote, remoteMs, null);
         }
 
         // 3) 合并（新者胜、墓碑参与）→ 本地落盘
@@ -184,6 +202,18 @@ public final class SbSync {
             }
         }
         saveSig(c, remoteMs);
+        // 增量游标：只记服务端时间（本轮拉到的最大 updated_at），只进不退
+        {
+            SharedPreferences.Editor ed = prefs(c).edit();
+            long cur = prefs(c).getLong("tasks_cursor_" + uid, 0);
+            if (fullPull) {
+                ed.putLong("tasks_cursor_" + uid, seenMax);
+                ed.putLong("tasks_full_at_" + uid, now0);
+            } else if (seenMax > cur) {
+                ed.putLong("tasks_cursor_" + uid, seenMax);
+            }
+            ed.apply();
+        }
         // note 基线随收敛推进（F5）：本轮推上云的以推送值为准（服务端即将持有
         // 它），没推的以拉取时的云端原文为准——基线永远是「已知的云端 note」，
         // 本地独有的追加留在本地 note 里、靠前缀规则在下轮合并中继续存活
@@ -191,11 +221,10 @@ public final class SbSync {
             Set<String> pushedIds = new HashSet<>();
             for (TaskItem t : toPush) pushedIds.add(t.id);
             for (Map.Entry<String, TaskItem> e : merged.entrySet()) {
-                if (pushedIds.contains(e.getKey()) || !remoteNotes.containsKey(e.getKey())) {
-                    noteBase.put(e.getKey(), nz(e.getValue().note));
-                } else {
-                    noteBase.put(e.getKey(), remoteNotes.get(e.getKey()));
-                }
+                String id = e.getKey();
+                noteBase.put(id, SyncThrottle.nextNoteBase(pushedIds.contains(id),
+                        remoteNotes.containsKey(id), nz(e.getValue().note),
+                        remoteNotes.get(id), noteBase.get(id)));
             }
             saveNoteBase(c, noteBase);
         }
@@ -225,14 +254,64 @@ public final class SbSync {
         return "Supabase 同步完成：共 " + visible + " 个任务（" + TaskItem.nowIso() + "）";
     }
 
-    private static void pullTasks(Context c, TaskStore store,
-                                  Map<String, TaskItem> remote, Map<String, Long> remoteMs) throws Exception {
-        JSONArray rows = Supa.restGet(c, "tasks?select=*");
+    /**
+     * 拉云端任务。sinceIso 为 null＝整份；否则只拉 updated_at 晚于它的行（增量）。
+     * 返回本次拉到的最大服务端 updated_at（毫秒，没有行时返回 0）。
+     */
+    private static long pullTasks(Context c, TaskStore store,
+                                  Map<String, TaskItem> remote, Map<String, Long> remoteMs,
+                                  String sinceIso) throws Exception {
+        String path = sinceIso == null ? "tasks?select=*"
+                : "tasks?select=*&updated_at=gt." + sinceIso;
+        JSONArray rows = Supa.restGet(c, path);
+        long max = 0;
         for (int i = 0; i < rows.length(); i++) {
             JSONObject row = rows.getJSONObject(i);
             TaskItem t = SbMapper.fromRow(row, store.byId(row.optString("id", "")));
             remote.put(t.id, t);
             remoteMs.put(t.id, t.updatedAtMs);
+            long srv = SbMapper.parseIsoMs(row.optString("updated_at", ""));
+            if (srv > max) max = srv;
+        }
+        return max;
+    }
+
+    // ---------------- 服务端是否自动更新 updated_at（省流量的前提） ----------------
+    /**
+     * 增量拉取与 user_state 本地副本都依赖「服务端每次修改都自动更新 updated_at」
+     * （数据库触发器，见 docs/migrations/2026-12-28-auto-updated-at.sql）。App 不假设它
+     * 存在：每次写 user_state 后比较写前写后的 updated_at（SyncThrottle.observeServerBump），
+     * 变新了才记为已确认；某次没变（触发器被拿掉等）立即撤销确认，回到整份拉取。
+     */
+    static boolean serverBumps(Context c) {
+        return prefs(c).getBoolean("srv_bumps_" + Supa.userId(c), false);
+    }
+
+    private static long bumpsConfirmedAt(Context c) {
+        return prefs(c).getLong("srv_bumps_at_" + Supa.userId(c), 0);
+    }
+
+    private static void noteServerBump(Context c, String beforeIso, JSONArray back) {
+        try {
+            if (back == null || back.length() == 0) return;
+            long before = SbMapper.parseIsoMs(beforeIso);
+            long after = SbMapper.parseIsoMs(back.getJSONObject(0).optString("updated_at", ""));
+            Boolean v = SyncThrottle.observeServerBump(before, after);
+            if (v == null) return;
+            String uid = Supa.userId(c);
+            boolean was = serverBumps(c);
+            if (v && !was) {
+                prefs(c).edit().putBoolean("srv_bumps_" + uid, true)
+                        .putLong("srv_bumps_at_" + uid, System.currentTimeMillis()).apply();
+                TimerState.logEvent(c, "同步：云端已自动更新修改时间，开始只拉改动部分");
+            } else if (!v && was) {
+                prefs(c).edit().putBoolean("srv_bumps_" + uid, false)
+                        .remove("srv_bumps_at_" + uid).apply();
+                UserStateCache.clear(c, uid);
+                TimerState.logEvent(c, "同步：云端没有自动更新修改时间，改回整份同步");
+            }
+        } catch (Exception e) {
+            android.util.Log.w("SbSync", "noteServerBump failed", e);
         }
     }
 
@@ -288,9 +367,42 @@ public final class SbSync {
 
     private static String userStateUrl() { return "user_state?select=" + USER_STATE_COLS; }
 
+    /**
+     * 日程写入口（拖拽改块/拖入新块/自动排程/提案落盘/快速重排/撤销）读与回读
+     * 只需要 schedule 一列：原先走 userStateUrl() 整份 23 列，每写一次日程就把
+     * 习惯/守卫记录/自查等大列白拉两遍，只换成单列，语义不变。
+     */
+    private static final String SCHEDULE_URL = "user_state?select=schedule";
+
     private static void syncUserState(Context c, String uid) throws Exception {
-        JSONArray us = Supa.restGet(c, userStateUrl());
-        JSONObject urow = us.length() > 0 ? us.getJSONObject(0) : null;
+        // 省流量（2026-12-28）：服务端 updated_at 与本机副本一字不差就用副本，不整份重拉；
+        // 判定见 SyncThrottle.userStateCacheUsable，副本见 UserStateCache
+        long nowUs = System.currentTimeMillis();
+        boolean bumps = serverBumps(c);
+        UserStateCache.Entry cache = bumps ? UserStateCache.load(c, uid) : null;
+        boolean fromCache = false;
+        if (cache != null) {
+            JSONArray t = Supa.restGet(c, "user_state?select=updated_at");
+            String srv = t.length() > 0 ? t.getJSONObject(0).optString("updated_at", "") : "";
+            fromCache = SyncThrottle.userStateCacheUsable(true, cache.updatedAt, srv, cache.savedAt, nowUs);
+        }
+        JSONObject urow;
+        if (fromCache) {
+            urow = new JSONObject(cache.main.toString());
+        } else {
+            JSONArray us = Supa.restGet(c, userStateUrl());
+            urow = us.length() > 0 ? us.getJSONObject(0) : null;
+            cache = null;
+            if (bumps && urow != null && !urow.optString("updated_at", "").isEmpty()) {
+                cache = new UserStateCache.Entry();
+                cache.updatedAt = urow.optString("updated_at", "");
+                cache.savedAt = nowUs;
+                cache.main = new JSONObject(urow.toString());
+            }
+        }
+        final UserStateCache.Entry usCache = cache;
+        final boolean usFromCache = fromCache;
+        String urowUpdatedAt = urow == null ? "" : urow.optString("updated_at", "");
         JSONObject write = new JSONObject();
         write.put("user_id", uid);
         boolean needWrite = false;
@@ -522,7 +634,7 @@ public final class SbSync {
                 // 并集（本机优先），合并结果变了先落本地、与云端不同才回写。
                 JSONObject remoteHealth = null;
                 try {
-                    JSONArray hArr = Supa.restGet(c, "user_state?select=health_data");
+                    JSONArray hArr = usColumn(c, usCache, usFromCache, "health_data");
                     if (hArr.length() > 0 && !hArr.getJSONObject(0).isNull("health_data")) {
                         remoteHealth = hArr.getJSONObject(0).optJSONObject("health_data");
                     }
@@ -550,7 +662,7 @@ public final class SbSync {
                 // 非任务行与顺序，绝不碰任务行。
                 JSONObject remoteDoc = null;
                 try {
-                    JSONArray dArr = Supa.restGet(c, "user_state?select=act_doc");
+                    JSONArray dArr = usColumn(c, usCache, usFromCache, "act_doc");
                     if (dArr.length() > 0 && !dArr.getJSONObject(0).isNull("act_doc")) {
                         remoteDoc = dArr.getJSONObject(0).optJSONObject("act_doc");
                     }
@@ -650,7 +762,7 @@ public final class SbSync {
             JSONObject remoteXp = null;
             boolean fetched = false;
             try {
-                JSONArray xArr = Supa.restGet(c, "user_state?select=xinfa_prefs");
+                JSONArray xArr = usColumn(c, usCache, usFromCache, "xinfa_prefs");
                 fetched = true;
                 if (xArr.length() > 0 && !xArr.getJSONObject(0).isNull("xinfa_prefs")) {
                     remoteXp = xArr.getJSONObject(0).optJSONObject("xinfa_prefs");
@@ -673,7 +785,7 @@ public final class SbSync {
             JSONObject remoteEp = null;
             boolean fetchedEp = false;
             try {
-                JSONArray eArr = Supa.restGet(c, "user_state?select=end_prefs");
+                JSONArray eArr = usColumn(c, usCache, usFromCache, "end_prefs");
                 fetchedEp = true;
                 if (eArr.length() > 0 && !eArr.getJSONObject(0).isNull("end_prefs")) {
                     remoteEp = eArr.getJSONObject(0).optJSONObject("end_prefs");
@@ -696,10 +808,34 @@ public final class SbSync {
             write.put("timer_state", pendingTimer);
             needWrite = true;
         }
+        if (usCache != null) UserStateCache.save(c, uid, usCache);
         if (needWrite) {
-            Supa.restUpsertOne(c, "user_state", "user_id", write);
+            JSONArray back = Supa.restUpsertOne(c, "user_state", "user_id", write);
             if (pendingTimer != null) SbTimerSync.clearPending(c, pendingTimer.optLong("updated_at", 0));
+            // 写后看服务端有没有自动更新 updated_at（增量拉取与本机副本的前提）
+            noteServerBump(c, urowUpdatedAt, back);
         }
+    }
+
+    /**
+     * 单独拉的 user_state 列（health_data/act_doc/xinfa_prefs/end_prefs）：本轮用副本时从
+     * 副本取，副本里没有就照旧向服务端拉一次并记进副本。返回与原来 restGet 一样的形状
+     * （零或一行、只含这一列），调用方的合并代码一字不改。
+     */
+    private static JSONArray usColumn(Context c, UserStateCache.Entry cache, boolean fromCache,
+                                      String col) throws Exception {
+        if (cache != null && fromCache && cache.cols.has(col)) {
+            JSONArray a = new JSONArray();
+            JSONObject row = cache.cols.optJSONObject(col);
+            if (row != null) a.put(new JSONObject(row.toString()));
+            return a;
+        }
+        JSONArray a = Supa.restGet(c, "user_state?select=" + col);
+        if (cache != null) {
+            cache.cols.put(col, a.length() > 0 ? new JSONObject(a.getJSONObject(0).toString())
+                    : JSONObject.NULL);
+        }
+        return a;
     }
 
     /**
@@ -950,7 +1086,7 @@ public final class SbSync {
                                              String newStart, String newEnd) {
         if (!Supa.isLoggedIn(c)) return "未登录 Supabase，无法保存新时间";
         try {
-            JSONArray us = Supa.restGet(c, userStateUrl());
+            JSONArray us = Supa.restGet(c, SCHEDULE_URL);
             if (us.length() == 0) return "云端还没有日程";
             JSONObject sch = us.getJSONObject(0).optJSONObject("schedule");
             if (sch == null) return "云端现在没有日程";
@@ -979,7 +1115,7 @@ public final class SbSync {
             write.put("schedule", sch);
             Supa.restUpsertOne(c, "user_state", "user_id", write);
             // 回读校验
-            JSONArray chk = Supa.restGet(c, userStateUrl());
+            JSONArray chk = Supa.restGet(c, SCHEDULE_URL);
             boolean ok = false;
             if (chk.length() > 0) {
                 JSONObject s2 = chk.getJSONObject(0).optJSONObject("schedule");
@@ -1010,7 +1146,7 @@ public final class SbSync {
     public static String removeTaskBlocksToday(Context c, String taskId, String updatedBy) {
         if (!Supa.isLoggedIn(c)) return "未登录 Supabase，删块未上云";
         try {
-            JSONArray us = Supa.restGet(c, userStateUrl());
+            JSONArray us = Supa.restGet(c, SCHEDULE_URL);
             if (us.length() == 0) return null;
             JSONObject sch = us.getJSONObject(0).optJSONObject("schedule");
             if (sch == null) return null;
@@ -1034,7 +1170,7 @@ public final class SbSync {
             write.put("user_id", Supa.userId(c));
             write.put("schedule", sch);
             Supa.restUpsertOne(c, "user_state", "user_id", write);
-            JSONArray chk = Supa.restGet(c, userStateUrl());
+            JSONArray chk = Supa.restGet(c, SCHEDULE_URL);
             if (chk.length() > 0) {
                 JSONObject s2 = chk.getJSONObject(0).optJSONObject("schedule");
                 JSONArray cb = s2 == null ? null : s2.optJSONArray("blocks");
@@ -1127,7 +1263,7 @@ public final class SbSync {
     public static String addScheduleBlock(Context c, String taskId, String newStart, String newEnd) {
         if (!Supa.isLoggedIn(c)) return "未登录 Supabase，无法保存计划块";
         try {
-            JSONArray us = Supa.restGet(c, userStateUrl());
+            JSONArray us = Supa.restGet(c, SCHEDULE_URL);
             JSONObject sch = null;
             if (us.length() > 0) sch = us.getJSONObject(0).optJSONObject("schedule");
             if (sch == null || !TaskItem.today().equals(sch.optString("date", ""))) {
@@ -1151,7 +1287,7 @@ public final class SbSync {
             write.put("schedule", sch);
             Supa.restUpsertOne(c, "user_state", "user_id", write);
             // 回读校验：新块确实已在云端
-            JSONArray chk = Supa.restGet(c, userStateUrl());
+            JSONArray chk = Supa.restGet(c, SCHEDULE_URL);
             boolean ok = false;
             if (chk.length() > 0) {
                 JSONObject s2 = chk.getJSONObject(0).optJSONObject("schedule");
@@ -1192,7 +1328,7 @@ public final class SbSync {
                 logicToday, blocked);
         if (!Supa.isLoggedIn(c)) return fallback;
         try {
-            JSONArray us = Supa.restGet(c, userStateUrl());
+            JSONArray us = Supa.restGet(c, SCHEDULE_URL);
             JSONObject sch = us.length() > 0 ? us.getJSONObject(0).optJSONObject("schedule") : null;
             List<LocalAutoScheduler.Block> base = LocalAutoScheduler.blocksOf(sch, today);
             LocalAutoScheduler.Plan plan = LocalAutoScheduler.plan(cands, base, nowMin,
@@ -1230,7 +1366,7 @@ public final class SbSync {
         if (!Supa.isLoggedIn(c)) return "未登录 Supabase，无法保存排程";
         String today = TaskItem.today();
         try {
-            JSONArray us = Supa.restGet(c, userStateUrl());
+            JSONArray us = Supa.restGet(c, SCHEDULE_URL);
             JSONObject sch = us.length() > 0 ? us.getJSONObject(0).optJSONObject("schedule") : null;
             List<LocalAutoScheduler.Block> base = LocalAutoScheduler.blocksOf(sch, today);
             List<LocalAutoScheduler.Block> merged = LocalAutoScheduler.mergeProposal(
@@ -1243,7 +1379,7 @@ public final class SbSync {
             write.put("user_id", Supa.userId(c));
             write.put("schedule", nsch);
             Supa.restUpsertOne(c, "user_state", "user_id", write);
-            JSONArray chk = Supa.restGet(c, userStateUrl());
+            JSONArray chk = Supa.restGet(c, SCHEDULE_URL);
             List<LocalAutoScheduler.Block> got = chk.length() > 0
                     ? LocalAutoScheduler.blocksOf(chk.getJSONObject(0).optJSONObject("schedule"), today)
                     : new ArrayList<>();
@@ -1277,7 +1413,7 @@ public final class SbSync {
             return o;
         }
         try {
-            JSONArray us = Supa.restGet(c, userStateUrl());
+            JSONArray us = Supa.restGet(c, SCHEDULE_URL);
             JSONObject sch = us.length() > 0 ? us.getJSONObject(0).optJSONObject("schedule") : null;
             o.previousSchedule = sch;
             List<LocalAutoScheduler.Block> base = LocalAutoScheduler.blocksOf(sch, today);
@@ -1298,7 +1434,7 @@ public final class SbSync {
             write.put("user_id", Supa.userId(c));
             write.put("schedule", nsch);
             Supa.restUpsertOne(c, "user_state", "user_id", write);
-            JSONArray chk = Supa.restGet(c, userStateUrl());
+            JSONArray chk = Supa.restGet(c, SCHEDULE_URL);
             List<LocalAutoScheduler.Block> got = chk.length() > 0
                     ? LocalAutoScheduler.blocksOf(chk.getJSONObject(0).optJSONObject("schedule"), today)
                     : new ArrayList<>();
@@ -1703,85 +1839,105 @@ public final class SbSync {
 
     /** 服务端有没有 deadline_time / actual_minutes 两列（每次全量同步探一次，开销一行 limit=0）。 */
     private static boolean probeExtraCols(Context c) {
-        boolean has = false;
-        try {
-            Supa.restGet(c, "tasks?select=deadline_time&limit=0");
-            has = true;
-        } catch (Exception ignored) { }
+        boolean has = probeCached(c, "tasks?select=deadline_time&limit=0");
         prefs(c).edit().putBoolean("has_extra", has).apply();
         return has;
     }
 
     /** 服务端有没有闹钟两列 alarm_at / alarm_on_timer_end（v1.9.0，与附加列同法探测）。 */
     private static boolean probeAlarmCols(Context c) {
-        boolean has = false;
-        try {
-            Supa.restGet(c, "tasks?select=alarm_at&limit=0");
-            has = true;
-        } catch (Exception ignored) { }
+        boolean has = probeCached(c, "tasks?select=alarm_at&limit=0");
         prefs(c).edit().putBoolean("has_alarm", has).apply();
         return has;
     }
 
     /** user_state 有没有某列（v1.12.0 的 aspiration / self_checks 用，与附加列同法探测）。 */
     private static boolean probeUserStateCol(Context c, String col) {
+        return probeCached(c, "user_state?select=" + col + "&limit=0");
+    }
+
+    /**
+     * 列探测按 App 版本缓存（2026-12-28，省流量）：原先每轮同步约 28 次 limit=0 探测，
+     * 每小时上千次请求。列在＝24 小时内不再探；服务端明确说列不存在＝1 小时后再探；
+     * 换 App 版本全部重探（新列随新版上线）。判定见 SyncThrottle.probeCacheValid。
+     * 网络、登录过期等其它错误不缓存，按旧口径当作「没有」返回（本轮主拉取多半也会失败）。
+     */
+    private static boolean probeCached(Context c, String path) {
         try {
-            Supa.restGet(c, "user_state?select=" + col + "&limit=0");
-            return true;
-        } catch (Exception ignored) { return false; }
+            return probeCachedStrict(c, path);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /** 同上，但网络等非「列不存在」错误向上抛（no_guard 的严格口径）。 */
+    private static boolean probeCachedStrict(Context c, String path) throws Exception {
+        SharedPreferences sp = prefs(c);
+        String k = "probe|" + path;
+        int vc = appVersionCode(c);
+        long now = System.currentTimeMillis();
+        if (sp.contains(k) && SyncThrottle.probeCacheValid(sp.getBoolean(k, false),
+                sp.getLong(k + "|at", 0), sp.getInt(k + "|vc", -1), vc, now)) {
+            return sp.getBoolean(k, false);
+        }
+        boolean present;
+        try {
+            Supa.restGet(c, path);
+            present = true;
+        } catch (Supa.Err e) {
+            if (!SyncThrottle.isMissingColumn(e.network, e.status, e.getMessage())) throw e;
+            present = false;
+        }
+        sp.edit().putBoolean(k, present).putLong(k + "|at", now).putInt(k + "|vc", vc).apply();
+        return present;
+    }
+
+    private static volatile int sVersionCode = -1;
+
+    private static int appVersionCode(Context c) {
+        int v = sVersionCode;
+        if (v >= 0) return v;
+        try {
+            android.content.pm.PackageInfo pi = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+            v = android.os.Build.VERSION.SDK_INT >= 28 ? (int) pi.getLongVersionCode() : pi.versionCode;
+        } catch (Exception e) {
+            v = 0;
+        }
+        sVersionCode = v;
+        return v;
     }
 
     /** 服务端有没有任务级 alarm 模式列 alarm_mode（v1.20.0，与附加列同法探测）。 */
     private static boolean probeAlarmModeCol(Context c) {
-        boolean has = false;
-        try {
-            Supa.restGet(c, "tasks?select=alarm_mode&limit=0");
-            has = true;
-        } catch (Exception ignored) { }
+        boolean has = probeCached(c, "tasks?select=alarm_mode&limit=0");
         prefs(c).edit().putBoolean("has_alarm_mode", has).apply();
         return has;
     }
 
     /** 服务端有没有谁来做两列 assignee / ai_state（v1.74.0，与附加列同法探测）。 */
     private static boolean probeAiCols(Context c) {
-        boolean has = false;
-        try {
-            Supa.restGet(c, "tasks?select=assignee,ai_state&limit=0");
-            has = true;
-        } catch (Exception ignored) { }
+        boolean has = probeCached(c, "tasks?select=assignee,ai_state&limit=0");
         prefs(c).edit().putBoolean("has_ai_cols", has).apply();
         return has;
     }
 
     /** 服务端有没有跳过日期列 skipped_dates（v1.79.0，与附加列同法探测）。 */
     private static boolean probeSkipCol(Context c) {
-        boolean has = false;
-        try {
-            Supa.restGet(c, "tasks?select=skipped_dates&limit=0");
-            has = true;
-        } catch (Exception ignored) { }
+        boolean has = probeCached(c, "tasks?select=skipped_dates&limit=0");
         prefs(c).edit().putBoolean("has_skip_col", has).apply();
         return has;
     }
 
     /** 服务端有没有每周重复列 repeat_weekdays。列尚未上线时不写入，本机值由 fromRow 保全。 */
     private static boolean probeWeekdaysCol(Context c) {
-        boolean has = false;
-        try {
-            Supa.restGet(c, "tasks?select=repeat_weekdays&limit=0");
-            has = true;
-        } catch (Exception ignored) { }
+        boolean has = probeCached(c, "tasks?select=repeat_weekdays&limit=0");
         prefs(c).edit().putBoolean("has_repeat_weekdays", has).apply();
         return has;
     }
 
     /** 服务端有没有任务说明列 description。列尚未上线时不写入，本机值由 fromRow 保全。 */
     private static boolean probeDescriptionCol(Context c) {
-        boolean has = false;
-        try {
-            Supa.restGet(c, "tasks?select=description&limit=0");
-            has = true;
-        } catch (Exception ignored) { }
+        boolean has = probeCached(c, "tasks?select=description&limit=0");
         prefs(c).edit().putBoolean("has_description", has).apply();
         return has;
     }
@@ -1789,11 +1945,7 @@ public final class SbSync {
 
     /** 服务端有没有结束难度列 end_tier（issue #24）。列尚未上线时不写入，本机值由 fromRow 保全。 */
     private static boolean probeEndTierCol(Context c) {
-        boolean has = false;
-        try {
-            Supa.restGet(c, "tasks?select=end_tier&limit=0");
-            has = true;
-        } catch (Exception ignored) { }
+        boolean has = probeCached(c, "tasks?select=end_tier&limit=0");
         prefs(c).edit().putBoolean("has_end_tier", has).apply();
         return has;
     }
@@ -1806,22 +1958,9 @@ public final class SbSync {
      * 云端旧值会以同一时间戳回来，跨端改同行时可能出现时间戳错乱。
      */
     private static boolean probeNoGuardCol(Context c) throws Exception {
-        try {
-            Supa.restGet(c, "tasks?select=no_guard&limit=0");
-        } catch (Exception e) {
-            if (e instanceof Supa.Err) {
-                Supa.Err err = (Supa.Err) e;
-                String body = err.getMessage() == null ? "" : err.getMessage();
-                if (!err.network && err.status == 400
-                        && (body.contains("42703") || body.contains("PGRST204"))) {
-                    prefs(c).edit().putBoolean("has_no_guard", false).apply();
-                    return false;
-                }
-            }
-            throw e;
-        }
-        prefs(c).edit().putBoolean("has_no_guard", true).apply();
-        return true;
+        boolean has = probeCachedStrict(c, "tasks?select=no_guard&limit=0");
+        prefs(c).edit().putBoolean("has_no_guard", has).apply();
+        return has;
     }
 
     /**
@@ -1861,11 +2000,7 @@ public final class SbSync {
 
     /** 服务端有没有子任务列 subtasks（jsonb，v1.11.0，与附加列同法探测）。 */
     private static boolean probeSubtaskCols(Context c) {
-        boolean has = false;
-        try {
-            Supa.restGet(c, "tasks?select=subtasks&limit=0");
-            has = true;
-        } catch (Exception ignored) { }
+        boolean has = probeCached(c, "tasks?select=subtasks&limit=0");
         prefs(c).edit().putBoolean("has_subtasks", has).apply();
         return has;
     }
