@@ -157,4 +157,13 @@ public class TodayScopeTest {
         assertNull(TodayScope.purgeNotOnDay(sch, m, null));
         assertNull(TodayScope.purgeNotOnDay(null, m, null));
     }
+
+    // ---------- 凌晨换日缝（2026-12-28） ----------
+
+    @Test public void beforeDayStartOnlyWhenCalendarAhead() {
+        assertTrue(TodayScope.beforeDayStart("2026-12-28", "2026-12-27"));  // 0:15，逻辑日未换
+        assertFalse(TodayScope.beforeDayStart("2026-12-28", "2026-12-28")); // 4 点后
+        assertFalse(TodayScope.beforeDayStart(null, "2026-12-28"));
+        assertFalse(TodayScope.beforeDayStart("2026-12-28", null));
+    }
 }

@@ -1420,9 +1420,10 @@ public class MainActivity extends Activity {
     }
 
     /** 页头统计一行（行页改版，用户 2026-11-29 定案）：三数同行全口径——
-     * 必做还剩＝未完成必做所剩原时长（扣今日已用、不 ×1.5，DayAccount 主账）；
-     * 全部还剩＝全部未完成任务所剩原时长之和（跟随本页筛选、扣今日已用）；
-     * 今天还剩＝DayAccount.remainMin（现在到 22:30）。全部还剩 ×1.5 缓冲后
+     * 必做还剩＝今天组里未完成必做所剩原时长（扣今日已用、不 ×1.5）；
+     * 任务还剩（原「全部还剩」）＝今天组里全部未完成任务所剩原时长之和（跟随本页
+     * 筛选、扣今日已用）——两数 2026-12-28 起只算今天组（用户定），此前算全部任务；
+     * 今天还剩＝DayAccount.remainMin（现在到 22:30，凌晨换日缝里记 0）。任务还剩 ×1.5 缓冲后
      * 超过今天还剩 → 行尾挂朱砂小标「排超了」。原顶栏「必做·空」两数与卡片
      * 页头汇总两套口径至此收口：只此一处计算、一处渲染，两形态共用。
      * 签名没变不重设文本，避免每秒闪烁。 */
@@ -1430,20 +1431,26 @@ public class MainActivity extends Activity {
         if (headStatsView == null) return;
         String lt = listLogicToday != null ? listLogicToday : Rollover.logicalToday(this);
         DayAccount.Result a = DayAccount.compute(this, store, lt);
-        int unfinished = 0;
+        // 用户 2026-12-28 定：页头前两数只算今天组里的任务（与组内件数同一份在场判定
+        // groupPresence），不再把明天、以后、无截止的次要任务都加进来；今天还剩取
+        // DayAccount.remainMin（凌晨换日缝里记 0）
+        int unfinished = 0, mustLeft = 0;
         for (TaskItem t : new java.util.ArrayList<>(store.tasks)) { // 快照：同步线程会同时改任务表，直接遍历会 ConcurrentModificationException 崩进程
             if (t.deleted || t.isAi() || t.isDoneToday() || t.isSkippedOn(lt)) continue;
             if (!assigneeFilterMatch(t)) continue;
+            if (!groupPresence(t, lt)[ListGroups.TODAY]) continue;
             int usedToday = (int) (SessionLog.todayMsForTask(this, t.id) / 60000);
-            unfinished += Math.max(0, t.durationMinutes - usedToday);
+            int left = Math.max(0, t.durationMinutes - usedToday);
+            unfinished += left;
+            if ("must".equals(t.priority)) mustLeft += left;
         }
         boolean over = DayAccount.buffered(unfinished) > a.remainMin;
         boolean en = Strings.en();
-        String sig = a.mustRemainRawMin + "|" + unfinished + "|" + a.remainMin
+        String sig = mustLeft + "|" + unfinished + "|" + a.remainMin
                 + "|" + over + "|" + en;
         if (sig.equals(headStatsShown)) return;
         headStatsShown = sig;
-        String txt = Strings.actMustLeft() + fmtHM(a.mustRemainRawMin)
+        String txt = Strings.actMustLeft() + fmtHM(mustLeft)
                 + " · " + Strings.actAllLeft() + fmtHM(unfinished)
                 + " · " + Strings.actTodayLeft() + fmtHM(a.remainMin);
         if (over) {
@@ -2894,11 +2901,7 @@ public class MainActivity extends Activity {
         for (int g = 0; g < ListGroups.COUNT; g++) buckets.add(new ArrayList<>());
         final String lt = listLogicToday != null ? listLogicToday : Rollover.logicalToday(this);
         for (TaskItem t : listPageSorted()) {
-            boolean[] p = ListGroups.presence(
-                    t.isRecurring() ? null : t.deadline,
-                    t.isDaily(),
-                    t.isWeekly() ? t.repeatWeekdays : null,
-                    t.isDoneToday(), t.isSkippedOn(lt), todayBlockIds.contains(t.id), lt);
+            boolean[] p = groupPresence(t, lt);
             for (int g = 0; g < ListGroups.COUNT; g++) {
                 if (p[g]) buckets.get(g).add(t);
             }
@@ -3028,6 +3031,15 @@ public class MainActivity extends Activity {
         return t.deadline;
     }
 
+    /** 一件任务在行页四组里的在场（buildRows 分组与页头统计共用，口径只此一份）。 */
+    private boolean[] groupPresence(TaskItem t, String lt) {
+        return ListGroups.presence(
+                t.isRecurring() ? null : t.deadline,
+                t.isDaily(),
+                t.isWeekly() ? t.repeatWeekdays : null,
+                t.isDoneToday(), t.isSkippedOn(lt), todayBlockIds.contains(t.id), lt);
+    }
+
     /** 每轮 renderTable 刷新：逻辑今天＋今日日程块 id 集（只读本机 schedule，不写）。 */
     private void rebuildListMeta() {
         listLogicToday = Rollover.logicalToday(this);
@@ -3035,7 +3047,9 @@ public class MainActivity extends Activity {
         todayBlockRange.clear();
         try {
             org.json.JSONObject sch = SyncManager.latestSchedule(this);
-            if (sch == null || !TaskItem.today().equals(sch.optString("date", ""))) return;
+            // 凌晨换日缝（2026-12-28）：只认日期等于逻辑今天的日程——默认 0–4 点日历日已是
+            // 新一天、逻辑日还是前一天，那份新一天的日程不算今天，排在里面的任务留在明天组
+            if (sch == null || !listLogicToday.equals(sch.optString("date", ""))) return;
             org.json.JSONArray arr = sch.optJSONArray("blocks");
             if (arr == null) return;
             java.util.Map<String, Integer> bestByTask = new java.util.HashMap<>();

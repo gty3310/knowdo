@@ -1183,6 +1183,8 @@ public final class SbSync {
         String today = TaskItem.today();
         int nowMin = DayAccount.nowMinutes();
         String logicToday = Rollover.logicalToday(c);
+        // 凌晨换日缝（2026-12-28）：逻辑日还没换（默认 4 点前）不往日历上新一天的日程里自动排
+        if (TodayScope.beforeDayStart(today, logicToday)) return new LocalAutoScheduler.Plan();
         // v1.28.0 feature 9 硬约束：锁时段与睡眠段必须避开（本地缓存口径，离线也算数）
         List<int[]> blocked = DayAvail.blockedWall(c, logicToday);
         LocalAutoScheduler.Plan fallback = LocalAutoScheduler.plan(cands,
@@ -1268,6 +1270,12 @@ public final class SbSync {
             return o;
         }
         String today = TaskItem.today();
+        if (TodayScope.beforeDayStart(today, Rollover.logicalToday(c))) {
+            // 凌晨换日缝：逻辑日还没换，重排会把昨天的任务排进日历上新一天的日程
+            o.error = Strings.en() ? "It still counts as yesterday until the new day starts; try again then"
+                    : "新的一天还没开始（还算昨天），到点后再重排";
+            return o;
+        }
         try {
             JSONArray us = Supa.restGet(c, userStateUrl());
             JSONObject sch = us.length() > 0 ? us.getJSONObject(0).optJSONObject("schedule") : null;

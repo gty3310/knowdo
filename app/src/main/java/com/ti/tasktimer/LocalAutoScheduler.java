@@ -386,8 +386,10 @@ public final class LocalAutoScheduler {
     /** 用本地缓存的 schedule 现算一份计划（UI 点名行与触发短路判断用，不发网络）。
      *  v1.28.0 feature 9：同样避开锁时段与睡眠段，与落盘口径一致。 */
     public static Plan computeLocal(Context c, TaskStore store) {
-        List<Block> base = blocksOf(SyncManager.latestSchedule(c), TaskItem.today());
         String logicToday = Rollover.logicalToday(c);
+        // 凌晨换日缝：逻辑日还没换（默认 4 点前）不往日历上新一天的日程里排
+        if (TodayScope.beforeDayStart(TaskItem.today(), logicToday)) return new Plan();
+        List<Block> base = blocksOf(SyncManager.latestSchedule(c), TaskItem.today());
         return plan(snapshot(store, logicToday), base, DayAccount.nowMinutes(), logicToday,
                 DayAvail.blockedWall(c, logicToday));
     }
@@ -404,8 +406,9 @@ public final class LocalAutoScheduler {
      * excludeIds。plan() 打包算法本身一字未动——这里改的只有它的输入集合。
      */
     public static Plan computeLocalExcluding(Context c, TaskStore store, Set<String> excludeIds) {
-        List<Block> base = blocksOf(SyncManager.latestSchedule(c), TaskItem.today());
         String logicToday = Rollover.logicalToday(c);
+        if (TodayScope.beforeDayStart(TaskItem.today(), logicToday)) return new Plan(); // 凌晨换日缝
+        List<Block> base = blocksOf(SyncManager.latestSchedule(c), TaskItem.today());
         List<Candidate> cands = new ArrayList<>();
         for (Candidate cd : snapshot(store, logicToday)) {
             if (excludeIds != null && excludeIds.contains(cd.id)) continue;
