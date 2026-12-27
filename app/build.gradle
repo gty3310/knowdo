@@ -53,6 +53,14 @@ android {
         jvmTarget = '1.8'
     }
 
+    // Gradle 跑单测时工作目录是 app/，IntentPipelineTest 默认按仓库根的相对路径找拼音表会找不到；
+    // 这里显式给绝对路径（发版机用 JUnitCore 从仓库根直跑，不受影响）
+    testOptions {
+        unitTests.all {
+            systemProperty 'pinyin.table', "${rootDir}/app/src/main/assets/pinyin_table.txt"
+        }
+    }
+
     packagingOptions {
         // ML Kit 与 ONNX Runtime 都自带 libc++_shared.so，同名取一份即可
         pickFirst 'lib/arm64-v8a/libc++_shared.so'
