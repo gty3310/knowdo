@@ -89,6 +89,16 @@ public final class SpecStep {
         return raw.has("when") && !raw.isNull("when");
     }
 
+    /** 写了但类型不对的字段：p / t / when 必须是对象，prompt 必须是文字。 */
+    public List<String> badlyTypedFields() {
+        List<String> out = new ArrayList<>();
+        for (String k : new String[] {"p", "t", "when"}) {
+            if (raw.has(k) && !raw.isNull(k) && raw.optJSONObject(k) == null) out.add(k);
+        }
+        if (raw.has("prompt") && !raw.isNull("prompt") && !(raw.opt("prompt") instanceof String)) out.add("prompt");
+        return out;
+    }
+
     public boolean hasBranches() {
         return raw.has("then") || raw.has("else");
     }

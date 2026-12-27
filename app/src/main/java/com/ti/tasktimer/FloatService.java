@@ -52,8 +52,12 @@ public class FloatService extends Service {
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
                 BystanderMute.onScreenOff(c);
                 ScreenOffPolicy.onScreenOff(c); // 熄屏策略（v2.17.0）：停掉非例外的在播铃声
+                com.ti.tasktimer.engine.Engine.event(c, com.ti.tasktimer.engine.EngineEvents.SCREEN_OFF, null, null);
             }
-            else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) BystanderMute.onScreenOn(c);
+            else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) {
+                BystanderMute.onScreenOn(c);
+                com.ti.tasktimer.engine.Engine.event(c, com.ti.tasktimer.engine.EngineEvents.SCREEN_ON, null, null);
+            }
         }
     };
 

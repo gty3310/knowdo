@@ -49,7 +49,16 @@ public final class SpecValidator {
         BRANCH_ON_NON_IF,
         IF_TOO_DEEP,
         UNTRUSTED_DRIVES_ACTION,
-        TOO_MANY_STEPS
+        TOO_MANY_STEPS,
+        /** 选项值不认识（可能是新版软件加的选项）。 */
+        UNKNOWN_CHOICE,
+        /** p / t / when / prompt 写了但类型不对（不能当没写而用默认值）。 */
+        BAD_FIELD,
+        BAD_LOCK_WHILE,
+        /** 前面缺一定会跑到的前置积木（如审理由前没有写理由）。 */
+        MISSING_INPUT,
+        /** 积木自己的额外规矩没过（时段起止相同、选项文字空着等）。 */
+        BLOCK_RULE
     }
 
     public static final class Issue {
@@ -81,10 +90,23 @@ public final class SpecValidator {
             return issues.isEmpty();
         }
 
-        /** 需要更新软件：整条不跑、不回写。 */
+        /**
+         * 需要更新软件：整条不跑、不回写（设计 5.4）。认识积木、但旋钮、文字键、选项值或 mode
+         * 不认识，也按新版软件写的处理，不当成用户写错。
+         */
         public boolean needsUpdate() {
             for (Issue i : issues) {
-                if (i.code == Code.NEEDS_UPDATE || i.code == Code.UNKNOWN_BLOCK) return true;
+                switch (i.code) {
+                    case NEEDS_UPDATE:
+                    case UNKNOWN_BLOCK:
+                    case UNKNOWN_PARAM:
+                    case UNKNOWN_TEXT:
+                    case UNKNOWN_CHOICE:
+                    case BAD_MODE:
+                        return true;
+                    default:
+                        break;
+                }
             }
             return false;
         }
@@ -134,6 +156,10 @@ public final class SpecValidator {
         if (spec.name().trim().isEmpty()) out.add(new Issue(Code.MISSING_FIELD, null, "name"));
         if (!MODES.contains(spec.mode())) out.add(new Issue(Code.BAD_MODE, null, spec.mode()));
         checkLimits(spec, out);
+        if (spec.hasField("lock_while")) {
+            Object lw = spec.field("lock_while");
+            if (!XinfaSpec.LOCK_WINDOW.equals(lw)) out.add(new Issue(Code.BAD_LOCK_WHILE, null, String.valueOf(lw)));
+        }
 
         // 先看积木认不认识：有一块不认识，整条都要更新软件，后面的细查没有意义
         List<SpecStep> all = new ArrayList<>(spec.triggers());
@@ -206,6 +232,9 @@ public final class SpecValidator {
             if (!isIf && (s.hasBranches() || s.hasWhenField())) {
                 out.add(new Issue(Code.BRANCH_ON_NON_IF, s.id(), null));
             }
+            if (d.needs != null && !ranBefore(d.needs, avail, byId)) {
+                out.add(new Issue(Code.MISSING_INPUT, s.id(), "needs " + d.needs));
+            }
             if (isIf) {
                 if (depth >= 1) out.add(new Issue(Code.IF_TOO_DEEP, s.id(), null));
                 checkWhen(s, avail, byId, out);
@@ -216,7 +245,16 @@ public final class SpecValidator {
         }
     }
 
+    private boolean ranBefore(String blockId, Set<String> avail, Map<String, SpecStep> byId) {
+        for (String id : avail) {
+            SpecStep x = byId.get(id);
+            if (x != null && blockId.equals(x.block())) return true;
+        }
+        return false;
+    }
+
     private void checkStepBody(SpecStep s, BlockDef d, List<Issue> out) {
+        for (String f : s.badlyTypedFields()) out.add(new Issue(Code.BAD_FIELD, s.id(), f));
         for (String name : s.paramNames()) {
             Param p = d.param(name);
             if (p == null) {
@@ -227,7 +265,13 @@ public final class SpecValidator {
             if (v == null) continue; // 显式 null 等于没设，用默认值
             if (v instanceof String && REF.matcher((String) v).find() && p.type == Param.Type.TEXT) continue;
             String err = p.check(v);
-            if (err != null) out.add(new Issue(Code.BAD_PARAM, s.id(), name + " " + err));
+            if (err == null) continue;
+            Code c = p.type == Param.Type.CHOICE && v instanceof String ? Code.UNKNOWN_CHOICE : Code.BAD_PARAM;
+            out.add(new Issue(c, s.id(), name + " " + err));
+        }
+        for (BlockDef.Rule rule : d.rules()) {
+            String err = rule.check(s, d);
+            if (err != null) out.add(new Issue(Code.BLOCK_RULE, s.id(), err));
         }
         for (String key : s.textKeys()) {
             TextSlot t = d.text(key);
@@ -323,7 +367,9 @@ public final class SpecValidator {
         Set<String> tainted = new HashSet<>();
         for (SpecStep s : spec.allSteps()) {
             BlockDef d = registry.get(s.block());
-            boolean userAnswer = d.role == BlockDef.Role.WAIT && d.effect == BlockDef.Effect.SHOW;
+            // 用户点按钮、写字、选时间是用户自己的决定，算可信；聊天这类带提示词的，结论是 AI 给的，不算
+            boolean userAnswer = d.role == BlockDef.Role.WAIT && d.effect == BlockDef.Effect.SHOW
+                    && !d.hasPrompt();
             if (d.untrusted || (!userAnswer && refsTainted(s, tainted))) tainted.add(s.id());
         }
         if (tainted.isEmpty()) return;

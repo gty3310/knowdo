@@ -4,6 +4,7 @@ import com.ti.tasktimer.engine.block.BlockDef;
 import com.ti.tasktimer.engine.block.BlockRegistry;
 import com.ti.tasktimer.engine.block.Output;
 import com.ti.tasktimer.engine.block.Param;
+import com.ti.tasktimer.engine.block.Rules;
 
 /**
  * 条件类积木（附录「条件」）。条件不成立时这一次运行就停（STOPPED）；
@@ -39,6 +40,7 @@ public final class CondBlocks {
                 .param(Param.weekdays("days", "星期", "Days", "1234567"))
                 .param(Param.time("from", "从", "From", "09:00"))
                 .param(Param.time("to", "到", "To", "18:00"))
+                .rule(Rules.differentTimes("from", "to"))
                 .output(Output.bool("ok", "成立", "holds"))
                 .stage("B2").build());
         r.add(BlockDef.check("cond.focus_ratio")

@@ -20,6 +20,7 @@ public final class AiBlocks {
                 .output(Output.bool("ok", "过关", "passed"))
                 .output(Output.text("say", "AI 的话", "AI's words"))
                 .offline(BlockDef.Offline.TEMPLATE)
+                .needs("ui.reason")
                 .stage("B2").build());
     }
 }

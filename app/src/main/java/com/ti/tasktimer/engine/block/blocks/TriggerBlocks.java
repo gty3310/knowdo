@@ -3,6 +3,7 @@ package com.ti.tasktimer.engine.block.blocks;
 import com.ti.tasktimer.engine.block.BlockDef;
 import com.ti.tasktimer.engine.block.BlockRegistry;
 import com.ti.tasktimer.engine.block.Param;
+import com.ti.tasktimer.engine.block.Rules;
 
 /**
  * 触发类积木（附录「触发」）。第 1 步只登记第 2 步首批要做的定义；执行代码第 2 步再加。
@@ -23,6 +24,7 @@ public final class TriggerBlocks {
                 .say("每天 {from} 到 {to}", "Every day {from} to {to}")
                 .param(Param.time("from", "从", "From", "23:00"))
                 .param(Param.time("to", "到", "To", "06:00"))
+                .rule(Rules.differentTimes("from", "to"))
                 .stage("B2").build());
         r.add(BlockDef.trigger("trigger.every")
                 .name("每隔多久", "Every")

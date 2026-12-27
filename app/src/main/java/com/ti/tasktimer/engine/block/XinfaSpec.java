@@ -24,6 +24,9 @@ public final class XinfaSpec {
     public static final String MODE_LIVE = "live";
     public static final String MODE_OFF = "off";
 
+    /** lock_while 只认两种：不写（不锁编辑）、window（时段内不许改）。 */
+    public static final String LOCK_WINDOW = "window";
+
     private final JSONObject raw;
     private final List<SpecStep> triggers;
     private final List<SpecStep> steps;

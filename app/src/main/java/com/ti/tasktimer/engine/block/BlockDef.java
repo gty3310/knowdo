@@ -54,6 +54,14 @@ public final class BlockDef {
 
     private static final Pattern ID = Pattern.compile("^[a-z]+\\.[a-z][a-z0-9_]*$");
 
+    /**
+     * 一块积木自己的额外规矩（旋钮之间的关系等）。合格回 null，不合格回一句英文原因。
+     * 只看这一步自己的值，纯计算。
+     */
+    public interface Rule {
+        String check(SpecStep s, BlockDef d);
+    }
+
     public final String id;
     public final Category category;
     public final Role role;
@@ -73,10 +81,13 @@ public final class BlockDef {
     public final int since;
     /** 计划在哪个阶段做好执行代码（"B2" 等），只作说明。 */
     public final String stage;
+    /** 前面必须有一定会跑到的哪块积木（如审理由要先写理由）；不需要为 null。 */
+    public final String needs;
 
     private final Map<String, Param> params;
     private final Map<String, TextSlot> texts;
     private final Map<String, Output> outputs;
+    private final List<Rule> rules;
 
     private BlockDef(Builder b) {
         this.id = b.id;
@@ -94,6 +105,8 @@ public final class BlockDef {
         this.offline = b.offline;
         this.since = b.since;
         this.stage = b.stage;
+        this.needs = b.needs;
+        this.rules = Collections.unmodifiableList(new ArrayList<>(b.rules));
         this.params = Collections.unmodifiableMap(new LinkedHashMap<>(b.params));
         this.texts = Collections.unmodifiableMap(new LinkedHashMap<>(b.texts));
         this.outputs = Collections.unmodifiableMap(new LinkedHashMap<>(b.outputs));
@@ -116,6 +129,24 @@ public final class BlockDef {
     public List<Output> outputs() { return new ArrayList<>(outputs.values()); }
 
     public boolean hasPrompt() { return prompt != null; }
+
+    public List<Rule> rules() { return rules; }
+
+    /** 这一步旋钮的实际值：设了用设的，没设用默认值。 */
+    public Object value(SpecStep s, String param) {
+        Object v = s.param(param);
+        if (v != null) return v;
+        Param p = params.get(param);
+        return p == null ? null : p.def;
+    }
+
+    /** 这一步显示文字的实际值：改过用改过的，没改用默认值。 */
+    public String textValue(SpecStep s, String key, boolean en) {
+        String v = s.text(key);
+        if (v != null) return v;
+        TextSlot t = texts.get(key);
+        return t == null ? null : t.def(en);
+    }
 
     /** 用户能等这块积木（弹窗等人回答、等一会儿）。 */
     public boolean waits() { return role == Role.WAIT; }
@@ -146,6 +177,8 @@ public final class BlockDef {
         private Offline offline = Offline.NORMAL;
         private int since;
         private String stage = "";
+        private String needs;
+        private final List<Rule> rules = new ArrayList<>();
         private final Map<String, Param> params = new LinkedHashMap<>();
         private final Map<String, TextSlot> texts = new LinkedHashMap<>();
         private final Map<String, Output> outputs = new LinkedHashMap<>();
@@ -190,6 +223,10 @@ public final class BlockDef {
         public Builder since(int versionCode) { since = versionCode; return this; }
 
         public Builder stage(String s) { stage = s; return this; }
+
+        public Builder needs(String blockId) { needs = blockId; return this; }
+
+        public Builder rule(Rule r) { rules.add(r); return this; }
 
         public BlockDef build() {
             if (id == null || !ID.matcher(id).matches()) throw new IllegalStateException("bad block id: " + id);

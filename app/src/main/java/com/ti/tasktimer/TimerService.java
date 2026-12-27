@@ -47,6 +47,8 @@ public class TimerService extends Service {
     public static final String EXTRA_GRANTED = "granted";
     public static final String EXTRA_REMOTE = "remote_extend";
     public static final String EXTRA_TASK_ID = "task_id";
+    /** 跨设备跟随停止时带上（心法账本记 how=mirror）："stop"＝远端停了；"pause"＝远端暂停，由同步层自己记暂停。 */
+    static final String EXTRA_MIRROR_STOP = "mirror_stop";
     public static final String EXTRA_TASK_TITLE = "task_title";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -142,6 +144,14 @@ public class TimerService extends Service {
     public static void stopTimer(Context c) {
         Intent i = new Intent(c, TimerService.class);
         i.setAction(ACTION_STOP);
+        c.startService(i);
+    }
+
+    /** 跨设备跟随停止（SbTimerSync 用）：行为与 stopTimer 相同，只是账本里记成远端的动作。 */
+    static void stopTimerMirror(Context c, String why) {
+        Intent i = new Intent(c, TimerService.class);
+        i.setAction(ACTION_STOP);
+        i.putExtra(EXTRA_MIRROR_STOP, why);
         c.startService(i);
     }
 
@@ -294,8 +304,11 @@ public class TimerService extends Service {
             return START_NOT_STICKY;
         }
         if (ACTION_STOP.equals(action)) {
-            if (TimerState.isRunning(this)) {
-                com.ti.tasktimer.engine.Engine.taskEvent(this, com.ti.tasktimer.engine.EngineEvents.TASK_STOP, TimerState.taskId(this), null);
+            String mirrorStop = intent == null ? null : intent.getStringExtra(EXTRA_MIRROR_STOP);
+            // 远端暂停引起的停表由同步层记成暂停，这里不重复记停止
+            if (TimerState.isRunning(this) && !"pause".equals(mirrorStop)) {
+                com.ti.tasktimer.engine.Engine.taskEvent(this, com.ti.tasktimer.engine.EngineEvents.TASK_STOP, TimerState.taskId(this),
+                        mirrorStop != null ? com.ti.tasktimer.engine.EngineEvents.HOW_MIRROR : null);
             }
             if (TimerState.isOpen(this)) OpenWatch.onTaskEnded(this, "stop");
             TimerState.logEvent(this, "计时已停止/完成");
@@ -354,6 +367,10 @@ public class TimerService extends Service {
             long startedAtMs = intent.getLongExtra("started_at_ms", System.currentTimeMillis());
             long endAtMs = intent.getLongExtra("end_at_ms", System.currentTimeMillis() + total * 1000L);
             String mid = intent.getStringExtra(EXTRA_TASK_ID);
+            // 心法账本：另一台设备开始了这个任务（同一任务的接管/对账回声不重复记）
+            if (!(TimerState.isRunning(this) && mid != null && mid.equals(TimerState.taskId(this)))) {
+                com.ti.tasktimer.engine.Engine.taskEvent(this, com.ti.tasktimer.engine.EngineEvents.TASK_START, mid, com.ti.tasktimer.engine.EngineEvents.HOW_MIRROR);
+            }
             // 例外一处（v1.16.1，远程切换同理）：远端切到另一个任务、而本机正为旧任务开着段
             // （旧任务曾在本机发起）时，先在切换时刻把旧段关段落盘——否则段一直开着，
             // 要等新任务结束走 ACTION_STOP 才关，旧任务的「已用」会被灌进新任务的时长。

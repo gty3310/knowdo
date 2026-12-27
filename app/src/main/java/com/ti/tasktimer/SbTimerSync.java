@@ -221,10 +221,11 @@ public final class SbTimerSync {
                     && taskId.equals(TimerState.pausedTaskId(c))
                     && Math.abs(TimerState.pausedRemainMs(c) - remainMs) < 2000;
             if (!same) {
-                if (TimerState.isRunning(c)) TimerService.stopTimer(c);
+                if (TimerState.isRunning(c)) TimerService.stopTimerMirror(c, "pause");
                 ResumeReminder.cancel(c);
                 TimerState.setPausedRemote(c, taskId, title, duration, remainMs,
                         subIndex, subTitle, subCount, subRemainMs, reason, emoji, silent);
+                com.ti.tasktimer.engine.Engine.taskEvent(c, com.ti.tasktimer.engine.EngineEvents.TASK_PAUSE, taskId, com.ti.tasktimer.engine.EngineEvents.HOW_MIRROR);
                 int planSnapR = ts.optInt("plan_snap_seconds", 0);
                 if (planSnapR > 0) TimerState.setPlanBaseline(c, taskId, planSnapR);
                 TimerState.logEvent(c, "跨设备同步：远端已暂停[" + title + "]");
@@ -244,7 +245,12 @@ public final class SbTimerSync {
             }
         } else { // idle
             if (TimerState.isRunning(c) || TimerState.isPaused(c)) {
-                if (TimerState.isRunning(c)) TimerService.stopTimer(c);
+                if (TimerState.isRunning(c)) {
+                    TimerService.stopTimerMirror(c, "stop");
+                } else {
+                    // 只在暂停中：服务不会再走停止，这里记一条远端停止
+                    com.ti.tasktimer.engine.Engine.taskEvent(c, com.ti.tasktimer.engine.EngineEvents.TASK_STOP, TimerState.pausedTaskId(c), com.ti.tasktimer.engine.EngineEvents.HOW_MIRROR);
+                }
                 ResumeReminder.cancel(c);
                 TimerState.clearPaused(c);
                 AlertHelper.cancelAlert(c);

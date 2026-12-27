@@ -4,6 +4,7 @@ import com.ti.tasktimer.engine.block.BlockDef;
 import com.ti.tasktimer.engine.block.BlockRegistry;
 import com.ti.tasktimer.engine.block.Output;
 import com.ti.tasktimer.engine.block.Param;
+import com.ti.tasktimer.engine.block.Rules;
 
 /**
  * 弹窗与聊天类积木（附录「弹窗与聊天」）。都只产出 XIntent 交给 Arbiter，不自己开窗（设计 4.4）；
@@ -34,6 +35,7 @@ public final class UiBlocks {
                 .output(Output.text("summary", "结论", "summary"))
                 .effect(BlockDef.Effect.SHOW)
                 .offline(BlockDef.Offline.FAIL)
+                .permission("overlay")
                 .stage("B2").build());
         r.add(BlockDef.waiting("ui.options", BlockDef.Category.UI)
                 .name("选项按钮", "Option buttons")
@@ -45,7 +47,9 @@ public final class UiBlocks {
                 .text("o3", "", "", 8)
                 .text("o4", "", "", 8)
                 .output(Output.number("choice", "选了第几个", "chosen option"))
+                .rule(Rules.optionsFilled("count", "o"))
                 .effect(BlockDef.Effect.SHOW)
+                .permission("overlay")
                 .stage("B2").build());
         r.add(BlockDef.waiting("ui.reason", BlockDef.Category.UI)
                 .name("写一句理由", "Write a reason")
@@ -56,6 +60,7 @@ public final class UiBlocks {
                 .output(Output.text("text", "理由", "reason"))
                 .output(Output.number("chars", "字数", "length"))
                 .effect(BlockDef.Effect.SHOW)
+                .permission("overlay")
                 .stage("B2").build());
         r.add(BlockDef.waiting("ui.pick_time", BlockDef.Category.UI)
                 .name("选个时间", "Pick a time")
@@ -65,12 +70,14 @@ public final class UiBlocks {
                 .text("title", "几点", "What time", 20)
                 .output(Output.time("time", "选的时间", "picked time"))
                 .effect(BlockDef.Effect.SHOW)
+                .permission("overlay")
                 .stage("B2").build());
         r.add(BlockDef.waiting("ui.read", BlockDef.Category.UI)
                 .name("朗读一段原文", "Read a passage aloud")
                 .say("让我朗读一段原文", "Ask me to read a passage aloud")
                 .text("body", "知是行之始，行是知之成", "Knowing is the start of doing", 2000)
                 .effect(BlockDef.Effect.SHOW)
+                .permission("overlay")
                 .stage("B2").build());
     }
 }

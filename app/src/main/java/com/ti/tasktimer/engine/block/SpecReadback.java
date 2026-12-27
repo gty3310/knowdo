@@ -45,6 +45,13 @@ public final class SpecReadback {
         }
         String limits = limitsLine(spec);
         if (limits != null) out.add(limits);
+        if (spec.hasField("lock_while")) {
+            if (XinfaSpec.LOCK_WINDOW.equals(spec.field("lock_while"))) {
+                out.add(en ? "Can't be edited during its time window" : "生效的时段里不能改这条心法");
+            } else {
+                out.add(en ? "(edit lock setting not understood)" : "（不能改的时段没写对）");
+            }
+        }
         return out;
     }
 

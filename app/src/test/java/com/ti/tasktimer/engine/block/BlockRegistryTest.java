@@ -78,4 +78,12 @@ public class BlockRegistryTest {
     public void badIdRejected() {
         BlockDef.flow("Flow X").name("x", "x").build();
     }
+
+    /** 要弹窗的都写明要悬浮窗权限；发通知的写明通知权限（targetSdk 34 要运行时申请）。 */
+    @Test public void permissionsDeclared() {
+        for (BlockDef d : BlockRegistry.standard().all()) {
+            if (d.category == BlockDef.Category.UI) assertEquals(d.id, "overlay", d.permission);
+        }
+        assertEquals("notification", BlockRegistry.standard().get("phone.notify").permission);
+    }
 }

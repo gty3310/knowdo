@@ -21,7 +21,8 @@ public class SpecReadbackTest {
         assertEquals("   否则", l.get(6));
         assertEquals("   - 盖住正在用的软件 30 分钟", l.get(7));
         assertEquals("每天最多 3 次", l.get(8));
-        assertEquals(9, l.size());
+        assertEquals("生效的时段里不能改这条心法", l.get(9));
+        assertEquals(10, l.size());
     }
 
     @Test public void readsInEnglish() throws Exception {
@@ -41,7 +42,10 @@ public class SpecReadbackTest {
         List<String> l = new SpecReadback(BlockRegistry.standard(), false).lines(XinfaSpec.parse(o.toString()));
         assertEquals("只记录，不弹窗", l.get(0));
         assertTrue(l.contains("4. 如果「审一审理由」没有过关"));
-        assertEquals("每次之后 1 小时 30 分钟内不再出手", l.get(l.size() - 1));
+        assertEquals("每次之后 1 小时 30 分钟内不再出手", l.get(l.size() - 2));
+        o.put("lock_while", "windwo");
+        l = new SpecReadback(BlockRegistry.standard(), false).lines(XinfaSpec.parse(o.toString()));
+        assertEquals("（不能改的时段没写对）", l.get(l.size() - 1));
     }
 
     @Test public void defaultsAndOptionalSegments() throws Exception {

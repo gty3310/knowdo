@@ -15,6 +15,7 @@ public final class PhoneBlocks {
                 .say("发一条通知「{t.text}」", "Notify \"{t.text}\"")
                 .text("text", "该回到主线了", "Back to the main thing", 60)
                 .effect(BlockDef.Effect.SHOW)
+                .permission("notification")
                 .stage("B2").build());
         r.add(BlockDef.action("phone.vibrate", BlockDef.Category.PHONE)
                 .name("震动", "Vibrate")
