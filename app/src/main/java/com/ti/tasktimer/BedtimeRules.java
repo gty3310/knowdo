@@ -34,9 +34,9 @@ public final class BedtimeRules {
 
     private static final String NUM = "([0-9]+|[一二两三四五六七八九十]+)";
     private static final String MINPART = "(?:\\s*[:：点]\\s*([0-9]{1,2}|半)?)?";
-    private static final Pattern P_ASK = Pattern.compile("晚上\\s*" + NUM + MINPART + "[^，。；;]{0,6}?问");
-    private static final Pattern P_DELAY = Pattern.compile("最多再推\\s*" + NUM + "\\s*(分钟|分|小时|个小时)");
-    private static final Pattern P_UNLOCK = Pattern.compile("早上\\s*" + NUM + MINPART + "\\s*解除");
+    static final Pattern P_ASK = Pattern.compile("晚上\\s*" + NUM + MINPART + "[^，。；;]{0,6}?问");
+    static final Pattern P_DELAY = Pattern.compile("最多再推\\s*" + NUM + "\\s*(分钟|分|小时|个小时)");
+    static final Pattern P_UNLOCK = Pattern.compile("早上\\s*" + NUM + MINPART + "\\s*解除");
 
     private static String cachedText;
     private static BedtimeRules cached = DEFAULT;

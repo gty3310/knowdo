@@ -12,6 +12,8 @@ import com.ti.tasktimer.engine.Arbiter;
 import com.ti.tasktimer.engine.XIntent;
 
 import java.util.Map;
+
+import org.json.JSONObject;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -52,6 +54,20 @@ public final class BlockSurface implements Arbiter.Surface {
 
     /** 某个意图的内容对象；卡片已经收掉回 null。 */
     static XinfaCardContent content(String intentId) {
+        if (XinfaTry.isTry(intentId)) {
+            // 「试一下」的卡（11.10）：不在 CARDS 里，不经仲裁
+            JSONObject t = XinfaTry.CARDS.get(intentId);
+            if (t == null) {
+                CONTENTS.remove(intentId);
+                return null;
+            }
+            XinfaCardContent c = CONTENTS.get(intentId);
+            if (c == null) {
+                c = new XinfaCardContent(intentId, t);
+                CONTENTS.put(intentId, c);
+            }
+            return c;
+        }
         if (intentId == null || !XinfaBlocks.CARDS.containsKey(intentId)) {
             if (intentId != null) CONTENTS.remove(intentId);
             return null;
@@ -64,9 +80,14 @@ public final class BlockSurface implements Arbiter.Surface {
         return c;
     }
 
+    static void forget(String intentId) {
+        if (intentId != null) CONTENTS.remove(intentId);
+    }
+
     @Override
     public void show(final XIntent x) {
         main.post(() -> {
+            XinfaTry.closeAll(); // 正式的弹窗优先，试的先关掉（11.10）
             XinfaCardContent content = content(x.id);
             if (content == null) return;
             if (FloatingWindow.enabled(app) && AlertHelper.canDrawOverlays(app) && screenUsable()

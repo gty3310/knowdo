@@ -132,11 +132,8 @@ public final class BgPatrol {
     private static void generateAndShow(final Context c, Xinfa.Item xf, final String taskId,
                                         String taskTitle, final String detail) {
         String activity = ActivityStream.renderForChat(c);
-        String system = "你是知行 KnowDo 里的 AI 伙伴，陪用户修身、把知道的做到。"
-                + "现在发现他可能分神了，你要说一句提醒把他拉回来。"
-                + "要求：只输出提醒本身，1 到 3 句，语气是教练和伙伴，温和而坚定，"
-                + "指向回到修身；结合他刚才的活动小结具体地说，不要泛泛说教，"
-                + "不要提系统、巡查、数据这些词。";
+        // 说明部分用户可改（XINFA-BLOCKS 11.9），「只输出提醒本身」由代码拼在后面
+        String system = XinfaTexts.distractSystem(c);
         StringBuilder u = new StringBuilder();
         u.append("心法「分神提醒」的正文（他亲手定的提醒口径，按它的意思说，不要照抄）：「")
                 .append(Xinfa.body(c, xf)).append("」\n");
@@ -147,7 +144,7 @@ public final class BgPatrol {
         try {
             msgs = ChatClient.toMessagesJson(system, new ArrayList<ChatStore.Msg>(), u.toString());
         } catch (Exception e) {
-            show(c, taskId, Strings.patrolFallback(), detail);
+            show(c, taskId, XinfaTexts.get(c, XinfaTexts.DI_FALLBACK), detail);
             return;
         }
         ChatClient.sendRouted(c, msgs, new ChatClient.Callback() {
@@ -156,10 +153,10 @@ public final class BgPatrol {
             @Override public void onDone(String fullText) {
                 String t = fullText == null ? "" : fullText.trim();
                 if (t.length() > 200) t = t.substring(0, 200);
-                show(c, taskId, t.isEmpty() ? Strings.patrolFallback() : t, detail);
+                show(c, taskId, t.isEmpty() ? XinfaTexts.get(c, XinfaTexts.DI_FALLBACK) : t, detail);
             }
             @Override public void onError(String friendlyMsg) {
-                show(c, taskId, Strings.patrolFallback(), detail);
+                show(c, taskId, XinfaTexts.get(c, XinfaTexts.DI_FALLBACK), detail);
             }
         }, false);
     }
@@ -174,6 +171,7 @@ public final class BgPatrol {
             logOld(c, true, "task_changed", false);
             return;
         }
+        XinfaTry.closeAll(); // 正式的弹窗优先（11.10）
         if (BigOverlay.requestPatrol(c, text, detail)) {
             sp(c).edit().putLong("last_pop_ms", System.currentTimeMillis()).apply();
             logOld(c, true, "pop", true);

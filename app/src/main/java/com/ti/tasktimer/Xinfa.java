@@ -78,10 +78,7 @@ public final class Xinfa {
         new Item(WechatVideoWatch.XINFA_ID,
             "一次只看一个", "One video at a time",
             "刷视频号、看公众号时，每一个都先问我：重要，还是只是想看看", "In WeChat Channels and articles, ask me each time: important, or just looking?",
-            "在微信里打开视频号或公众号文章时问；每换到一个新视频都问（看标题判断，标题只在手机里比对、不存不传），认不出标题时 300 秒没问过也再问。"
-                + "朋友发来的、搜出来的视频，第一个直接放行。"
-                + "连续 2 次「只是想看看」，或连着 3 个不到 10 秒就划走：亮出看了几个、多久，等 5 秒才能继续。"
-                + "这一趟连刷满 10 分钟，或正在计时做事：先呼吸 10 秒，要继续得写一句「我要看这个，因为……」",
+            TriggerKnobs.ONE_VIDEO_ZH,
             "When I open WeChat Channels or an official-account article; on every new video (judged by its title, compared on the phone only, never stored or sent), and when the title can't be read, again after 300 s without asking. "
                 + "A video a friend sent or I searched for plays its first one freely. "
                 + "After 2 \"just looking\" in a row, or 3 videos skipped in under 10 s: show the count and time, wait 5 s. "
@@ -91,8 +88,7 @@ public final class Xinfa {
         new Item(BedtimeLock.XINFA_ID,
             "到点睡觉", "Bedtime lock",
             "说好几点睡就几点睡，到点只留微信急事", "Sleep when I said I would; at bedtime only urgent WeChat stays",
-            "每天晚上 10:30 问我今晚几点睡；到了睡觉点再问一遍，可以再改一次，最多再推 120 分钟，之后不能再推。"
-                + "到点后打开任何软件都全屏提醒，只留微信聊天、微信通话和电话，到早上 6:00 解除",
+            TriggerKnobs.BEDTIME_ZH,
             "Every night at 10:30 pm ask what time I'll sleep; at bedtime ask once more, I may change it once, "
                 + "at most 120 minutes later, then no more delays. After that every app is covered full screen, "
                 + "except WeChat chats, WeChat calls and phone calls, until 6:00 am",

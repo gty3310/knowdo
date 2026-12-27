@@ -21,6 +21,7 @@ import com.ti.tasktimer.engine.block.Param;
 import com.ti.tasktimer.engine.block.Program;
 import com.ti.tasktimer.engine.block.Schedule;
 import com.ti.tasktimer.engine.block.SpecException;
+import com.ti.tasktimer.engine.block.SpecReadback;
 import com.ti.tasktimer.engine.block.SpecStep;
 import com.ti.tasktimer.engine.block.SpecValidator;
 import com.ti.tasktimer.engine.block.TextVars;
@@ -720,6 +721,14 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
             card.put("fixed", BuiltinSpecs.fixedChatPrompt(r.xinfa, rounds <= 0 ? 3 : rounds, bedtimeNote()));
         }
         String intentId = "xb:" + r.runId + ":" + step.id();
+        if ("ui.ai_line".equals(d.id)) {
+            aiLine(r, step, card, intentId);
+            return;
+        }
+        submitCard(r, d, card, intentId);
+    }
+
+    private void submitCard(Run r, BlockDef d, JSONObject card, String intentId) {
         CARDS.put(intentId, card);
         engine.submit(XIntent.builder(intentId, r.xinfa, System.currentTimeMillis())
                 .kind(XIntent.Kind.ASK)
@@ -728,6 +737,115 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 .expiresAt(r.waitUntil())
                 .reason("block " + d.id)
                 .build());
+    }
+
+    private static final long AI_LINE_TIMEOUT_MS = 20_000L;
+
+    /**
+     * 「AI 说一句」（11.11）：先生成那一句，再出卡。AI 报错、回空或超过 20 秒就用兜底句，最多 200 字；
+     * 生成完重查前面的条件，任务已经停了或换了就不弹（结束这次运行）。
+     */
+    private void aiLine(final Run r, final SpecStep step, final JSONObject card, final String intentId) {
+        final String xinfa = r.xinfa;
+        final String runId = r.runId;
+        final String taskAtStart = TimerState.isRunning(app) ? TimerState.taskId(app) : null;
+        final String fallback = card.optString("t_fallback", "");
+        final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        final java.util.function.Consumer<String> finish = line -> {
+            if (!done.compareAndSet(false, true)) return;
+            engine.post("xblocks_ai_line", () -> {
+                Run cur = store.runOf(xinfa);
+                if (cur == null || !cur.runId.equals(runId) || !step.id().equals(cur.waitStep())) return;
+                if (!runner.recheckGates(cur)) {
+                    after(cur, false);
+                    return;
+                }
+                if (taskAtStart != null && (!TimerState.isRunning(app)
+                        || !taskAtStart.equals(TimerState.taskId(app)))) {
+                    runner.stop(cur, "task_changed");
+                    after(cur, false);
+                    return;
+                }
+                String t = line == null ? "" : line.trim();
+                if (t.isEmpty()) t = fallback;
+                if (t.length() > 200) t = t.substring(0, 200);
+                try {
+                    card.put("t_line", t);
+                    submitCard(cur, registry.get(step.block()), card, intentId);
+                } catch (Exception e) {
+                    fail("ai_line", e);
+                }
+            });
+        };
+        main.postDelayed(() -> finish.accept(null), AI_LINE_TIMEOUT_MS);
+        String system = card.optString("prompt", "") + "\n\n" + Strings.xinfaAiLineFixed();
+        JSONArray msgs;
+        try {
+            msgs = ChatClient.toMessagesJson(system, new ArrayList<ChatStore.Msg>(), Strings.xinfaAiLineAsk());
+        } catch (Exception e) {
+            finish.accept(null);
+            return;
+        }
+        ChatClient.sendRouted(app, msgs, new ChatClient.Callback() {
+            @Override public void onModel(String modelId) { }
+            @Override public void onDelta(String fullText) { }
+            @Override public void onDone(String fullText) { finish.accept(fullText); }
+            @Override public void onError(String friendlyMsg) { finish.accept(null); }
+        }, false);
+    }
+
+    /**
+     * 「试一下」（11.10）：用眼前的草稿做第一张弹窗卡，不建 runs、不经仲裁、不算次数。
+     * 弹窗前后有实际作用的步骤（write.* / phone.* / act.* / 任务类）不做，在卡上写一句「这里会……」。
+     * @return 卡片内容；草稿里没有弹窗积木时返回 null
+     */
+    JSONObject tryCard(XinfaSpec draft) throws Exception {
+        Program p = Program.compile(draft);
+        Map<String, String> vars = globals(draft);
+        boolean en = Strings.en();
+        SpecReadback rb = new SpecReadback(registry, en);
+        JSONObject card = null;
+        StringBuilder notes = new StringBuilder();
+        for (int i = 0; i < p.size(); i++) {
+            Program.Ins ins = p.at(i);
+            if (ins.step == null) continue;
+            BlockDef d = registry.get(ins.step.block());
+            if (d == null) continue;
+            if (d.id.startsWith("ui.")) {
+                if (card != null) continue;
+                card = new JSONObject();
+                card.put("xinfa", draft.id()).put("step", ins.step.id()).put("block", d.id)
+                        .put("name", draft.name()).put("try", true);
+                for (com.ti.tasktimer.engine.block.TextSlot ts : d.texts()) {
+                    String raw = d.textValue(ins.step, ts.key, en);
+                    card.put("t_" + ts.key, TextVars.render(Program.fillRefs(raw, new JSONObject()), vars));
+                }
+                for (Param pa : d.params()) card.put("p_" + pa.name, d.value(ins.step, pa.name));
+                if (d.hasPrompt()) {
+                    String user = ins.step.prompt() != null ? ins.step.prompt() : d.prompt;
+                    card.put("prompt", TextVars.render(Program.fillRefs(user, new JSONObject()), vars));
+                    int rounds = Param.asInt(d.value(ins.step, "rounds"));
+                    card.put("fixed", BuiltinSpecs.fixedChatPrompt(draft.id(), rounds <= 0 ? 3 : rounds, bedtimeNote()));
+                }
+            } else if (d.id.startsWith("write.") || d.id.startsWith("phone.") || d.id.startsWith("act.")
+                    || d.id.startsWith("task.")) {
+                if (notes.length() > 0) notes.append('\n');
+                notes.append(Strings.xinfaTryWould(rb.step(ins.step)));
+            }
+        }
+        if (card != null && notes.length() > 0) card.put("try_notes", notes.toString());
+        return card;
+    }
+
+    static JSONObject tryCardFor(XinfaSpec draft) {
+        XinfaBlocks x = instance;
+        if (x == null || draft == null) return null;
+        try {
+            return x.tryCard(draft);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** 「到点睡觉」开着时，晚间收束要告诉 AI 几点会另外问睡觉时间（11.2）。 */
@@ -974,6 +1092,8 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 JSONObject o = new JSONObject().put("run", run.runId).put("step", step.id())
                         .put("block", step.block()).put("result", result.kindName());
                 if (result.reason != null) o.put("reason", result.reason);
+                // 自问三档：回答只记进心法自己的账本（不走 MotiveGate，11.11）
+                if ("ui.self_ask".equals(step.block()) && result.outputs != null) o.put("answer", result.outputs);
                 engine.ledger().append("block_result", null, run.xinfa, o);
             } catch (Exception e) {
                 fail("ledger_step", e);

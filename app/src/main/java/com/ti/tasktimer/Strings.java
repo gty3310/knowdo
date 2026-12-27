@@ -719,6 +719,44 @@ public final class Strings {
 
     // ---------------- 心法积木（XINFA-BLOCKS 第 2 步） ----------------
     public static String xinfaNextPop(String hhmm) { return s("今天 " + hhmm + " 会弹", "Pops today at " + hhmm); }
+    public static String xinfaTryTag(String name) { return s("试一下 · " + name, "Trying · " + name); }
+    public static String xinfaTryClose() { return s("关掉试一下", "Close the try"); }
+    public static String xinfaTryInert() { return s("试一下里按钮不起作用", "Buttons do nothing in a try"); }
+    public static String xinfaTryWould(String step) { return s("这里会：" + step + "（试一下不做）", "Here it would: " + step + " (not done in a try)"); }
+    public static String xinfaTryBedAsk() { return s("问的那张卡", "The ask card"); }
+    public static String xinfaTryBedConfirm() { return s("到点那张卡", "The bedtime card"); }
+    public static String xinfaTryBedLock() { return s("锁定那张卡（试一下不会真锁）", "The lock card (a try never locks)"); }
+    public static String xinfaTryVideoAsk() { return s("每个视频问一下", "Asked on each video"); }
+    public static String xinfaTryVideoMid() { return s("中档", "Middle tier"); }
+    public static String xinfaTryVideoHeavy() { return s("重档", "Heavy tier"); }
+    public static String xinfaTry() { return s("试一下", "Try it"); }
+    public static String xinfaTryNoCard() { return s("这条心法里没有弹窗，试不了", "This one has no pop-up to try"); }
+    public static String xinfaTextsLabel() { return s("卡上的字（点一行改；改完跟正文一起保存）", "Words on the cards (tap a line to edit; saved with the body)"); }
+    public static String xinfaTextDefault() { return s("恢复默认", "Restore default"); }
+    public static String xinfaKnobsLabel() { return s("数字（改的是上面那段话里的数字，保存才生效）", "Numbers (they change the text above; saved with it)"); }
+    public static String xinfaKnobFailed() { return s("这一项没改成，请直接改上面那段话", "Couldn't change this one; please edit the text above"); }
+    public static String xinfaDistractNumbers() { return s("现在的规则：每 30 分钟看一次，主线不到 50% 或分神 2 次以上提醒，提醒后 60 分钟内不再提醒。正在和新版并排对比，这几个数暂不能改", "Current rule: checked every 30 min; reminds when on-track time is under 50% or drift was flagged 2+ times; then quiet for 60 min. These numbers are locked while the new version is compared side by side"); }
+    public static String xinfaBedNumbersGateTitle() { return s("改到点睡觉的时间？", "Change the bedtime numbers?"); }
+    public static String xinfaBedNumbersGateAction(String from, String to) { return s("改到点睡觉的数字：从「" + from + "」改成「" + to + "」", "Change the bedtime numbers from \"" + from + "\" to \"" + to + "\""); }
+    public static String xinfaKnobName(String knob) {
+        switch (knob) {
+            case "ask": return s("几点问", "Ask at");
+            case "delay": return s("到点最多再推（分钟）", "Max delay at bedtime (min)");
+            case "unlock": return s("几点解除", "Unlock at");
+            case "pass": return s("朋友发来、搜出来的第一个直接放行", "First video from a friend or a search plays freely");
+            case "reask": return s("认不出标题时隔多久再问（秒）", "Ask again when the title can't be read (s)");
+            case "justlook": return s("连续几次「只是想看看」升中档", "\"Just looking\" in a row before the middle tier");
+            case "fast_n": return s("连着几个快划升中档", "Quick skips in a row before the middle tier");
+            case "fast_s": return s("几秒内划走算快划", "A skip within this many seconds counts");
+            case "wait": return s("中档等几秒", "Middle tier wait (s)");
+            case "heavy": return s("连刷满几分钟升重档", "Minutes in one go before the heavy tier");
+            case "timer": return s("正在计时做事时直接重档", "Heavy tier while a task timer runs");
+            case "breath": return s("重档先呼吸几秒", "Heavy tier breathing (s)");
+            default: return knob;
+        }
+    }
+    public static String xinfaAiLineFixed() { return "只输出那一句话本身，最多 200 字，不要提系统、规则、数据这些词。"; }
+    public static String xinfaAiLineAsk() { return s("说吧", "Go ahead"); }
     public static String xinfaNextPopTomorrow(String hhmm) { return s("明天 " + hhmm + " 会弹", "Pops tomorrow at " + hhmm); }
     public static String xinfaNoClassToday(String title) {
         return s("今天的日历里没有标题含「" + title + "」的课", "No class titled \"" + title + "\" in today's calendar");
