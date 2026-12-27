@@ -1,0 +1,129 @@
+package com.ti.tasktimer;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
+
+import com.ti.tasktimer.engine.Arbiter;
+import com.ti.tasktimer.engine.XIntent;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 心法积木共用的弹窗界面（设计 4.4、11.5）：仲裁层放行后在这里出窗。
+ *
+ * - 优先走 99% 大窗壳（BigOverlay，KEY_XINFA / PRI_XINFA＝15，与巡查提醒同级）；壳自己排队，
+ *   锁屏时等解锁再出
+ * - 悬浮窗关着或没悬浮权限：发全屏通知拉起 XinfaCardActivity，显示同样的内容
+ * - 被更高优先级的窗盖掉不等于用户关掉：内容对象按意图 id 留着，写了一半的字、聊到第几轮都在
+ * - 出窗都切到主线程；仲裁层的回调在心跳线程上
+ */
+public final class BlockSurface implements Arbiter.Surface {
+
+    private static final int NOTIF_ID = 4200;
+    private static volatile BlockSurface instance;
+
+    /** 意图 id → 内容对象（保住输入和聊天轮次）。卡片收掉后（XinfaBlocks.CARDS 里没了）一并清。 */
+    private static final Map<String, XinfaCardContent> CONTENTS = new ConcurrentHashMap<>();
+
+    private final Context app;
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    private BlockSurface(Context app) {
+        this.app = app.getApplicationContext();
+    }
+
+    static BlockSurface get(Context c) {
+        BlockSurface s = instance;
+        if (s == null) {
+            synchronized (BlockSurface.class) {
+                s = instance;
+                if (s == null) instance = s = new BlockSurface(c);
+            }
+        }
+        return s;
+    }
+
+    /** 某个意图的内容对象；卡片已经收掉回 null。 */
+    static XinfaCardContent content(String intentId) {
+        if (intentId == null || !XinfaBlocks.CARDS.containsKey(intentId)) {
+            if (intentId != null) CONTENTS.remove(intentId);
+            return null;
+        }
+        XinfaCardContent c = CONTENTS.get(intentId);
+        if (c == null) {
+            c = new XinfaCardContent(intentId, XinfaBlocks.CARDS.get(intentId));
+            CONTENTS.put(intentId, c);
+        }
+        return c;
+    }
+
+    @Override
+    public void show(final XIntent x) {
+        main.post(() -> {
+            XinfaCardContent content = content(x.id);
+            if (content == null) return;
+            if (FloatingWindow.enabled(app) && AlertHelper.canDrawOverlays(app)) {
+                BigOverlay.requestXinfa(app, content);
+            } else {
+                fallback(x.id);
+            }
+        });
+    }
+
+    @Override
+    public void hide(final XIntent x) {
+        main.post(() -> {
+            BigOverlay.dismissXinfa(app, x.id);
+            XinfaCardActivity.finishFor(x.id);
+            if (!XinfaBlocks.CARDS.containsKey(x.id)) {
+                CONTENTS.remove(x.id);
+                cancelNotification();
+            }
+        });
+    }
+
+    @Override
+    public void merge(XIntent showing, XIntent extra) {
+        // 同一张卡再交一次＝内容刷新；积木卡内容在 CARDS 里，下次建视图时自然是新的
+    }
+
+    /** 悬浮窗用不了：全屏通知拉起降级页（亮屏时直接弹，锁屏时在锁屏上）。 */
+    private void fallback(String intentId) {
+        try {
+            AlertHelper.createChannels(app);
+            Intent i = new Intent(app, XinfaCardActivity.class)
+                    .putExtra(XinfaCardActivity.EXTRA_INTENT, intentId)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent pi = PendingIntent.getActivity(app, NOTIF_ID, i,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            XinfaCardContent c = content(intentId);
+            String title = c == null ? Strings.xinfaTitle() : c.title();
+            Notification n = new Notification.Builder(app, AlertHelper.CHANNEL_ALERTS)
+                    .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                    .setContentTitle(title)
+                    .setContentText(Strings.xinfaCardTapToOpen())
+                    .setPriority(Notification.PRIORITY_MAX)
+                    .setCategory(Notification.CATEGORY_REMINDER)
+                    .setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .setFullScreenIntent(pi, true)
+                    .build();
+            NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(NOTIF_ID, n);
+        } catch (Exception e) {
+            CrashReporter.crumb("xinfa_fallback_fail:" + e.getClass().getSimpleName());
+        }
+    }
+
+    private void cancelNotification() {
+        NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel(NOTIF_ID);
+    }
+}

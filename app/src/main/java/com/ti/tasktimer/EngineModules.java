@@ -27,5 +27,17 @@ public final class EngineModules {
                 // JSON 拼不出来时上面的系统日志已留痕
             }
         }
+        // 心法积木（XINFA-BLOCKS 第 2 步）：课前自勉、晚间收束、分神提醒新版（只记录）
+        try {
+            XinfaBlocks.attach(app, e);
+        } catch (Throwable t) {
+            android.util.Log.w("EngineModules", "xinfa blocks attach failed", t);
+            try {
+                e.log("engine_error", null, null,
+                        new org.json.JSONObject().put("where", "xblocks_attach").put("error", String.valueOf(t)));
+            } catch (Exception ignoredJson) {
+                // JSON 拼不出来时上面的系统日志已留痕
+            }
+        }
     }
 }

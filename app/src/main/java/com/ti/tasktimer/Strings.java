@@ -716,6 +716,38 @@ public final class Strings {
 
     // ---------------- 心法（v2.5.0 demo） ----------------
     public static String xinfaTitle() { return s("心法", "Inner rules"); }
+
+    // ---------------- 心法积木（XINFA-BLOCKS 第 2 步） ----------------
+    public static String xinfaNextPop(String hhmm) { return s("今天 " + hhmm + " 会弹", "Pops today at " + hhmm); }
+    public static String xinfaNoClassToday(String title) {
+        return s("今天的日历里没有标题含「" + title + "」的课", "No class titled \"" + title + "\" in today's calendar");
+    }
+    public static String xinfaNowAuto() { return s("现在能自动触发了，打开试试", "It can now trigger on its own, try turning it on"); }
+    public static String xinfaTriggerNoteLabel() { return s("你以前写的触发说明（实际按下面的积木触发）", "Your earlier trigger note (it actually runs by the blocks below)"); }
+    public static String xinfaBlocksLabel() { return s("实际怎么触发", "How it actually runs"); }
+    public static String xinfaNightLockNote() { return s("到点锁软件由「到点睡觉」负责", "Locking apps at bedtime is handled by Bedtime lock"); }
+    public static String xinfaClassTitleLabel() { return s("日历标题含", "Calendar title has"); }
+    public static String xinfaMinutesBefore() { return s("提前几分钟", "Minutes before"); }
+    public static String xinfaAtTime() { return s("几点", "Time"); }
+    public static String xinfaChatRounds() { return s("最多几个来回", "Max rounds"); }
+    public static String xinfaLastRun(String what) { return s("上次：" + what, "Last time: " + what); }
+    public static String xinfaCardTapToOpen() { return s("点开看看", "Tap to open"); }
+    public static String xinfaOk() { return s("好", "OK"); }
+    public static String xinfaReadDone() { return s("读完了", "Done reading"); }
+    public static String xinfaReasonHint() { return s("写一句理由", "Write a reason"); }
+    public static String xinfaReasonSend() { return s("交上去", "Submit"); }
+    public static String xinfaReasonCount(int n, int min) {
+        return en() ? n + " / at least " + min : n + " 字，至少 " + min + " 字";
+    }
+    public static String xinfaChatHint() { return s("想说什么", "Say something"); }
+    public static String xinfaChatSend() { return s("发出去", "Send"); }
+    public static String xinfaChatDone() { return s("聊完了", "Done"); }
+    public static String xinfaChatSkip() { return s("这次不聊", "Not now"); }
+    public static String xinfaChatThinking() { return s("在想", "Thinking"); }
+    public static String xinfaChatOffline() { return s("AI 暂时连不上，可以先结束", "AI can't be reached right now, you can end here"); }
+    public static String xinfaChatRoundsUsed() { return s("聊够了，点「聊完了」结束", "That's enough rounds, tap Done to finish"); }
+    /** 开场时发给 AI 的那句（不显示）：请它按心法先开口。 */
+    public static String xinfaChatStart() { return "请按这条心法先开口问我"; }
     public static String xinfaRowSub() { return s("给助理预装的法则 · 先看样子", "Rules preloaded for the assistant · demo"); }
     public static String xinfaDemoNote() { return s("有启用开关的几条会真出手（默认关，打开才生效）；其余是 demo，先看样子、改文字", "Items with an on switch really act (off by default, on only when you turn them on); the rest are demos: preview and edit the words"); }
     public static String xinfaDemo() { return s("演示", "Preview"); }

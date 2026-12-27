@@ -30,6 +30,9 @@ import java.util.Calendar;
  *   话的那一次快线调用除外）；活动数据只存本地不上云
  *
  * 排期仿 IdleAlarm：精确闹钟＋状态落盘，进程/开机后 ensureScheduled 续排。
+ *
+ * 心法积木并排对比（XINFA-BLOCKS 11.3）：每轮到点时同刻带着新版（distract_shadow，只记录）跑一次，
+ * 本类只加记账不改行为——每轮记一条 patrol_old：会不会弹、为什么、实际弹出没有。
  */
 public final class BgPatrol {
     private static final String PREF = "bg_patrol_state";
@@ -89,18 +92,20 @@ public final class BgPatrol {
         final Context c = ctx.getApplicationContext();
         // 先排下一轮，保证链不断（后面任何一步失败都不影响周期）
         schedule(c, System.currentTimeMillis() + INTERVAL_MS);
+        // 新版同一刻判断（只记录），先于旧逻辑读冷却，免得旧逻辑这一轮弹出改了 last_pop_ms
+        try { XinfaBlocks.runPatrolShadow(c); } catch (Throwable t) { logOld(c, false, "shadow_error", false); }
 
-        if (!ScreenGuardPrefs.enabled(c)) return;
-        if (!TimerState.isRunning(c)) return;
-        if (GuardGate.suppressed(c)) return; // 免监测任务不巡查（issue #27）
+        if (!ScreenGuardPrefs.enabled(c)) { logOld(c, false, "guard_off", false); return; }
+        if (!TimerState.isRunning(c)) { logOld(c, false, "no_timer", false); return; }
+        if (GuardGate.suppressed(c)) { logOld(c, false, "exempt", false); return; } // 免监测任务不巡查（issue #27）
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        if (hour >= 23 || hour < 6) return;
+        if (hour >= 23 || hour < 6) { logOld(c, false, "hours", false); return; }
 
         Xinfa.Item xf = Xinfa.byId("distract");
-        if (xf == null || !Xinfa.isOn(c, xf)) return;
+        if (xf == null || !Xinfa.isOn(c, xf)) { logOld(c, false, "xinfa_off", false); return; }
 
         long now = System.currentTimeMillis();
-        if (now - sp(c).getLong("last_pop_ms", 0) < COOLDOWN_MS) return;
+        if (now - sp(c).getLong("last_pop_ms", 0) < COOLDOWN_MS) { logOld(c, false, "cooldown", false); return; }
 
         ActivityStream.condenseExpired(c);
         long sampled = ActivityStream.sampledMs(c, HALF_HOUR_MS);
@@ -108,7 +113,10 @@ public final class BgPatrol {
         int off = ActivityStream.offSegCount(c, HALF_HOUR_MS);
         boolean byRatio = sampled >= MIN_SAMPLE_MS && ratio < 0.5;
         boolean byOff = off >= 2;
-        if (!byRatio && !byOff) return;
+        if (!byRatio && !byOff) {
+            logOld(c, false, sampled < MIN_SAMPLE_MS ? "few_samples_and_drifts" : "below_threshold", false);
+            return;
+        }
 
         final String taskId = TimerState.taskId(c);
         String taskTitle = TimerState.taskTitle(c);
@@ -158,12 +166,29 @@ public final class BgPatrol {
 
     /** 真出窗才记冷却；任务已经换了/停了就作罢，这一轮不算弹过。 */
     private static void show(Context c, String taskId, String text, String detail) {
-        if (!TimerState.isRunning(c)) return;
-        if (GuardGate.suppressed(c)) return; // 生成期间可能已切到免监测任务（issue #27）
+        if (!TimerState.isRunning(c)) { logOld(c, true, "stopped_meanwhile", false); return; }
+        // 生成期间可能已切到免监测任务（issue #27）
+        if (GuardGate.suppressed(c)) { logOld(c, true, "exempt_meanwhile", false); return; }
         String cur = TimerState.taskId(c);
-        if (taskId != null && !taskId.isEmpty() && !taskId.equals(cur)) return;
+        if (taskId != null && !taskId.isEmpty() && !taskId.equals(cur)) {
+            logOld(c, true, "task_changed", false);
+            return;
+        }
         if (BigOverlay.requestPatrol(c, text, detail)) {
             sp(c).edit().putLong("last_pop_ms", System.currentTimeMillis()).apply();
+            logOld(c, true, "pop", true);
+        } else {
+            logOld(c, true, "overlay_unavailable", false);
+        }
+    }
+
+    /** 并排对比用的记账（11.3）：would＝按规则该不该弹，popped＝实际弹出没有。只记不改行为。 */
+    private static void logOld(Context c, boolean would, String why, boolean popped) {
+        try {
+            com.ti.tasktimer.engine.Engine.get(c).log("patrol_old", null, "distract",
+                    new org.json.JSONObject().put("would", would).put("why", why).put("popped", popped));
+        } catch (Throwable ignored) {
+            // 记账失败不影响巡查本身
         }
     }
 }

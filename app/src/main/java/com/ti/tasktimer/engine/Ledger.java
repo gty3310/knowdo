@@ -64,6 +64,20 @@ public final class Ledger {
         }
     }
 
+    /** 某条心法在某逻辑日某类事件的条数（心法积木的「每天最多几次」用）。 */
+    public int countXinfaOnDay(String type, String xinfa, String day) {
+        try (Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT COUNT(*) FROM events WHERE type=? AND xinfa=? AND day=?",
+                new String[] {type, xinfa, day})) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        }
+    }
+
+    /** 同一个库（xinfa_engine.db）的连接，只给心法积木的存储（BlockStore）用。 */
+    SQLiteDatabase db() {
+        return helper.getWritableDatabase();
+    }
+
     /** 某条心法最近 limit 条事件，新的在前，每条一行「MM-dd HH:mm type pkg data」（诊断用）。 */
     public java.util.List<String> recent(String xinfa, int limit) {
         java.util.List<String> out = new java.util.ArrayList<>();

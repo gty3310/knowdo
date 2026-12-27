@@ -16,7 +16,9 @@ import android.content.SharedPreferences;
  * 「一次只看一个」（id=one_video）也已接真触发：WechatVideoWatch（无障碍服务）在微信视频号/公众号里
  * 逐个视频盖卡问一下，同样读 on_<id> 开关。
  * 「到点睡觉」（id=bedtime）也已接真触发：BedtimeLock 22:30 问几点睡、到点可改一次、之后锁到早上。
- * 其余条目仍是 demo。
+ * 「课前自勉」（preclass）和「晚间收束」（night）从心法积木第 2 步起改由积木跑（XinfaBlocks）：
+ * 正文、开关存在本机库 specs（XINFA-BLOCKS 11.4），旧的 xinfa_prefs 只在第一次迁入时读、之后照写一份备着；
+ * 其余三条仍读 xinfa_prefs、行为不变。
  *
  * 正文是用户 2026-11-28 逐字给定的话，语音转写存疑处照录不改。
  */
@@ -111,12 +113,25 @@ public final class Xinfa {
 
     /** 当前正文：用户改过的用改过的，没改过用预装原文。 */
     public static String body(Context c, Item it) {
+        if (XinfaBlocks.isBlockXinfa(it.id)) {
+            com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(c, it.id);
+            if (sp != null) return sp.body();
+        }
         String v = prefs(c).getString("body_" + it.id, null);
         return v == null ? it.bodyZh : v;
     }
 
     /** 当前触发时机文字：用户改过的用改过的。 */
     public static String trigger(Context c, Item it) {
+        if (XinfaBlocks.isBlockXinfa(it.id)) {
+            // 积木心法：触发说明由积木回读生成，说的就是会执行的（设计 7 节第 2 条）
+            com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(c, it.id);
+            if (sp != null && !sp.triggers().isEmpty()) {
+                return new com.ti.tasktimer.engine.block.SpecReadback(
+                        com.ti.tasktimer.engine.block.BlockRegistry.standard(), Strings.en())
+                        .step(sp.triggers().get(0));
+            }
+        }
         String v = prefs(c).getString("trigger_" + it.id, null);
         if (v != null) return v;
         return Strings.en() ? it.triggerEn : it.triggerZh;
@@ -124,7 +139,8 @@ public final class Xinfa {
 
     /** 列表上的一句话说明：正文被改过时取正文首行，没改过用预装说明。 */
     public static String desc(Context c, Item it) {
-        String v = prefs(c).getString("body_" + it.id, null);
+        String v = XinfaBlocks.isBlockXinfa(it.id) ? body(c, it) : prefs(c).getString("body_" + it.id, null);
+        if (v != null && v.equals(it.bodyZh)) v = null;
         if (v == null) return Strings.en() ? it.descEn : it.descZh;
         String t = v.trim();
         int nl = t.indexOf('\n');
@@ -138,14 +154,46 @@ public final class Xinfa {
 
     /** 条目启用开关。默认值看条目：分神提醒默认开（沿用）；一次只看一个、到点睡觉默认关，用户主动打开才生效。 */
     public static boolean isOn(Context c, Item it) {
+        if (XinfaBlocks.isBlockXinfa(it.id)) {
+            // 这两条从来没有开关（11.4），isOn 的旧默认值不算用户的选择：以库里的 mode 为准，默认关
+            com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(c, it.id);
+            return sp != null && com.ti.tasktimer.engine.block.XinfaSpec.MODE_LIVE.equals(sp.mode());
+        }
         return prefs(c).getBoolean("on_" + it.id, it.onDefault);
     }
 
     public static void setOn(Context c, Item it, boolean on) {
+        if (XinfaBlocks.isBlockXinfa(it.id)) {
+            com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(c, it.id);
+            if (sp != null) {
+                try {
+                    XinfaBlocks.saveSpec(c, it.id, sp.with("mode", on
+                            ? com.ti.tasktimer.engine.block.XinfaSpec.MODE_LIVE
+                            : com.ti.tasktimer.engine.block.XinfaSpec.MODE_OFF), "user_switch");
+                } catch (com.ti.tasktimer.engine.block.SpecException ignored) {
+                    // with 只改一个字段，不会坏
+                }
+            }
+            return;
+        }
         prefs(c).edit().putBoolean("on_" + it.id, on).apply();
     }
 
     public static void save(Context c, Item it, String body, String trigger, boolean lock) {
+        if (XinfaBlocks.isBlockXinfa(it.id)) {
+            // 正文进 specs（弹窗和提示词都引用 {body}，改一处全跟着变，11.6）；触发由积木定，不存这里的文字
+            com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(c, it.id);
+            if (sp != null && body != null && !body.equals(sp.body())) {
+                try {
+                    XinfaBlocks.saveSpec(c, it.id, sp.with("body", body), "user_body");
+                } catch (com.ti.tasktimer.engine.block.SpecException ignored) {
+                    // with 只改一个字段，不会坏
+                }
+            }
+            // 旧存储照写一份正文与锁开关备着（锁开关对晚间收束不显示，原来存的值保留不动，11.2）
+            prefs(c).edit().putString("body_" + it.id, body).putBoolean("lock_" + it.id, lock).apply();
+            return;
+        }
         prefs(c).edit()
             .putString("body_" + it.id, body)
             .putString("trigger_" + it.id, trigger)
