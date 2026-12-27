@@ -128,21 +128,30 @@ public final class BgPatrol {
         generateAndShow(c, xf, taskId, taskTitle, detail);
     }
 
-    /** 请 AI 按心法正文＋活动小结生成提醒话；失败/空回复一律兜底固定句。 */
-    private static void generateAndShow(final Context c, Xinfa.Item xf, final String taskId,
-                                        String taskTitle, final String detail) {
+    /**
+     * 发给 AI 的那段话：心法正文、当前任务、活动小结、巡查依据。「试一下」也用这一个（11.10），
+     * 试出来的话才能说明提示词好不好。
+     */
+    static String userMessage(Context c, String body, String taskTitle, String detail) {
         String activity = ActivityStream.renderForChat(c);
-        // 说明部分用户可改（XINFA-BLOCKS 11.9），「只输出提醒本身」由代码拼在后面
-        String system = XinfaTexts.distractSystem(c);
         StringBuilder u = new StringBuilder();
         u.append("心法「分神提醒」的正文（他亲手定的提醒口径，按它的意思说，不要照抄）：「")
-                .append(Xinfa.body(c, xf)).append("」\n");
+                .append(body).append("」\n");
         u.append("当前任务：「").append(taskTitle == null ? "" : taskTitle).append("」\n");
         if (!activity.isEmpty()) u.append(activity).append("\n");
         u.append("巡查依据：").append(detail);
+        return u.toString();
+    }
+
+    /** 请 AI 按心法正文＋活动小结生成提醒话；失败/空回复一律兜底固定句。 */
+    private static void generateAndShow(final Context c, Xinfa.Item xf, final String taskId,
+                                        String taskTitle, final String detail) {
+        // 说明部分用户可改（XINFA-BLOCKS 11.9），「只输出提醒本身」由代码拼在后面
+        String system = XinfaTexts.distractSystem(c);
         JSONArray msgs;
         try {
-            msgs = ChatClient.toMessagesJson(system, new ArrayList<ChatStore.Msg>(), u.toString());
+            msgs = ChatClient.toMessagesJson(system, new ArrayList<ChatStore.Msg>(),
+                    userMessage(c, Xinfa.body(c, xf), taskTitle, detail));
         } catch (Exception e) {
             show(c, taskId, XinfaTexts.get(c, XinfaTexts.DI_FALLBACK), detail);
             return;

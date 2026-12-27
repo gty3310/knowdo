@@ -16,10 +16,18 @@ public class XinfaTextsTest {
         for (XinfaTexts.Slot s : XinfaTexts.SLOTS) {
             assertTrue(s.id, ids.add(s.id));
             assertFalse(s.id, s.def().trim().isEmpty());
+            assertTrue(s.id, s.def().length() <= s.maxLen);
         }
         assertEquals(9, XinfaTexts.of(BedtimeLock.XINFA_ID).size());
         assertEquals(13, XinfaTexts.of(WechatVideoWatch.XINFA_ID).size());
         assertEquals(4, XinfaTexts.of("distract").size());
+    }
+
+    @Test public void lengthLimits() {
+        assertEquals(40, XinfaTexts.slot(XinfaTexts.OV_BACK).maxLen);
+        assertEquals(40, XinfaTexts.slot(XinfaTexts.BED_LOCK_HEAD).maxLen);
+        assertEquals(200, XinfaTexts.slot(XinfaTexts.DI_FALLBACK).maxLen);
+        assertEquals(800, XinfaTexts.slot(XinfaTexts.DI_PROMPT).maxLen);
     }
 
     @Test public void variablesAreFilledAndMayBeDeleted() {

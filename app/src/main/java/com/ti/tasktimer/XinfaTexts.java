@@ -20,6 +20,8 @@ public final class XinfaTexts {
         final String labelZh, labelEn;
         final String defZh, defEn;
         public final boolean multiline;
+        /** 最多几个字，超了不让存（11.9）：标题、问句、按钮 40，兜底句 200，提示词 800。 */
+        public final int maxLen;
 
         Slot(String id, String xinfaId, String labelZh, String labelEn, String defZh, String defEn, boolean multiline) {
             this.id = id;
@@ -29,6 +31,7 @@ public final class XinfaTexts {
             this.defZh = defZh;
             this.defEn = defEn;
             this.multiline = multiline;
+            this.maxLen = DI_PROMPT.equals(id) ? 800 : DI_FALLBACK.equals(id) ? 200 : 40;
         }
 
         public String label() { return Strings.en() ? labelEn : labelZh; }
@@ -80,7 +83,7 @@ public final class XinfaTexts {
             + "不要提系统、巡查、数据这些词。";
 
     /** 代码拼在说明后面、用户改不掉的那一句。 */
-    static final String DISTRACT_PROMPT_FIXED = "只输出提醒本身。";
+    static final String DISTRACT_PROMPT_FIXED = "\n只输出提醒本身。";
 
     public static final Slot[] SLOTS = {
         new Slot(BED_ASK_HEAD, BED, "问的那张卡：标题", "Ask card: title", "今晚几点睡", "What time will you sleep tonight", false),
@@ -145,6 +148,7 @@ public final class XinfaTexts {
     public static void set(Context c, String id, String value) {
         Slot s = slot(id);
         if (s == null) return;
+        if (value != null && value.length() > s.maxLen) return; // 超长不存（界面先拦）
         if (value == null || value.equals(s.defZh) || value.equals(s.defEn)) {
             reset(c, id);
             return;

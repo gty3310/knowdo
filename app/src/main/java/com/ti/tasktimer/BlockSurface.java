@@ -87,14 +87,17 @@ public final class BlockSurface implements Arbiter.Surface {
     @Override
     public void show(final XIntent x) {
         main.post(() -> {
-            XinfaTry.closeAll(); // 正式的弹窗优先，试的先关掉（11.10）
             XinfaCardContent content = content(x.id);
             if (content == null) return;
+            // 正式的弹窗优先，试的先作废（11.10）
             if (FloatingWindow.enabled(app) && AlertHelper.canDrawOverlays(app) && screenUsable()
                     && !KnowDoApp.ownActivityVisible()) {
+                XinfaTry.closeAll();
                 BigOverlay.requestXinfa(app, content);
             } else {
-                fallback(x.id);
+                XinfaTry.dropCards();
+                // 直接拉起页面时，试卡那一页经 onNewIntent 换成正式的卡；走通知时先把试卡页关掉
+                if (!fallback(x.id)) XinfaCardActivity.finishTrial();
             }
         });
     }
@@ -123,19 +126,24 @@ public final class BlockSurface implements Arbiter.Surface {
         return pm != null && pm.isInteractive() && !(kg != null && kg.isKeyguardLocked());
     }
 
-    /** 悬浮窗用不了：全屏通知拉起降级页（亮屏时直接弹，锁屏时在锁屏上）。 */
-    private void fallback(String intentId) {
+    /**
+     * 悬浮窗用不了：全屏通知拉起降级页（亮屏时直接弹，锁屏时在锁屏上）。
+     * @return true＝直接拉起了页面（不是发通知）
+     */
+    private boolean fallback(String intentId) {
         try {
             AlertHelper.createChannels(app);
             Intent i = new Intent(app, XinfaCardActivity.class)
                     .putExtra(XinfaCardActivity.EXTRA_INTENT, intentId)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             android.app.Activity top = KnowDoApp.currentActivity();
-            if (top != null && !top.isFinishing() && screenUsable()) {
-                // 知行自己的页面在前台、亮屏：全屏通知这时通常只在顶部冒一条，直接拉起那一页
+            if (top != null && screenUsable()) {
+                // 知行自己的页面在前台、亮屏：全屏通知这时通常只在顶部冒一条，直接拉起那一页。
+                // 前台那页正在关（比如刚关掉的试卡）时用 app context 启动，别退回发通知
                 try {
-                    top.startActivity(i);
-                    return;
+                    if (top.isFinishing()) app.startActivity(i);
+                    else top.startActivity(i);
+                    return true;
                 } catch (Exception e) {
                     CrashReporter.crumb("xinfa_direct_fail:" + e.getClass().getSimpleName());
                 }
@@ -161,6 +169,7 @@ public final class BlockSurface implements Arbiter.Surface {
         } catch (Exception e) {
             CrashReporter.crumb("xinfa_fallback_fail:" + e.getClass().getSimpleName());
         }
+        return false;
     }
 
     private void cancelNotification() {

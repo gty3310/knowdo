@@ -757,6 +757,12 @@ public final class Strings {
     }
     public static String xinfaAiLineFixed() { return "只输出那一句话本身，最多 200 字，不要提系统、规则、数据这些词。"; }
     public static String xinfaAiLineAsk() { return s("说吧", "Go ahead"); }
+    public static String xinfaTryPatrolDetail() { return "这是「试一下」，没有真的过线"; }
+    public static String xinfaTextMax(int n) { return s("最多 " + n + " 字", "Up to " + n + " characters"); }
+    public static String xinfaTextTooLong(int max, int now) { return s("最多 " + max + " 字，现在 " + now + " 字，没存", "Up to " + max + " characters; this has " + now + ", not saved"); }
+    public static String xinfaKnobRange(String lo, String hi) { return s("只能选 " + lo + " 到 " + hi, "Pick between " + lo + " and " + hi); }
+    public static String xinfaBedNumbersGateHint() { return s("为什么要改这个时间", "Why change this time"); }
+    public static String xinfaBedNumbersGateCancel() { return s("不改了", "Keep it"); }
     public static String xinfaNextPopTomorrow(String hhmm) { return s("明天 " + hhmm + " 会弹", "Pops tomorrow at " + hhmm); }
     public static String xinfaNoClassToday(String title) {
         return s("今天的日历里没有标题含「" + title + "」的课", "No class titled \"" + title + "\" in today's calendar");

@@ -360,20 +360,29 @@ public class XinfaActivity extends Activity {
         } else {
             in.setSingleLine(false);
         }
-        new android.app.AlertDialog.Builder(this)
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
                 .setTitle(slot.label())
+                .setMessage(Strings.xinfaTextMax(slot.maxLen))
                 .setView(in)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(Strings.xinfaTextDefault(), (d, w) -> {
                     textDraft.put(slot.id, null);
                     val.setText(slot.def());
                 })
-                .setPositiveButton(android.R.string.ok, (d, w) -> {
-                    String t = in.getText().toString();
-                    textDraft.put(slot.id, t.trim().isEmpty() ? null : t);
-                    val.setText(t.trim().isEmpty() ? slot.def() : t);
-                })
-                .show();
+                .setPositiveButton(android.R.string.ok, null)
+                .create();
+        dlg.setOnShowListener(x -> dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String t = in.getText().toString();
+            if (t.length() > slot.maxLen) {
+                // 超了不让存：一次只看一个的卡不能滚动，字太长按钮会被挤出屏幕（11.9）
+                toast(Strings.xinfaTextTooLong(slot.maxLen, t.length()));
+                return;
+            }
+            textDraft.put(slot.id, t.trim().isEmpty() ? null : t);
+            val.setText(t.trim().isEmpty() ? slot.def() : t);
+            dlg.dismiss();
+        }));
+        dlg.show();
     }
 
     private void renderKnobs(final LinearLayout box, final Xinfa.Item it, final EditText trigIn, final boolean frozen) {
@@ -392,14 +401,26 @@ public class XinfaActivity extends Activity {
         box.addView(l);
         for (final String knob : bed ? TriggerKnobs.BEDTIME : TriggerKnobs.ONE_VIDEO) {
             final int cur = TriggerKnobs.get(text, knob);
+            final int[] rg = TriggerKnobs.range(knob);
+            final boolean time = TriggerKnobs.ASK.equals(knob) || TriggerKnobs.UNLOCK.equals(knob);
             final Knob apply = v -> {
                 int nv = v instanceof Number ? ((Number) v).intValue()
                         : com.ti.tasktimer.engine.block.Schedule.minuteOfDay(String.valueOf(v));
+                if (nv < rg[0] || nv > rg[1]) {
+                    // 说清能选几点到几点，别叫人去改那段话（那样也会读错，11.9）
+                    toast(time ? Strings.xinfaKnobRange(BedtimeRules.hhmm(rg[0]), BedtimeRules.hhmm(rg[1]))
+                            : Strings.xinfaKnobRange(String.valueOf(rg[0]), String.valueOf(rg[1])));
+                    renderKnobs(box, it, trigIn, frozen);
+                    return;
+                }
                 String out = TriggerKnobs.set(trigIn.getText().toString(), zh, knob, nv);
-                if (out == null) toast(Strings.xinfaKnobFailed());
-                else trigIn.setText(out);
+                if (out == null) {
+                    toast(Strings.xinfaKnobFailed());
+                    renderKnobs(box, it, trigIn, frozen); // 开关拨回原位
+                } else {
+                    trigIn.setText(out);
+                }
             };
-            int[] rg = TriggerKnobs.range(knob);
             if (TriggerKnobs.isSwitch(knob)) {
                 LinearLayout row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
@@ -413,7 +434,7 @@ public class XinfaActivity extends Activity {
                 sw.setOnCheckedChangeListener((v, on) -> apply.set(on ? 1 : 0));
                 row.addView(sw);
                 box.addView(row);
-            } else if (TriggerKnobs.ASK.equals(knob) || TriggerKnobs.UNLOCK.equals(knob)) {
+            } else if (time) {
                 if (frozen) {
                     box.addView(tv(Strings.xinfaKnobName(knob) + "  " + BedtimeRules.hhmm(cur), 14, Ui.text(this)));
                 } else {
@@ -444,6 +465,7 @@ public class XinfaActivity extends Activity {
             if (a.askMin != b.askMin || a.maxDelayMin != b.maxDelayMin || a.unlockMin != b.unlockMin) {
                 XinfaGate.ask(this, it.id, Strings.xinfaBedNumbersGateTitle(),
                         Strings.xinfaBedNumbersGateAction(a.summary(), b.summary()),
+                        Strings.xinfaBedNumbersGateHint(), Strings.xinfaBedNumbersGateCancel(),
                         (r, how) -> doSave(it, body, trigger, lock));
                 return;
             }

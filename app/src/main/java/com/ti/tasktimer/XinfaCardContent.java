@@ -87,6 +87,15 @@ public final class XinfaCardContent implements BigOverlay.Content {
         return t.isEmpty() ? card.optString("name", "") : t;
     }
 
+    boolean isTrial() {
+        return trial;
+    }
+
+    /** 试的卡：关掉（返回键、正式的卡到了）。 */
+    void close() {
+        finish(new JSONObject());
+    }
+
     private void touch() {
         if (!trial) XinfaBlocks.touched(xinfa, runId, stepId);
     }
@@ -586,8 +595,7 @@ public final class XinfaCardContent implements BigOverlay.Content {
         }, TRY_AI_TIMEOUT_MS);
         String system = card.optString("prompt", "") + card.optString("fixed", "");
         String task = TimerState.isRunning(c) ? TimerState.taskTitle(c) : "";
-        String user = "心法「分神提醒」的正文（他亲手定的提醒口径，按它的意思说，不要照抄）：「" + text("body") + "」\n"
-                + "当前任务：「" + (task == null ? "" : task) + "」\n巡查依据：（试一下，没有真的巡查）";
+        String user = BgPatrol.userMessage(c, text("body"), task, Strings.xinfaTryPatrolDetail());
         JSONArray msgs;
         try {
             msgs = ChatClient.toMessagesJson(system, new ArrayList<ChatStore.Msg>(), user);

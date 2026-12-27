@@ -33,7 +33,7 @@ public final class XinfaTry {
     /** 弹出一张试的卡。card 为 null（草稿里没有弹窗）时返回 false。 */
     static boolean show(Context c, String xinfaId, JSONObject card) {
         if (card == null) return false;
-        closeAll();
+        dropCards(); // 上一张试卡的页面还开着时，新卡在同一页上换上去
         String id = PREFIX + SEQ.incrementAndGet();
         try {
             card.put("try", true);
@@ -51,11 +51,20 @@ public final class XinfaTry {
 
     /** 正式的弹窗要出了：把试的卡都关掉。 */
     static void closeAll() {
-        if (CARDS.isEmpty()) return;
-        for (final String id : CARDS.keySet()) {
+        dropCards();
+        // 在主线程就当场关，不排队：免得正式的卡拉起页面后，排着的关页把正式的一起关掉
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) XinfaCardActivity.finishTrial();
+        else MAIN.post(XinfaCardActivity::finishTrial);
+    }
+
+    /**
+     * 只把试的卡作废、页面不关：接着要在同一个页面（singleInstance）上换成新卡时用，
+     * 新卡经 onNewIntent 换上去，不会出现「先关后开」把新卡一起关掉。
+     */
+    static void dropCards() {
+        for (String id : CARDS.keySet()) {
             CARDS.remove(id);
             BlockSurface.forget(id);
-            MAIN.post(() -> XinfaCardActivity.finishFor(id));
         }
     }
 
