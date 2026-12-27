@@ -233,7 +233,7 @@ public final class Strings {
     public static String actOverPlan() { return s("排超了", "Over-planned"); }
     // 行页改版：页头统计合并一行＋卡片展开编辑器＋更早已完成折叠条
     public static String actMustLeft() { return s("必做还剩 ", "Must-do left "); }
-    public static String actAllLeft() { return s("全部还剩 ", "All left "); }
+    public static String actAllLeft() { return s("任务还剩 ", "Tasks left "); }
     public static String actEarlierDone(int n) {
         return en ? "Earlier done · " + n + " (tap to load)"
                   : "更早已完成的任务 · " + n + " 件，点开加载";

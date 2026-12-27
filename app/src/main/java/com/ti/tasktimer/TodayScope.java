@@ -106,6 +106,17 @@ public final class TodayScope {
         }
     }
 
+    /**
+     * 凌晨换日缝（2026-12-28 用户截图）：App 的一天在「新一天从几点算起」（默认 04:00）才换，
+     * 而日程文档按日历日期记。日历日已经到了新的一天、逻辑日还是前一天时（默认 0:00–4:00）
+     * 返回 true。这段时间里：今天列表不认日历日的那份日程，自动排程不往新一天的日程里排，
+     * 「今天还剩」记 0（逻辑日的 22:30 已经过了）。
+     */
+    public static boolean beforeDayStart(String calendarToday, String logicToday) {
+        return calendarToday != null && logicToday != null
+                && calendarToday.compareTo(logicToday) > 0;
+    }
+
     /** 今天／明天／周六／下周一四个快捷日期（yyyy-MM-dd），保证互不相同。 */
     public static String[] deadlineShortcuts(String today) {
         String tomorrow = DayUtil.addDays(today, 1);

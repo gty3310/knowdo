@@ -46,7 +46,10 @@ public final class DayAccount {
     /** today＝逻辑今天（到期判定口径与 Rollover 同一条日界）。 */
     public static Result compute(TaskStore store, String today) {
         Result r = new Result();
-        r.remainMin = Math.max(0, DAY_END_MIN - nowMinutes());
+        // 凌晨换日缝（用户 2026-12-28 批准改这一处）：日历日已到新一天、逻辑日还是前一天
+        // （默认 0:00–4:00）时，逻辑日的 22:30 早已过去，今日还剩记 0，不再按钟表算出 20 多小时
+        r.remainMin = TodayScope.beforeDayStart(DayUtil.today(), today)
+                ? 0 : Math.max(0, DAY_END_MIN - nowMinutes());
         int sum = 0;
         int dueSum = 0;
         if (store != null) {
