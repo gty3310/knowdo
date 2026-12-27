@@ -36,6 +36,12 @@ public final class Engine {
         void onEvent(String type, String pkg, JSONObject data);
     }
 
+    /** 仲裁结局的订阅方（心法积木：卡被压下就立刻结束那次运行）。在心跳线程上调。 */
+    public interface DecisionListener {
+        void onDecision(XIntent x, ArbiterPolicy.Decision d);
+    }
+
+    private final List<DecisionListener> decisionListeners = new CopyOnWriteArrayList<>();
     private final Map<String, Arbiter.Surface> surfaces = new ConcurrentHashMap<>();
     private final List<EventListener> eventListeners = new CopyOnWriteArrayList<>();
     private final List<SituationSource> situations = new CopyOnWriteArrayList<>();
@@ -125,6 +131,11 @@ public final class Engine {
                 }
             }
         });
+    }
+
+    /** 订阅仲裁结局。重复登记同一个对象只算一次。 */
+    public void addDecisionListener(DecisionListener l) {
+        if (l != null && !decisionListeners.contains(l)) decisionListeners.add(l);
     }
 
     /** 订阅触发事件（第 2 步起心法积木用）。重复登记同一个对象只算一次。 */
@@ -243,6 +254,13 @@ public final class Engine {
             ledger.append("intent_decision", null, x.xinfaId, o);
         } catch (Exception e) {
             onError("record", e);
+        }
+        for (DecisionListener l : decisionListeners) {
+            try {
+                l.onDecision(x, d);
+            } catch (Throwable t) {
+                onError("decision_listener", t);
+            }
         }
     }
 

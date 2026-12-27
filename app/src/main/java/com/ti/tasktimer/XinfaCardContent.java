@@ -53,6 +53,9 @@ public final class XinfaCardContent implements BigOverlay.Content {
     private Activity host;
     private Context ctx;
     private boolean answered;
+    /** 上一次报「用户动过」的时刻：打字、拖动时几秒报一次，不每个字都读写库（复查第 9 条）。 */
+    private long lastTouch;
+    private static final long TOUCH_EVERY_MS = 5_000L;
 
     // 写一句理由 / 聊天输入
     private String draft = "";
@@ -223,7 +226,7 @@ public final class XinfaCardContent implements BigOverlay.Content {
             @Override public void afterTextChanged(Editable s) {
                 draft = s.toString();
                 refresh.run();
-                XinfaBlocks.touched(xinfa, runId, stepId);
+                touchSoon();
             }
         });
         refresh.run();
@@ -258,7 +261,7 @@ public final class XinfaCardContent implements BigOverlay.Content {
             @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
                 pickSteps = p;
                 show.run();
-                if (user) XinfaBlocks.touched(xinfa, runId, stepId);
+                if (user) touchSoon();
             }
             @Override public void onStartTrackingTouch(SeekBar s) { }
             @Override public void onStopTrackingTouch(SeekBar s) { }
@@ -277,6 +280,11 @@ public final class XinfaCardContent implements BigOverlay.Content {
 
     private void buildChat(Context c, LinearLayout root) {
         chatScroll = new ScrollView(c);
+        // 聊天区套在整页的滚动里：手指在聊天区上时让它自己滚，不被外层抢走（复查第 13 条，真机待验）
+        chatScroll.setOnTouchListener((v, e) -> {
+            v.getParent().requestDisallowInterceptTouchEvent(true);
+            return false;
+        });
         chatList = new LinearLayout(c);
         chatList.setOrientation(LinearLayout.VERTICAL);
         chatScroll.addView(chatList);
@@ -294,7 +302,10 @@ public final class XinfaCardContent implements BigOverlay.Content {
             in.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int a, int b, int d) { }
                 @Override public void onTextChanged(CharSequence s, int a, int b, int d) { }
-                @Override public void afterTextChanged(Editable s) { draft = s.toString(); }
+                @Override public void afterTextChanged(Editable s) {
+                    draft = s.toString();
+                    touchSoon();
+                }
             });
             root.addView(in);
             Button send = secondary(c, Strings.xinfaChatSend(), v -> {
@@ -313,7 +324,8 @@ public final class XinfaCardContent implements BigOverlay.Content {
         }
         String done = text("done");
         root.addView(primary(c, done.isEmpty() ? Strings.xinfaChatDone() : done, v -> {
-            JSONObject o = json("ok", true);
+            // 一句都没说就点「聊完了」，记没聊（11.2 复查后补）
+            JSONObject o = json("ok", userTurns > 0);
             try {
                 o.put("summary", lastAi());
             } catch (Exception ignored) {
@@ -324,6 +336,13 @@ public final class XinfaCardContent implements BigOverlay.Content {
         String skip = text("skip");
         root.addView(secondary(c, skip.isEmpty() ? Strings.xinfaChatSkip() : skip,
                 v -> finish(json("ok", false))));
+    }
+
+    private void touchSoon() {
+        long now = System.currentTimeMillis();
+        if (now - lastTouch < TOUCH_EVERY_MS) return;
+        lastTouch = now;
+        XinfaBlocks.touched(xinfa, runId, stepId);
     }
 
     private String lastAi() {

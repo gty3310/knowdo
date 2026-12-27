@@ -52,7 +52,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * - distract_shadow 是分神提醒的新版，只记录，由 BgPatrol 到点时同刻带着跑（runPatrolShadow）
  * - 「盖住软件」现有实现是固定 3 分钟的分神盖屏，和旋钮对不上，B2 先报 FAIL（not_ready），不假装能盖
  */
-public final class XinfaBlocks implements Engine.EventListener {
+public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionListener {
 
     private static final String TAG = "XinfaBlocks";
     private static final String PREF = "xinfa_blocks";
@@ -67,6 +67,9 @@ public final class XinfaBlocks implements Engine.EventListener {
     /** 断网退路：写好理由后等 30 秒算过关（附录 AI 判断类的断网规则）。 */
     static final long OFFLINE_WAIT_MS = 30_000L;
 
+    /** 「记进行为账本」写进账本时固定用的事件类型（11.8）。 */
+    static final String USER_NOTE = "user_note";
+
     private static volatile XinfaBlocks instance;
 
     /** 正在弹或排队要弹的卡：意图 id → 卡片内容（BlockSurface 读）。 */
@@ -77,11 +80,15 @@ public final class XinfaBlocks implements Engine.EventListener {
     private final BlockStore store;
     private final BlockRegistry registry = BlockRegistry.standard();
     private final BlockRunner runner;
-    private final TimeZone tz = TimeZone.getDefault();
     /** 只记录模式下「本来会弹 / 会动手」的运行：runId → 第一块会出手的步骤。 */
     private final Map<String, String> wouldAct = new ConcurrentHashMap<>();
-    /** 每条心法上一次运行怎么结束的（心法卡片上写「上次没跑成：……」，4.3）。只在进程里。 */
+    /** 每条心法上一次运行怎么结束的，「状态|原因」（心法卡片上写成大白话，4.3、11.8）。只在进程里。 */
     static final Map<String, String> lastEnd = new ConcurrentHashMap<>();
+
+    /** 每次现取：用户出差改了时区要跟着变（复查第 11 条）。 */
+    private static TimeZone tz() {
+        return TimeZone.getDefault();
+    }
 
     private XinfaBlocks(Context app, Engine e) {
         this.app = app;
@@ -98,6 +105,7 @@ public final class XinfaBlocks implements Engine.EventListener {
         XinfaBlocks x = new XinfaBlocks(app.getApplicationContext(), e);
         instance = x;
         e.addEventListener(x);
+        e.addDecisionListener(x);
         for (String id : BuiltinSpecs.ids()) e.registerSurface(id, BlockSurface.get(app));
         e.post("xblocks_install", x::install);
     }
@@ -110,6 +118,7 @@ public final class XinfaBlocks implements Engine.EventListener {
 
     private void install() {
         seed(app, engine);
+        cleanupMarks();
         for (XinfaSpec s : active()) scheduleAll(s);
         for (Run r : store.runs()) {
             try {
@@ -289,7 +298,7 @@ public final class XinfaBlocks implements Engine.EventListener {
         JSONObject data = new JSONObject().put("trigger", t.id());
         switch (t.block()) {
             case "trigger.daily": {
-                at = Schedule.nextDaily((String) d.value(t, "at"), now, tz);
+                at = Schedule.nextDaily((String) d.value(t, "at"), now, tz());
                 // 系统闹钟把进程拉起来时，引擎重装、重排会落在「下一天」：刚过点没跑过的先补上
                 long prev = at - 24 * 60 * 60_000L;
                 if (now - prev < CATCHUP_MS && !firedPlanned(s, t, prev)) at = now + 1000;
@@ -297,17 +306,17 @@ public final class XinfaBlocks implements Engine.EventListener {
                 break;
             }
             case "trigger.every":
-                at = Schedule.nextEvery(Param.asInt(d.value(t, "minutes")), now, tz);
+                at = Schedule.nextEvery(Param.asInt(d.value(t, "minutes")), now, tz());
                 break;
             case "trigger.window":
                 // 时段开始那一刻看一次；时段里另靠事件（换软件、计时、亮灭屏）重看（4.1 依赖唤醒）
-                at = Schedule.nextDaily((String) d.value(t, "from"), now, tz);
+                at = Schedule.nextDaily((String) d.value(t, "from"), now, tz());
                 break;
             case "trigger.calendar": {
                 CalendarMatch.Hit next = nextCalendar(s, t);
                 if (next == null) return;
-                long fireAt = Schedule.at(now, next.fireMin, tz);
-                data.put("event", next.key).put("deadline", Schedule.at(now, next.startMin, tz))
+                long fireAt = Schedule.at(now, next.fireMin, tz());
+                data.put("event", next.key).put("deadline", Schedule.at(now, next.startMin, tz()))
                         .put("title", next.title);
                 at = Math.max(fireAt, now + 1000); // 已经过了该弹的时刻但还没开课：立刻补弹（11.1）
                 break;
@@ -324,42 +333,85 @@ public final class XinfaBlocks implements Engine.EventListener {
 
     /** 今天还没弹过、还没开始的下一节对得上的课。 */
     private CalendarMatch.Hit nextCalendar(XinfaSpec s, SpecStep t) {
-        BlockDef d = registry.get(t.block());
+        return nextCalendar(app, s, t);
+    }
+
+    private static CalendarMatch.Hit nextCalendar(Context c, XinfaSpec s, SpecStep t) {
+        BlockDef d = BlockRegistry.standard().get(t.block());
         long now = System.currentTimeMillis();
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(now));
-        List<CalendarMatch.Hit> hits = CalendarMatch.upcoming(SyncManager.latestGcal(app), today,
-                Schedule.minuteOfDay(now, tz), Param.asInt(d.value(t, "before")),
+        List<CalendarMatch.Hit> hits = CalendarMatch.upcoming(SyncManager.latestGcal(c), today,
+                Schedule.minuteOfDay(now, tz()), Param.asInt(d.value(t, "before")),
                 (String) d.value(t, "title"));
-        SharedPreferences p = app.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+        SharedPreferences p = c.getSharedPreferences(PREF, Context.MODE_PRIVATE);
         for (CalendarMatch.Hit h : hits) {
-            if (!p.getBoolean("cal_fired:" + s.id() + ":" + h.key, false)) return h;
+            if (!p.getBoolean(calKey(s.id(), today, h.key), false)) return h;
         }
         return null;
     }
 
-    /** 列表卡片上写「下一次」：课前自勉「今天 14:50 会弹」，或今天没有对得上的课（11.1）。 */
+    /**
+     * 「这一场弹过了」的记号：键里只放日期和一段摘要，不放课名（复查第 10 条），按日期清理。
+     */
+    private static String calKey(String xinfa, String day, String eventKey) {
+        return "cal_fired:" + xinfa + ":" + day + ":" + Integer.toHexString(eventKey.hashCode());
+    }
+
+    /** 清掉不是今天的「弹过了」记号和两天前的时段记号，免得只增不减（复查第 10 条）。 */
+    private void cleanupMarks() {
+        SharedPreferences p = app.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        long cutoff = System.currentTimeMillis() - 2 * 24 * 60 * 60_000L;
+        SharedPreferences.Editor ed = p.edit();
+        boolean any = false;
+        for (String k : new ArrayList<>(p.getAll().keySet())) {
+            String[] parts = k.split(":");
+            if (k.startsWith("cal_fired:") && (parts.length < 4 || !today.equals(parts[2]))) {
+                ed.remove(k);
+                any = true;
+            } else if (k.startsWith("win:")) {
+                long start = 0;
+                try {
+                    start = Long.parseLong(parts[parts.length - 1]);
+                } catch (NumberFormatException ignored) {
+                    // 格式不对的一并清掉
+                }
+                if (start < cutoff) {
+                    ed.remove(k);
+                    any = true;
+                }
+            }
+        }
+        if (any) ed.apply();
+    }
+
+    /**
+     * 列表卡片上写「下一次」（11.1，复查第 4 条）：今天还会弹就写「今天 14:50 会弹」；今天已经过点或弹过了
+     * 写「明天 22:00 会弹」；课前自勉今天没有对得上的课就明说。
+     */
     static String nextText(Context c, String xinfaId) {
         try {
             Engine e = Engine.get(c);
             String json = e.blockStore().spec(xinfaId);
             if (json == null) return null;
             XinfaSpec s = XinfaSpec.parse(json);
+            long now = System.currentTimeMillis();
             for (SpecStep t : s.triggers()) {
                 BlockDef d = BlockRegistry.standard().get(t.block());
                 if (d == null) continue;
                 if ("trigger.calendar".equals(t.block())) {
-                    long now = System.currentTimeMillis();
-                    TimeZone tz = TimeZone.getDefault();
-                    String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(now));
-                    String title = (String) d.value(t, "title");
-                    List<CalendarMatch.Hit> hits = CalendarMatch.upcoming(SyncManager.latestGcal(c), today,
-                            Schedule.minuteOfDay(now, tz), Param.asInt(d.value(t, "before")), title);
-                    if (hits.isEmpty()) return Strings.xinfaNoClassToday(title);
-                    int m = Math.max(hits.get(0).fireMin, Schedule.minuteOfDay(now, tz));
+                    CalendarMatch.Hit h = nextCalendar(c, s, t);
+                    if (h == null) return Strings.xinfaNoClassToday((String) d.value(t, "title"));
+                    int m = Math.max(h.fireMin, Schedule.minuteOfDay(now, tz()));
                     return Strings.xinfaNextPop(String.format(Locale.US, "%02d:%02d", m / 60, m % 60));
                 }
                 if ("trigger.daily".equals(t.block())) {
-                    return Strings.xinfaNextPop((String) d.value(t, "at"));
+                    String at = (String) d.value(t, "at");
+                    long today = Schedule.at(now, Schedule.minuteOfDay(at), tz());
+                    boolean fired = c.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+                            .getLong("planned:" + key(s, t), 0) >= today;
+                    if (today > now && !fired) return Strings.xinfaNextPop(at);
+                    return Strings.xinfaNextPopTomorrow(at);
                 }
             }
         } catch (Exception ignored) {
@@ -400,8 +452,9 @@ public final class XinfaBlocks implements Engine.EventListener {
                 if (now == null || !now.key.equals(ev)) {
                     engine.log("trigger_dropped", null, s.id(), new JSONObject().put("why", "calendar_changed"));
                 } else {
+                    String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
                     app.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
-                            .putBoolean("cal_fired:" + s.id() + ":" + ev, true).apply();
+                            .putBoolean(calKey(s.id(), today, ev), true).apply();
                     tryStart(s, t, data);
                 }
             } else if ("trigger.window".equals(t.block())) {
@@ -460,6 +513,22 @@ public final class XinfaBlocks implements Engine.EventListener {
         }
     }
 
+    /**
+     * 仲裁把卡压下了（打扰太多、睡觉时段、过期）：这次运行立刻结束并记真实原因，
+     * 不挂着等 30 分钟再记成没人理（11.8）。已经在心跳线程上。
+     */
+    @Override
+    public void onDecision(XIntent x, com.ti.tasktimer.engine.ArbiterPolicy.Decision d) {
+        if (x == null || !x.id.startsWith("xb:")) return;
+        if (d.verdict != com.ti.tasktimer.engine.ArbiterPolicy.Verdict.SUPPRESS
+                && d.verdict != com.ti.tasktimer.engine.ArbiterPolicy.Verdict.DROP) return;
+        Run r = store.runOf(x.xinfaId);
+        if (r == null || !x.id.startsWith("xb:" + r.runId + ":")) return;
+        CARDS.remove(x.id);
+        runner.stop(r, "suppressed_" + d.reason);
+        after(r, false);
+    }
+
     private boolean taskInScope(SpecStep t, String taskId) {
         Object scope = registry.get(t.block()).value(t, "scope");
         if (!"must".equals(scope)) return true;
@@ -478,8 +547,8 @@ public final class XinfaBlocks implements Engine.EventListener {
             long now = System.currentTimeMillis();
             String from = (String) d.value(t, "from");
             String to = (String) d.value(t, "to");
-            if (!Schedule.inWindow(from, to, now, tz)) return;
-            String k = "win:" + s.id() + ":" + t.id() + ":" + Schedule.windowStart(from, to, now, tz);
+            if (!Schedule.inWindow(from, to, now, tz())) return;
+            String k = "win:" + s.id() + ":" + t.id() + ":" + Schedule.windowStart(from, to, now, tz());
             SharedPreferences p = app.getSharedPreferences(PREF, Context.MODE_PRIVATE);
             boolean was = p.getBoolean(k, false);
             List<SpecStep> gates = new ArrayList<>();
@@ -699,8 +768,8 @@ public final class XinfaBlocks implements Engine.EventListener {
                     return TimerState.isRunning(app) ? Result.ok() : Result.no("no_timer");
                 case "cond.when": {
                     long now = System.currentTimeMillis();
-                    if (!Schedule.onDay((String) d.value(step, "days"), now, tz)) return Result.no("weekday");
-                    return Schedule.inWindow((String) d.value(step, "from"), (String) d.value(step, "to"), now, tz)
+                    if (!Schedule.onDay((String) d.value(step, "days"), now, tz())) return Result.no("weekday");
+                    return Schedule.inWindow((String) d.value(step, "from"), (String) d.value(step, "to"), now, tz())
                             ? Result.ok() : Result.no("hours");
                 }
                 case "cond.using_class": {
@@ -751,8 +820,9 @@ public final class XinfaBlocks implements Engine.EventListener {
                     return Result.ok(new JSONObject().put("value", v));
                 }
                 case "write.ledger":
-                    engine.log(String.valueOf(d.value(step, "type")), null, run.xinfa,
-                            new JSONObject().put("run", run.runId).put("shadow", shadow));
+                    // 用户写的「类型」只放 data.type，不当账本事件类型（否则写成 run_start 会弄乱统计，11.8）
+                    engine.log(USER_NOTE, null, run.xinfa, new JSONObject().put("type", String.valueOf(d.value(step, "type")))
+                            .put("run", run.runId).put("shadow", shadow));
                     return Result.ok();
                 // ---- 手机 ----
                 case "phone.vibrate":
@@ -850,14 +920,17 @@ public final class XinfaBlocks implements Engine.EventListener {
         final String xinfa = run.xinfa;
         final String runId = run.runId;
         final String sid = step.id();
-        final boolean[] done = {false};
+        // 只回一次：AI 回话、AI 报错、AI 一直不回（AI_MS 到了）三者谁先到算谁（复查第 12 条）
+        final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        engine.schedule("xba:" + runId, System.currentTimeMillis() + AI_MS, () -> {
+            if (done.compareAndSet(false, true)) offlineReview(xinfa, runId, sid);
+        });
         JSONArray msgs = ChatClient.toMessagesJson(system, new ArrayList<ChatStore.Msg>(), "我的理由：" + reason);
         ChatClient.sendRouted(app, msgs, new ChatClient.Callback() {
             @Override public void onModel(String modelId) { }
             @Override public void onDelta(String fullText) { }
             @Override public void onDone(String fullText) {
-                if (done[0]) return;
-                done[0] = true;
+                if (!done.compareAndSet(false, true)) return;
                 Boolean ok = AiReply.ok(fullText);
                 String reply = AiReply.reply(fullText);
                 try {
@@ -868,12 +941,12 @@ public final class XinfaBlocks implements Engine.EventListener {
                 }
             }
             @Override public void onError(String friendlyMsg) {
-                if (done[0]) return;
-                done[0] = true;
+                if (!done.compareAndSet(false, true)) return;
                 offlineReview(xinfa, runId, sid);
             }
         }, false);
-        return Result.waitAnswer("ai", System.currentTimeMillis() + AI_MS + OFFLINE_WAIT_MS);
+        // 最晚：AI 等满 AI_MS，再走 30 秒退路，再留一分钟余量，免得退路刚到就过期
+        return Result.waitAnswer("ai", System.currentTimeMillis() + AI_MS + OFFLINE_WAIT_MS + 60_000L);
     }
 
     /** AI 不通：理由已经写了，再等 30 秒算过关（与 XinfaGate 的断网走法同口径），记 offline。 */
@@ -925,7 +998,7 @@ public final class XinfaBlocks implements Engine.EventListener {
                 } else if (would != null) {
                     store.putVar(run.xinfa, "_acted_at", System.currentTimeMillis(), Rollover.logicalToday(app));
                 }
-                lastEnd.put(run.xinfa, run.state().name() + (run.reason() == null ? "" : ":" + run.reason()));
+                lastEnd.put(run.xinfa, run.state().name() + "|" + (run.reason() == null ? "" : run.reason()));
                 if (run.state() == BlockRunner.State.FAILED) {
                     CrashReporter.crumb("xinfa_fail:" + run.xinfa + ":" + run.reason());
                 }

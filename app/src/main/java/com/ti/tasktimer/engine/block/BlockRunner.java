@@ -13,7 +13,7 @@ import java.util.Iterator;
  * 结果和存盘由调用方经 Listener / Run.toJson 处理。规则：
  * 1. 每块积木只返回 OK / NO / WAIT / FAIL；执行器抛异常也算 FAIL，不吞
  * 2. 每次等待都必须有截止时间：弹窗等人到点没回应就 EXPIRED；「等一会儿」到点就接着走
- * 3. 连续计算有上限（MAX_STEPS 步、MAX_NANOS 时长），超了 FAIL
+ * 3. 连续执行有上限（MAX_STEPS 步；MAX_NANOS 时长只防卡死，含读库、记账），超了 FAIL
  * 4. 没有往回跳，没有循环
  * 5. 运行开始时锁定心法 JSON（Run.specJson）；跑到一半用户改了心法，这一次仍按旧版走完
  * 6. 进程被杀后恢复：先看过没过期，再把之前过了的条件重查一遍，免得第二天早上弹出昨晚的卡
@@ -25,7 +25,10 @@ public final class BlockRunner {
     public enum State { RUNNING, WAITING, DONE, STOPPED, EXPIRED, FAILED }
 
     public static final int MAX_STEPS = 200;
-    public static final long MAX_NANOS = 50_000_000L;
+    /** 5 秒兜底（设计 4.2 第 3 条，复查后改）：手机上每步读库记账就要十几毫秒，原定 50 毫秒会误杀。 */
+    public static final long MAX_NANOS = 5_000_000_000L;
+    /** 「等一会儿」进程没了、醒来时过点超过这么久：不接着做，算过期（设计 4.2 第 6 条）。 */
+    public static final long LATE_MS = 15 * 60_000L;
     /** 一次等待最长等多久；再长的等待（如锁到早上）不靠运行挂着，由动作自己管。 */
     public static final long MAX_WAIT_MS = 12 * 60 * 60 * 1000L;
 
@@ -257,12 +260,23 @@ public final class BlockRunner {
             return;
         }
         if (r.state != State.WAITING) return;
-        if (clock.now() >= r.waitUntil) {
-            timeout(r);
+        boolean due = clock.now() >= r.waitUntil;
+        if (due && !r.continueOnTimeout) {
+            timeout(r); // 弹窗过了时限：过期
             return;
         }
+        if (due && clock.now() - r.waitUntil > LATE_MS) {
+            expire(r); // 「等一会儿」醒来已过点太久：不接着做
+            return;
+        }
+        if (!recheck(r)) return;
+        if (due) timeout(r); // 「等一会儿」刚过点：条件还成立才接着走
+    }
+
+    /** 把之前过了的条件重查一遍；有一个不成立就结束运行并回 false。 */
+    private boolean recheck(Run r) {
         Program p = program(r);
-        if (p == null) return;
+        if (p == null) return false;
         for (int i = 0; i < r.gates.length(); i++) {
             String id = r.gates.optString(i);
             int at = p.indexOf(id);
@@ -274,9 +288,10 @@ public final class BlockRunner {
                 if (listener != null) listener.onStep(r, s, res);
                 end(r, res.kind == Result.Kind.FAIL ? State.FAILED : State.STOPPED, s.id(),
                         res.reason == null ? "recheck" : res.reason);
-                return;
+                return false;
             }
         }
+        return true;
     }
 
     /**

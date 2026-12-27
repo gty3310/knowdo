@@ -719,6 +719,7 @@ public final class Strings {
 
     // ---------------- 心法积木（XINFA-BLOCKS 第 2 步） ----------------
     public static String xinfaNextPop(String hhmm) { return s("今天 " + hhmm + " 会弹", "Pops today at " + hhmm); }
+    public static String xinfaNextPopTomorrow(String hhmm) { return s("明天 " + hhmm + " 会弹", "Pops tomorrow at " + hhmm); }
     public static String xinfaNoClassToday(String title) {
         return s("今天的日历里没有标题含「" + title + "」的课", "No class titled \"" + title + "\" in today's calendar");
     }
@@ -731,6 +732,22 @@ public final class Strings {
     public static String xinfaAtTime() { return s("几点", "Time"); }
     public static String xinfaChatRounds() { return s("最多几个来回", "Max rounds"); }
     public static String xinfaLastRun(String what) { return s("上次：" + what, "Last time: " + what); }
+    /** 上一次运行怎么结束的，说成大白话（11.8：不显示代码）。正常结束、条件不成立不提，回 null。 */
+    public static String xinfaLastEnd(String state, String reason) {
+        if ("EXPIRED".equals(state)) return s("没人回应，过期了", "nobody answered, it expired");
+        if ("STOPPED".equals(state) && reason != null && reason.startsWith("suppressed_")) {
+            String why = reason.substring("suppressed_".length());
+            if ("budget".equals(why)) return s("这一小时打扰太多，没弹", "too many interruptions this hour, not shown");
+            if ("sleeping".equals(why)) return s("睡觉时段，没弹", "bedtime hours, not shown");
+            return s("没轮到弹就作废了", "dropped before it could show");
+        }
+        if ("FAILED".equals(state)) {
+            if ("not_ready".equals(reason)) return s("没跑成：有一块积木还没做好", "didn't run: a block isn't ready yet");
+            if ("no_reason".equals(reason)) return s("没跑成：前面没有写理由", "didn't run: no reason was written first");
+            return s("没跑成，出了点问题", "didn't run, something went wrong");
+        }
+        return null;
+    }
     public static String xinfaCardTapToOpen() { return s("点开看看", "Tap to open"); }
     public static String xinfaOk() { return s("好", "OK"); }
     public static String xinfaReadDone() { return s("读完了", "Done reading"); }

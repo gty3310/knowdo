@@ -244,7 +244,7 @@ public class BlockRunnerTest {
 
     @Test public void runawayComputationFails() throws Exception {
         Fake f = new Fake() {
-            @Override public long nanos() { return nanos += 30_000_000L; }
+            @Override public long nanos() { return nanos += 3_000_000_000L; }
         };
         String json = "{\"v\":1,\"id\":\"x\",\"name\":\"x\",\"mode\":\"live\","
                 + "\"triggers\":[{\"id\":\"t\",\"b\":\"trigger.daily\"}],\"steps\":["
@@ -253,5 +253,57 @@ public class BlockRunnerTest {
         Run r = runner(f).start(spec(json), "r1", null);
         assertEquals(State.FAILED, r.state());
         assertEquals("too_long", r.reason());
+    }
+
+    private static final String WAIT_SPEC = "{\"v\":1,\"id\":\"x\",\"name\":\"x\",\"mode\":\"live\","
+            + "\"triggers\":[{\"id\":\"t\",\"b\":\"trigger.daily\"}],\"steps\":["
+            + "{\"id\":\"g\",\"b\":\"cond.timer_running\"},"
+            + "{\"id\":\"w\",\"b\":\"flow.wait\"},{\"id\":\"v\",\"b\":\"phone.vibrate\"}]}";
+
+    /** 「等一会儿」被杀后醒来：刚过点、条件还成立 → 接着走（设计 4.2 第 6 条）。 */
+    @Test public void waitResumesWhenSlightlyLate() throws Exception {
+        Fake f = new Fake();
+        f.results.put("w", Result.waitUntil(f.now + 300_000));
+        Run r = runner(f).start(spec(WAIT_SPEC), "r1", null);
+        Run back = Run.fromJson(new JSONObject(r.toJson().toString()));
+        f.now += 300_000 + 60_000;
+        runner(f).resume(back);
+        assertEquals(State.DONE, back.state());
+        assertTrue(f.ran.contains("v"));
+    }
+
+    @Test public void waitStopsWhenGateNoLongerHolds() throws Exception {
+        Fake f = new Fake();
+        f.results.put("w", Result.waitUntil(f.now + 300_000));
+        Run r = runner(f).start(spec(WAIT_SPEC), "r1", null);
+        Run back = Run.fromJson(new JSONObject(r.toJson().toString()));
+        f.now += 300_000 + 60_000;
+        f.results.put("g", Result.no("no_timer"));
+        runner(f).resume(back);
+        assertEquals(State.STOPPED, back.state());
+        assertFalse(f.ran.contains("v"));
+    }
+
+    @Test public void waitExpiresWhenTooLate() throws Exception {
+        Fake f = new Fake();
+        f.results.put("w", Result.waitUntil(f.now + 300_000));
+        Run r = runner(f).start(spec(WAIT_SPEC), "r1", null);
+        Run back = Run.fromJson(new JSONObject(r.toJson().toString()));
+        f.now += 300_000 + BlockRunner.LATE_MS + 1;
+        runner(f).resume(back);
+        assertEquals(State.EXPIRED, back.state());
+        assertFalse(f.ran.contains("v"));
+    }
+
+    /** 手机上每步十几毫秒也不能误杀（复查第 1 条）。 */
+    @Test public void slowStepsAreFine() throws Exception {
+        Fake f = new Fake() {
+            @Override public long nanos() { return nanos += 15_000_000L; }
+        };
+        JSONObject o = BuiltinSpecs.template(BuiltinSpecs.DISTRACT_SHADOW, null);
+        f.results.put("s4", Result.ok());
+        f.results.put("s6", Result.ok());
+        Run r = runner(f).start(XinfaSpec.parse(o.toString()), "r1", null);
+        assertEquals(State.DONE, r.state());
     }
 }

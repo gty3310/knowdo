@@ -28,6 +28,9 @@ public class XinfaActivity extends Activity {
 
     private FrameLayout rootFrame;
     private LinearLayout col;
+    /** 详情页还没保存的正文：动开关、数字时页面会重画，靠它不丢字（复查第 8 条）。 */
+    private String draftBody;
+    private String draftId;
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
     private static String s(String zh, String en) { return Strings.en() ? en : zh; }
@@ -79,6 +82,8 @@ public class XinfaActivity extends Activity {
     // ---------------- 列表 ----------------
 
     private void showList() {
+        draftBody = null;
+        draftId = null;
         col.removeAllViews();
         TextView back = tv("‹ " + s("返回", "Back"), 15, Ui.sub(this));
         back.setPadding(0, 0, 0, dp(8));
@@ -142,7 +147,15 @@ public class XinfaActivity extends Activity {
         bodyLabel.setPadding(0, dp(18), 0, dp(6));
         col.addView(bodyLabel);
         final EditText bodyIn = new EditText(this);
-        bodyIn.setText(Xinfa.body(this, it));
+        bodyIn.setText(it.id.equals(draftId) && draftBody != null ? draftBody : Xinfa.body(this, it));
+        bodyIn.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence q, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence q, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable q) {
+                draftId = it.id;
+                draftBody = q.toString();
+            }
+        });
         bodyIn.setMinLines(5);
         bodyIn.setGravity(Gravity.TOP);
         bodyIn.setTextSize(16);
@@ -371,8 +384,10 @@ public class XinfaActivity extends Activity {
             }
         }
         String last = XinfaBlocks.lastEnd.get(it.id);
-        if (last != null && (last.startsWith("FAILED") || last.startsWith("EXPIRED"))) {
-            TextView l = tv(Strings.xinfaLastRun(last), 12, Ui.sub(this));
+        String plain = last == null ? null : Strings.xinfaLastEnd(last.substring(0, last.indexOf('|')),
+                last.substring(last.indexOf('|') + 1));
+        if (plain != null) {
+            TextView l = tv(Strings.xinfaLastRun(plain), 12, Ui.sub(this));
             parent.addView(l);
         }
     }

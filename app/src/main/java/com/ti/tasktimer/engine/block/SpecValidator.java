@@ -58,7 +58,9 @@ public final class SpecValidator {
         /** 前面缺一定会跑到的前置积木（如审理由前没有写理由）。 */
         MISSING_INPUT,
         /** 积木自己的额外规矩没过（时段起止相同、选项文字空着等）。 */
-        BLOCK_RULE
+        BLOCK_RULE,
+        /** 拿「聊完了」当放行关口：聊天的 ok 是用户点的，不是 AI 认可，放行前必须先审理由（11.8）。 */
+        CHAT_NOT_A_GATE
     }
 
     public static final class Issue {
@@ -238,6 +240,7 @@ public final class SpecValidator {
             if (isIf) {
                 if (depth >= 1) out.add(new Issue(Code.IF_TOO_DEEP, s.id(), null));
                 checkWhen(s, avail, byId, out);
+                checkChatGate(s, byId, out);
                 walk(s.thenSteps(), depth + 1, new HashSet<>(avail), byId, out);
                 walk(s.elseSteps(), depth + 1, new HashSet<>(avail), byId, out);
             }
@@ -333,6 +336,26 @@ public final class SpecValidator {
             default:
                 if (!eq || !(value instanceof String)) out.add(new Issue(Code.BAD_WHEN, s.id(), "text"));
                 break;
+        }
+    }
+
+    private void checkChatGate(SpecStep iff, Map<String, SpecStep> byId, List<Issue> out) {
+        JSONObject w = iff.when();
+        if (w == null) return;
+        Matcher m = REF_WHOLE.matcher(w.optString("ref", ""));
+        if (!m.matches()) return;
+        SpecStep target = byId.get(m.group(1));
+        if (target == null || !"ui.chat".equals(target.block())) return;
+        for (List<SpecStep> branch : java.util.Arrays.asList(iff.thenSteps(), iff.elseSteps())) {
+            boolean reviewed = false;
+            for (SpecStep b : branch) {
+                BlockDef bd = registry.get(b.block());
+                if (bd == null) continue;
+                if ("ai.review_reason".equals(bd.id)) reviewed = true;
+                if (bd.effect == BlockDef.Effect.RELAX && !reviewed) {
+                    out.add(new Issue(Code.CHAT_NOT_A_GATE, b.id(), "after " + target.id()));
+                }
+            }
         }
     }
 

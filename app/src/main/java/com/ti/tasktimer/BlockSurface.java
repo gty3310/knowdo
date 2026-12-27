@@ -17,9 +17,10 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 心法积木共用的弹窗界面（设计 4.4、11.5）：仲裁层放行后在这里出窗。
  *
- * - 优先走 99% 大窗壳（BigOverlay，KEY_XINFA / PRI_XINFA＝15，与巡查提醒同级）；壳自己排队，
- *   锁屏时等解锁再出
- * - 悬浮窗关着或没悬浮权限：发全屏通知拉起 XinfaCardActivity，显示同样的内容
+ * - 亮屏、没锁、有悬浮权限、悬浮窗开着、知行自己的页面不在前台：走 99% 大窗壳（BigOverlay，
+ *   KEY_XINFA / PRI_XINFA＝15，与巡查提醒同级），条件与 requestIdle 一致
+ * - 其余情况（锁屏或熄屏、没悬浮权限、悬浮窗关着、自己的页面在前台）：发全屏通知拉起
+ *   XinfaCardActivity，显示同样的内容。不能只等解锁：上课前手机多半锁着（11.5 复查后改）
  * - 被更高优先级的窗盖掉不等于用户关掉：内容对象按意图 id 留着，写了一半的字、聊到第几轮都在
  * - 出窗都切到主线程；仲裁层的回调在心跳线程上
  */
@@ -68,7 +69,8 @@ public final class BlockSurface implements Arbiter.Surface {
         main.post(() -> {
             XinfaCardContent content = content(x.id);
             if (content == null) return;
-            if (FloatingWindow.enabled(app) && AlertHelper.canDrawOverlays(app)) {
+            if (FloatingWindow.enabled(app) && AlertHelper.canDrawOverlays(app) && screenUsable()
+                    && !KnowDoApp.ownActivityVisible()) {
                 BigOverlay.requestXinfa(app, content);
             } else {
                 fallback(x.id);
@@ -91,6 +93,13 @@ public final class BlockSurface implements Arbiter.Surface {
     @Override
     public void merge(XIntent showing, XIntent extra) {
         // 同一张卡再交一次＝内容刷新；积木卡内容在 CARDS 里，下次建视图时自然是新的
+    }
+
+    /** 亮屏且没锁（与 BigOverlay.screenUsable 同口径）。 */
+    private boolean screenUsable() {
+        android.os.PowerManager pm = (android.os.PowerManager) app.getSystemService(Context.POWER_SERVICE);
+        android.app.KeyguardManager kg = (android.app.KeyguardManager) app.getSystemService(Context.KEYGUARD_SERVICE);
+        return pm != null && pm.isInteractive() && !(kg != null && kg.isKeyguardLocked());
     }
 
     /** 悬浮窗用不了：全屏通知拉起降级页（亮屏时直接弹，锁屏时在锁屏上）。 */
