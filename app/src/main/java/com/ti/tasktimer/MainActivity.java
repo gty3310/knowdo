@@ -302,6 +302,9 @@ public class MainActivity extends Activity {
         A11yHealth.check(this); // 无障碍服务开着却被系统停了：提醒关了再开
         try { TestPanel.ensure(this); } catch (Exception e) { android.util.Log.w("MainActivity", "test panel failed", e); } // 测试者模式：测试面板小圆点
         store.load();
+        // issue #30 存量清理：日程缓存里自动排进去、但不属于那一天的块（截止在未来等）先摘掉，
+        // 必须排在滚入之前——滚入会把「往日日程里出现过」的任务截止日改成新的今天
+        purgeNotTodayBlocks();
         // 昨日未完成滚入今日必干（v1.23.0）：排在晨间门之前——跨过 04:00 日界后的
         // 第一次回前台就滚，晨间页里看到的也是滚完的数。滚完走同一条云端同步路推上去，
         // 并顺手触发本地自动排程把滚入的必干填进今日空档。
@@ -410,9 +413,39 @@ public class MainActivity extends Activity {
         refreshOpenDialog();
         // 计时/暂停中任务的子任务/计划时长被改 → 对账接管（v1.13.0；2026-11-29 起含时长；无变化时内部立刻返回）
         TimerResync.check(this);
+        // issue #30：任务改期到未来后，它今天的自动块随即摘掉，不再赖在今天组
+        purgeNotTodayBlocks();
         // 新建/改期落到今天的必做 → 本地自动排程填空档（v1.23.0；内部短路＋并发合并，
         // 同步合并带进来的变更也会走到这里，云端新值先回读再合并，不互相覆盖）
         LocalAutoScheduler.runAsync(this, store, null);
+    }
+
+    /**
+     * issue #30 存量清理：本地日程缓存按 TodayScope 口径摘掉不属于那天的自动块（同步、不发网络）；
+     * 真摘到了再后台清云端那份并回读校验。结果写进事件日志，失败另走 ErrorReporter，不静默。
+     */
+    private void purgeNotTodayBlocks() {
+        boolean hit;
+        try {
+            hit = SbSync.purgeNotTodayBlocksLocal(this, store);
+        } catch (Exception e) {
+            ErrorReporter.report(this, Strings.en() ? "Schedule cleanup" : "日程清理", 0,
+                    ErrorReporter.summarize(e));
+            return;
+        }
+        if (!hit) return;
+        rebuildListMeta();
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            // 后台线程另读一份任务（不碰主线程正在用的 store 活对象）
+            TaskStore snap = new TaskStore(app);
+            String err = SbSync.purgeNotTodayBlocks(app, snap, "KnowDo App（清理非今天的自动块）");
+            TimerState.logEvent(app, err == null ? "日程清理：已摘掉不属于今天的自动块"
+                    : "日程清理失败：" + err);
+            if (err != null) {
+                ErrorReporter.report(app, Strings.en() ? "Schedule cleanup" : "日程清理", 0, err);
+            }
+        }).start();
     }
 
     /** 打开中的内容弹窗跟上数据源：输入框文字与打开时一致（用户没改过）才换成最新值；
@@ -2769,8 +2802,10 @@ public class MainActivity extends Activity {
         String lt = listLogicToday != null ? listLogicToday : Rollover.logicalToday(this);
         final String[] labels = {Strings.dynToday(), Strings.dynTomorrow(), Strings.dynSat(),
                 Strings.dynNextMon(), Strings.actPickDate(), Strings.actClearDeadline()};
-        final String[] values = {lt, DayUtil.addDays(lt, 1), nextWeekdayFrom(lt, Calendar.SATURDAY),
-                nextWeekdayFrom(lt, Calendar.MONDAY), null, ""};
+        // issue #31：四个快捷日期走 TodayScope.deadlineShortcuts，任何星期几都互不相同，
+        // 于是标红天然只亮一个、点哪个就改成哪个（改前周日时明天与下周一同值、双双标红）
+        final String[] sc = TodayScope.deadlineShortcuts(lt);
+        final String[] values = {sc[0], sc[1], sc[2], sc[3], null, ""};
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
             boolean on = values[i] != null && !values[i].isEmpty() && values[i].equals(t.deadline);
@@ -2809,16 +2844,6 @@ public class MainActivity extends Activity {
         cur.deadline = date;
         cur.touch(); store.save(); adapter.notifyDataSetChanged();
         StartReminder.reschedule(this, store);
-    }
-
-    /** 以逻辑今天为锚的最近该星期几（今天就是则取下周同一天，与 ChatDynUi.nextWeekday 同口径）。 */
-    private static String nextWeekdayFrom(String baseDate, int dow) {
-        Calendar cal = DayUtil.parse(baseDate);
-        if (cal == null) cal = Calendar.getInstance();
-        int add = (dow - cal.get(Calendar.DAY_OF_WEEK) + 7) % 7;
-        if (add == 0) add = 7;
-        cal.add(Calendar.DAY_OF_YEAR, add);
-        return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.getTime());
     }
 
     /** 重要性 chips 一行：必做/重要/次要/休息，点选即写回（priority 为空按次要论）。 */
@@ -2890,8 +2915,18 @@ public class MainActivity extends Activity {
                 java.util.Collections.reverseOrder());
         int earlierCount = 0;
         for (TaskItem t : store.tasks) {
-            if (t.deleted || t.doneDates == null) continue;
+            if (t.deleted) continue;
             if (!assigneeFilterMatch(t)) continue; // 历史分组同筛选口径（F4）
+            // issue #30：截止早于逻辑今天、已做完的一次性任务不再进今天组（ListGroups.presence），
+            // 收进这里按截止日归日（一次性任务不记完成日期，截止日是最接近的那一天）；
+            // 今天日程里还有它的块的，今天组照常在场，这里不重复列
+            if (!t.isRecurring() && "done".equals(t.status) && t.deadline != null
+                    && t.deadline.compareTo(lt) < 0 && !todayBlockIds.contains(t.id)) {
+                byDate.computeIfAbsent(t.deadline, k -> new ArrayList<>()).add(t);
+                earlierCount++;
+                continue;
+            }
+            if (t.doneDates == null) continue;
             for (String d : t.doneDates) {
                 if (d != null && d.compareTo(today) < 0) {
                     byDate.computeIfAbsent(d, k -> new ArrayList<>()).add(t);

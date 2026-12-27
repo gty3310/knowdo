@@ -461,12 +461,12 @@ public final class SbSync {
                 JSONObject cloudPatch = (hasPatch && !urow.isNull("cloud_patch"))
                         ? urow.optJSONObject("cloud_patch") : null;
                 if (!HabitData.hasLocal(c) && remoteHabit != null) {
-                    HabitData.adopt(c, applyCloudPatch(c, new JSONObject(remoteHabit.toString()), cloudPatch));
+                    HabitData.adopt(c, applyCloudPatch(c, new JSONObject(remoteHabit.toString()), cloudPatch, true));
                     HabitReminder.rescheduleAll(c);
                 } else if (HabitData.hasLocal(c)) {
                     JSONObject localHabit = HabitData.load(c);
                     JSONObject mergedHabit = HabitData.merge(localHabit, remoteHabit);
-                    mergedHabit = applyCloudPatch(c, mergedHabit, cloudPatch); // 合并后、落本地/回写前应用补丁（v1.52.0）
+                    mergedHabit = applyCloudPatch(c, mergedHabit, cloudPatch, false); // 合并后、落本地/回写前应用补丁（v1.52.0）
                     if (!HabitData.contentEquals(mergedHabit, localHabit)) {
                         HabitData.saveQuiet(c, mergedHabit);
                         HabitReminder.rescheduleAll(c);
@@ -717,8 +717,16 @@ public final class SbSync {
      * 更新标记；本机 remindText 已与补丁文本相同时只补标记、不动数据；本机没有
      * 该习惯则跳过、不新建。这是「本机主动接受补丁」，本机优先口径不变。
      * 任何异常静默跳过（返回原 merged），绝不阻断正常同步；cloud_patch 列只读不写。
+     *
+     * freshAdopt（issue #32，2026-12-27）：本机没有习惯数据、整份采用云端时为 true（新装、
+     * 卸载重装、清数据）。「已应用」标记只存在本机，重装后标记丢了，旧补丁会被当成新补丁
+     * 再应用一次，把云端里用户之后改过的新全文盖回补丁里的旧文，随后回写云端，新文就此丢失
+     * （用户 2026-12-27 重装后自读全文变回旧版即此路径）。所以整份采用时：云端全文非空、
+     * 与补丁不同、且本机没有标记 → 视为补丁早已在别处应用过、用户后来又改过，只补标记、
+     * 不动全文。
      */
-    private static JSONObject applyCloudPatch(Context c, JSONObject merged, JSONObject patch) {
+    private static JSONObject applyCloudPatch(Context c, JSONObject merged, JSONObject patch,
+                                              boolean freshAdopt) {
         if (merged == null || patch == null) return merged;
         try {
             JSONObject types = patch.optJSONObject("habit_types");
@@ -772,6 +780,12 @@ public final class SbSync {
                         }
                         // 这份补丁文本已经应用过一次：用户之后的手改不许再被它冲掉
                         if (wantHash.equals(appliedTextHash(c, hid))) continue;
+                        // 重装后整份采用云端：标记丢了也不许拿旧补丁盖掉云端里更新过的全文
+                        if (freshAdopt && appliedTextHash(c, hid).isEmpty()
+                                && !h.optString("remindText", "").trim().isEmpty()) {
+                            saveAppliedTextHash(c, hid, wantHash);
+                            continue;
+                        }
                         h.put("remindText", want); // 只改 remindText 一个字段，其余一律不动
                         saveAppliedTextHash(c, hid, wantHash);
                     }
@@ -1038,6 +1052,70 @@ public final class SbSync {
         } catch (Exception e) {
             return "删日程块失败：" + e.getMessage();
         }
+    }
+
+    /**
+     * 不属于当天的自动块清理（issue #30 存量清理）：云端 schedule 里自动排进去、但按
+     * TodayScope.schedulableOn 不属于那一天的块（截止在未来的一次性任务、那天不出现的
+     * 每周任务、无截止的非必做）摘掉。用户亲手拖定的、已完成的、计时中的块保留。
+     * 纪律与 removeTaskBlocksToday 一致：读云端最新 schedule → 只摘命中的块（只写
+     * schedule 一列）→ 写回本地缓存 → 回读校验。后台线程调用；返回 null＝成功或本来
+     * 就干净，否则是可读的失败原因（调用方负责留痕，不许静默）。
+     */
+    public static String purgeNotTodayBlocks(Context c, TaskStore store, String updatedBy) {
+        if (!Supa.isLoggedIn(c)) return null; // 未登录只有本地缓存，本地那份调用方已清
+        try {
+            JSONArray us = Supa.restGet(c, "user_state?select=schedule");
+            if (us.length() == 0) return null;
+            JSONObject sch = us.getJSONObject(0).optJSONObject("schedule");
+            String runningId = TimerState.isRunning(c) ? TimerState.taskId(c) : null;
+            JSONObject cleaned = TodayScope.purgeNotOnDay(sch, tasksById(store), runningId);
+            if (cleaned == null) return null;
+            cleaned.put("updatedAtMs", System.currentTimeMillis());
+            cleaned.put("updatedBy", updatedBy);
+            JSONObject write = new JSONObject();
+            write.put("user_id", Supa.userId(c));
+            write.put("schedule", cleaned);
+            Supa.restUpsertOne(c, "user_state", "user_id", write);
+            SyncManager.cacheSchedule(c, cleaned);
+            JSONArray chk = Supa.restGet(c, "user_state?select=schedule");
+            JSONObject s2 = chk.length() > 0 ? chk.getJSONObject(0).optJSONObject("schedule") : null;
+            JSONArray cb = s2 == null ? null : s2.optJSONArray("blocks");
+            JSONArray want = cleaned.optJSONArray("blocks");
+            if (cb == null || want == null || cb.length() != want.length()) {
+                return "已写回但回读块数对不上";
+            }
+            return null;
+        } catch (Supa.Err e) {
+            if (e.network) return "离线，云端日程里的非今天块还没清";
+            return "清理云端日程失败（" + e.status + "）";
+        } catch (Exception e) {
+            return "清理云端日程失败：" + e.getMessage();
+        }
+    }
+
+    /** 本地日程缓存的同口径清理（同步执行，不发网络）；有块被摘返回 true。 */
+    public static boolean purgeNotTodayBlocksLocal(Context c, TaskStore store) {
+        try {
+            String runningId = TimerState.isRunning(c) ? TimerState.taskId(c) : null;
+            JSONObject cleaned = TodayScope.purgeNotOnDay(SyncManager.latestSchedule(c),
+                    tasksById(store), runningId);
+            if (cleaned == null) return false;
+            cleaned.put("updatedAtMs", System.currentTimeMillis());
+            cleaned.put("updatedBy", "KnowDo App（清理非今天的自动块）");
+            SyncManager.cacheSchedule(c, cleaned);
+            return true;
+        } catch (Exception e) {
+            ErrorReporter.report(c, Strings.en() ? "Schedule cleanup" : "日程清理", 0,
+                    ErrorReporter.summarize(e));
+            return false;
+        }
+    }
+
+    private static java.util.Map<String, TaskItem> tasksById(TaskStore store) {
+        java.util.Map<String, TaskItem> m = new java.util.HashMap<>();
+        if (store != null) for (TaskItem t : store.tasks) if (t.id != null) m.put(t.id, t);
+        return m;
     }
 
     /**

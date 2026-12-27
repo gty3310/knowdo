@@ -89,10 +89,10 @@ public final class Xinfa {
         new Item(BedtimeLock.XINFA_ID,
             "到点睡觉", "Bedtime lock",
             "说好几点睡就几点睡，到点只留微信急事", "Sleep when I said I would; at bedtime only urgent WeChat stays",
-            "每天晚上 10:30 问我今晚几点睡；到了睡觉点再问一遍，可以再改一次，最多再推 60 分钟，之后不能再推。"
+            "每天晚上 10:30 问我今晚几点睡；到了睡觉点再问一遍，可以再改一次，最多再推 120 分钟，之后不能再推。"
                 + "到点后打开任何软件都全屏提醒，只留微信聊天、微信通话和电话，到早上 6:00 解除",
             "Every night at 10:30 pm ask what time I'll sleep; at bedtime ask once more, I may change it once, "
-                + "at most 60 minutes later, then no more delays. After that every app is covered full screen, "
+                + "at most 120 minutes later, then no more delays. After that every app is covered full screen, "
                 + "except WeChat chats, WeChat calls and phone calls, until 6:00 am",
             "说好几点睡就几点睡。到点放下手机，除了微信里的急事，什么都不碰",
             true, false),

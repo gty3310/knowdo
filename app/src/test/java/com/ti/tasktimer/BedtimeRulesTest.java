@@ -14,20 +14,20 @@ public class BedtimeRulesTest {
     @Test public void defaultTextParsesToDefaults() {
         BedtimeRules r = BedtimeRules.parse(defaultZh());
         assertEquals(22 * 60 + 30, r.askMin);
-        assertEquals(60, r.maxDelayMin);
+        assertEquals(120, r.maxDelayMin);
         assertEquals(6 * 60, r.unlockMin);
     }
 
     @Test public void editsChangeRules() {
-        String t = defaultZh().replace("晚上 10:30 问", "晚上十点问").replace("最多再推 60 分钟", "最多再推半小时")
+        String t = defaultZh().replace("晚上 10:30 问", "晚上十点问").replace("最多再推 120 分钟", "最多再推半小时")
                 .replace("到早上 6:00 解除", "到早上 7 点半解除");
         BedtimeRules r = BedtimeRules.parse(t);
         assertEquals(22 * 60, r.askMin);
-        assertEquals(60, r.maxDelayMin); // 「半小时」认不出 → 默认
+        assertEquals(120, r.maxDelayMin); // 「半小时」认不出 → 默认
         assertEquals(7 * 60 + 30, r.unlockMin);
-        BedtimeRules r2 = BedtimeRules.parse(defaultZh().replace("最多再推 60 分钟", "最多再推 0 分钟"));
+        BedtimeRules r2 = BedtimeRules.parse(defaultZh().replace("最多再推 120 分钟", "最多再推 0 分钟"));
         assertEquals(0, r2.maxDelayMin);
-        BedtimeRules r3 = BedtimeRules.parse(defaultZh().replace("最多再推 60 分钟", "最多再推 1 小时"));
+        BedtimeRules r3 = BedtimeRules.parse(defaultZh().replace("最多再推 120 分钟", "最多再推 1 小时"));
         assertEquals(60, r3.maxDelayMin);
     }
 
