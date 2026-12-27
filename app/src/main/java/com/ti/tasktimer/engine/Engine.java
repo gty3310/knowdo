@@ -68,6 +68,16 @@ public final class Engine {
             @Override public String situation() { return currentSituation(); }
         }, ArbiterPolicy.DEFAULT_BUDGET_PER_HOUR);
         schedulePrune(System.currentTimeMillis() + 60_000);
+        // 软件切换记进账本（XINFA-BLOCKS 第 8 节）：Foreground 已去重；这里只投递，写库在心跳线程
+        foreground.setOnChange((from, to, now) -> {
+            try {
+                JSONObject d = new JSONObject();
+                if (from != null) d.put("from", from);
+                event(EngineEvents.APP_SWITCH, to, d);
+            } catch (Throwable t) {
+                Log.w(TAG, "app switch event failed", t);
+            }
+        });
     }
 
     /** 心法提交意图的入口（任意线程）。 */
@@ -75,9 +85,53 @@ public final class Engine {
         heartbeat.post("submit:" + x.xinfaId, () -> arbiter.submit(x));
     }
 
-    /** 收回某个意图（任意线程）。 */
+    /** 收回某个意图（任意线程）。收回的若是在显的那张，记一条 intent_closed。 */
     public void dismiss(String intentId) {
-        heartbeat.post("dismiss", () -> arbiter.dismiss(intentId));
+        heartbeat.post("dismiss", () -> {
+            XIntent showing = arbiter.showing();
+            arbiter.dismiss(intentId);
+            if (showing != null && showing.id.equals(intentId)) {
+                try {
+                    ledger.append(EngineEvents.INTENT_CLOSED, null, showing.xinfaId,
+                            new JSONObject().put("intent", intentId));
+                } catch (Exception e) {
+                    onError("intent_closed", e);
+                }
+            }
+        });
+    }
+
+    /**
+     * 触发事件入口（XINFA-BLOCKS 第 9 节 Engine.event）。类型见 EngineEvents。
+     * 第 1 步只记进账本，供以后试运行重放；第 2 步起再交给 RuleRunner 挑心法。
+     * 任意线程可调：这里只投递，写库在心跳线程上，出错由心跳兜住记 engine_error。
+     */
+    public void event(String type, String pkg, JSONObject data) {
+        heartbeat.post("event:" + type, () -> ledger.append(type, pkg, null, data));
+    }
+
+    /**
+     * 给服务、广播用的安全版：自己兜住全部异常，只写系统日志，绝不往外抛
+     * （无障碍回调里抛出去会让服务停掉，见 7d735c3）。
+     */
+    public static void event(Context c, String type, String pkg, JSONObject data) {
+        try {
+            get(c).event(type, pkg, data);
+        } catch (Throwable t) {
+            Log.w(TAG, "event failed: " + type, t);
+        }
+    }
+
+    /** 带一个任务 id 的事件（计时相关）。 */
+    public static void taskEvent(Context c, String type, String taskId, String how) {
+        try {
+            JSONObject d = new JSONObject();
+            if (taskId != null && !taskId.isEmpty()) d.put("task", taskId);
+            if (how != null) d.put("how", how);
+            event(c, type, null, d);
+        } catch (Throwable t) {
+            Log.w(TAG, "task event failed: " + type, t);
+        }
     }
 
     /** 记一件事到共享账本（任意线程）。 */

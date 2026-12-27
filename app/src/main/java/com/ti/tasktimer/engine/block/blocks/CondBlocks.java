@@ -1,0 +1,61 @@
+package com.ti.tasktimer.engine.block.blocks;
+
+import com.ti.tasktimer.engine.block.BlockDef;
+import com.ti.tasktimer.engine.block.BlockRegistry;
+import com.ti.tasktimer.engine.block.Output;
+import com.ti.tasktimer.engine.block.Param;
+import com.ti.tasktimer.engine.block.Rules;
+
+/**
+ * 条件类积木（附录「条件」）。条件不成立时这一次运行就停（STOPPED）；
+ * 结果也作为 ok 产出，供后面的「如果」引用。第 1 步只有定义。
+ */
+public final class CondBlocks {
+
+    private CondBlocks() {}
+
+    /** 与 AppClass 三类同值：放行 / 微信 / 普通。 */
+    static final String[][] APP_CLASSES = {
+            {"normal", "普通软件", "an ordinary app"},
+            {"wechat", "微信", "WeChat"},
+            {"allow", "放行的软件", "an allowed app"}};
+
+    public static void register(BlockRegistry r) {
+        r.add(BlockDef.check("cond.using_class")
+                .name("正在用某类软件", "Using an app of a kind")
+                .say("正在用{class}", "Using {class}")
+                .param(Param.choice("class", "类别", "Kind", "normal", APP_CLASSES))
+                .output(Output.bool("ok", "成立", "holds"))
+                .permission("accessibility")
+                .stage("B2").build());
+        r.add(BlockDef.check("cond.lasted")
+                .name("已持续", "Has lasted")
+                .say("已经持续 {minutes}", "Has lasted {minutes}")
+                .param(Param.minutes("minutes", "多久", "How long", 10, 1, 600, 1))
+                .output(Output.bool("ok", "成立", "holds"))
+                .stage("B2").build());
+        r.add(BlockDef.check("cond.when")
+                .name("星期几和时段", "Days and hours")
+                .say("{days} {from} 到 {to}", "{days} {from} to {to}")
+                .param(Param.weekdays("days", "星期", "Days", "1234567"))
+                .param(Param.time("from", "从", "From", "09:00"))
+                .param(Param.time("to", "到", "To", "18:00"))
+                .rule(Rules.differentTimes("from", "to"))
+                .output(Output.bool("ok", "成立", "holds"))
+                .stage("B2").build());
+        r.add(BlockDef.check("cond.focus_ratio")
+                .name("主线占比低于", "Focus share below")
+                .say("最近 {window} 主线占比低于 {percent}", "Focus share in the last {window} below {percent}")
+                .param(Param.percent("percent", "占比", "Share", 50))
+                .param(Param.minutes("window", "多长时间内", "Within", 60, 10, 24 * 60, 10))
+                .output(Output.bool("ok", "成立", "holds"))
+                .stage("B2").build());
+        r.add(BlockDef.check("cond.drift_count")
+                .name("分神次数达到", "Drifted this many times")
+                .say("最近 {window} 分神 {count} 次以上", "Drifted {count}+ times in the last {window}")
+                .param(Param.integer("count", "次数", "Times", 3, 1, 50))
+                .param(Param.minutes("window", "多长时间内", "Within", 60, 10, 24 * 60, 10))
+                .output(Output.bool("ok", "成立", "holds"))
+                .stage("B2").build());
+    }
+}

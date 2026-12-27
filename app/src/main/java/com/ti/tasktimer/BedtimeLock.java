@@ -146,10 +146,22 @@ public final class BedtimeLock {
         nt.bedMin = p.getInt("bed_min", defaultBedMin(c));
         nt.maxDelay = p.getInt("max_delay", BedtimeRules.DEFAULT.maxDelayMin);
         nt.plan = snapshot(p).plan(n0, nt.bedMin);
-        // 测试快进（只有测试者模式能设）：这一晚的三个时间点换成快进的
-        long tUnlock = p.getLong("test_unlock_at", 0);
-        if (tUnlock > now && key.equals(p.getString("test_night", ""))) {
-            nt.plan = new BedtimeRules.Plan(p.getLong("test_ask_at", 0), p.getLong("test_bed_at", 0), tUnlock);
+        // 测试快进（只有测试者模式能设）：这一晚的问点换成快进时定的；到点由卡上选的时间决定（BedtimeRules.testPlan），
+        // 所以卡上显示的时间、手机时钟、真正到点三者一致。结束后把测试前的真实状态放回去
+        long tAsk = p.getLong("test_ask_at", 0);
+        if (tAsk > 0) {
+            if (key.equals(p.getString("test_night", ""))) {
+                BedtimeRules.Plan tp = BedtimeRules.testPlan(tAsk, nt.bedMin);
+                if (now < tp.unlockAt) {
+                    nt.plan = tp;
+                } else {
+                    endTest(p);
+                    return night(c, now);
+                }
+            } else {
+                endTest(p); // 换了新的一晚，测试作废
+                return night(c, now);
+            }
         }
         return nt;
     }
@@ -258,15 +270,31 @@ public final class BedtimeLock {
     static void testSoon(Context c) {
         long now = System.currentTimeMillis();
         Night nt = night(c, now);
-        sp(c).edit().putString("test_night", nt.key)
+        SharedPreferences p = sp(c);
+        SharedPreferences.Editor e = p.edit();
+        // 第一次快进才存测试前的真实状态；连按不覆盖
+        if (!testActive(c)) {
+            e.putInt("test_prev_stage", nt.stage).putInt("test_prev_bed", nt.bedMin);
+        }
+        e.putString("test_night", nt.key)
                 .putLong("test_ask_at", now + 60_000L)
-                .putLong("test_bed_at", now + 3 * 60_000L)
-                .putLong("test_unlock_at", now + 15 * 60_000L)
                 .putInt("stage", ST_NONE)
                 .putInt("bed_min", minuteOfDay(now + 3 * 60_000L))
                 .apply();
         log(c, "bedtime_test_soon", null, null);
         scheduleNext(c);
+    }
+
+    static boolean testActive(Context c) {
+        return sp(c).getLong("test_ask_at", 0) > 0;
+    }
+
+    /** 测试结束：放回测试前的真实状态（今晚的进度和上床时间）。 */
+    private static void endTest(SharedPreferences p) {
+        p.edit().putInt("stage", p.getInt("test_prev_stage", ST_NONE))
+                .putInt("bed_min", p.getInt("test_prev_bed", 23 * 60 + 30))
+                .remove("test_ask_at").remove("test_night")
+                .remove("test_prev_stage").remove("test_prev_bed").apply();
     }
 
     private static int minuteOfDay(long ms) {
@@ -486,7 +514,9 @@ public final class BedtimeLock {
             root.addView(button(svc, Strings.bedtimeAskOk(), true, v -> {
                 int m = ((pickMin % 1440) + 1440) % 1440;
                 sp(svc).edit().putInt("bed_min", m).putInt("stage", ST_SET).apply();
-                try { HealthStore.setTonightBedMin(svc, Rollover.logicalToday(svc), m); } catch (Exception e) { fail(svc, "health_set", e); }
+                if (!testActive(svc)) {
+                    try { HealthStore.setTonightBedMin(svc, Rollover.logicalToday(svc), m); } catch (Exception e) { fail(svc, "health_set", e); }
+                }
                 try { TimerState.logEvent(svc, Strings.bedtimeLogSet(BedtimeRules.hhmm(m))); } catch (Exception e) { fail(svc, "log_set", e); }
                 log(svc, "bedtime_set", null, kv("bed", BedtimeRules.hhmm(m), null, null));
                 hide(svc);
@@ -503,7 +533,9 @@ public final class BedtimeLock {
             changeBox.addView(button(svc, Strings.bedtimeChangeOk(), true, v -> {
                 int m = ((pickMin % 1440) + 1440) % 1440;
                 sp(svc).edit().putInt("bed_min", m).putInt("stage", ST_CHANGED).apply();
-                try { HealthStore.setTonightBedMin(svc, Rollover.logicalToday(svc), m); } catch (Exception e) { fail(svc, "health_change", e); }
+                if (!testActive(svc)) {
+                    try { HealthStore.setTonightBedMin(svc, Rollover.logicalToday(svc), m); } catch (Exception e) { fail(svc, "health_change", e); }
+                }
                 try { TimerState.logEvent(svc, Strings.bedtimeLogChanged(BedtimeRules.hhmm(base), BedtimeRules.hhmm(m))); } catch (Exception e) { fail(svc, "log_change", e); }
                 log(svc, "bedtime_changed", null, kv("from", BedtimeRules.hhmm(base), "to", BedtimeRules.hhmm(m)));
                 hide(svc);

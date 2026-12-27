@@ -1,0 +1,195 @@
+package com.ti.tasktimer.engine.block;
+
+import com.ti.tasktimer.engine.block.blocks.FlowBlocks;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 大白话回读（设计第 7 节第 2 条）：从心法 JSON 直接生成，不经 AI，所以它说的就是会执行的。
+ * 每块积木的说法来自 BlockDef.say；不认识的积木明说「需要更新软件」，不猜。纯 Java。
+ */
+public final class SpecReadback {
+
+    private static final Pattern SLOT = Pattern.compile("\\{(t\\.)?([A-Za-z0-9_]+)\\}");
+    private static final Pattern OPTIONAL = Pattern.compile("\\[([^\\[\\]]*)\\]");
+    private static final String INDENT = "   ";
+
+    private final BlockRegistry registry;
+    private final boolean en;
+
+    public SpecReadback(BlockRegistry registry, boolean en) {
+        this.registry = registry;
+        this.en = en;
+    }
+
+    /** 整条心法的回读，一行一句。 */
+    public List<String> lines(XinfaSpec spec) {
+        List<String> out = new ArrayList<>();
+        String mode = modeLine(spec.mode());
+        if (mode != null) out.add(mode);
+        StringBuilder when = new StringBuilder(en ? "When " : "当 ");
+        if (spec.triggers().isEmpty()) when.append(en ? "(no trigger yet)" : "（还没有触发）");
+        for (int i = 0; i < spec.triggers().size(); i++) {
+            if (i > 0) when.append(en ? ", or " : "，或 ");
+            when.append(step(spec.triggers().get(i)));
+        }
+        out.add(when.toString());
+        List<SpecStep> steps = spec.steps();
+        for (int i = 0; i < steps.size(); i++) {
+            addStep(steps.get(i), (i + 1) + ". ", "", spec, out);
+        }
+        String limits = limitsLine(spec);
+        if (limits != null) out.add(limits);
+        if (spec.hasField("lock_while")) {
+            if (XinfaSpec.LOCK_WINDOW.equals(spec.field("lock_while"))) {
+                out.add(en ? "Can't be edited during its time window" : "生效的时段里不能改这条心法");
+            } else {
+                out.add(en ? "(edit lock setting not understood)" : "（不能改的时段没写对）");
+            }
+        }
+        return out;
+    }
+
+    public String text(XinfaSpec spec) {
+        StringBuilder b = new StringBuilder();
+        for (String l : lines(spec)) {
+            if (b.length() > 0) b.append('\n');
+            b.append(l);
+        }
+        return b.toString();
+    }
+
+    private void addStep(SpecStep s, String bullet, String indent, XinfaSpec spec, List<String> out) {
+        if (FlowBlocks.IF.equals(s.block())) {
+            out.add(indent + bullet + cond(s, spec));
+            for (SpecStep t : s.thenSteps()) addStep(t, "- ", indent + INDENT, spec, out);
+            if (!s.elseSteps().isEmpty()) {
+                out.add(indent + INDENT + (en ? "otherwise" : "否则"));
+                for (SpecStep e : s.elseSteps()) addStep(e, "- ", indent + INDENT, spec, out);
+            }
+            return;
+        }
+        out.add(indent + bullet + step(s));
+    }
+
+    /** 一块积木的一句话。 */
+    public String step(SpecStep s) {
+        BlockDef d = registry.get(s.block());
+        if (d == null) {
+            return en ? "(needs a newer app: " + s.block() + ")" : "（这块积木需要更新软件：" + s.block() + "）";
+        }
+        String tpl = d.say(en);
+        // 先处理 [ ... ] 可省略片段：里面有一个占位是空的，整段省掉
+        Matcher om = OPTIONAL.matcher(tpl);
+        StringBuffer b = new StringBuffer();
+        while (om.find()) {
+            String inner = fill(om.group(1), s, d);
+            boolean empty = hasEmptySlot(om.group(1), s, d);
+            om.appendReplacement(b, Matcher.quoteReplacement(empty ? "" : inner));
+        }
+        om.appendTail(b);
+        return fill(b.toString(), s, d);
+    }
+
+    private String fill(String tpl, SpecStep s, BlockDef d) {
+        Matcher m = SLOT.matcher(tpl);
+        StringBuffer b = new StringBuffer();
+        while (m.find()) {
+            String v = slot(m.group(1) != null, m.group(2), s, d);
+            m.appendReplacement(b, Matcher.quoteReplacement(v == null ? m.group(0) : v));
+        }
+        m.appendTail(b);
+        return b.toString();
+    }
+
+    private boolean hasEmptySlot(String tpl, SpecStep s, BlockDef d) {
+        Matcher m = SLOT.matcher(tpl);
+        while (m.find()) {
+            String v = slot(m.group(1) != null, m.group(2), s, d);
+            if (v == null || v.trim().isEmpty()) return true;
+        }
+        return false;
+    }
+
+    /** 占位的值：{名} 是旋钮，{t.键} 是显示文字（用户改过用改过的）。模板写错的回 null，原样显示。 */
+    private String slot(boolean isText, String key, SpecStep s, BlockDef d) {
+        if (isText) {
+            TextSlot t = d.text(key);
+            if (t == null) return null;
+            String v = s.text(key);
+            return v != null ? v : t.def(en);
+        }
+        Param p = d.param(key);
+        if (p == null) return null;
+        return p.display(s.param(key), en);
+    }
+
+    private String cond(SpecStep s, XinfaSpec spec) {
+        String head = en ? "If " : "如果";
+        JSONObject w = s.when();
+        if (w == null) return head + (en ? "(condition not set)" : "（条件还没写好）");
+        String ref = w.optString("ref", "");
+        int dot = ref.indexOf('.');
+        SpecStep target = null;
+        if (dot > 0) {
+            for (SpecStep x : spec.allSteps()) if (x.id().equals(ref.substring(0, dot))) target = x;
+        }
+        BlockDef d = target == null ? null : registry.get(target.block());
+        Output o = d == null ? null : d.output(ref.substring(dot + 1));
+        if (o == null) return head + (en ? "(condition not set)" : "（条件还没写好）");
+        String who = en ? "\"" + d.nameEn + "\"" : "「" + d.nameZh + "」";
+        String op = w.optString("op", "==");
+        Object value = w.opt("value");
+        if (o.type == Output.Type.BOOL) {
+            boolean yes = Boolean.TRUE.equals(value) == "==".equals(op);
+            if (en) return head + who + (yes ? " " : " not ") + o.en;
+            return head + who + (yes ? "" : "没有") + o.zh;
+        }
+        String label = en ? o.en : o.zh;
+        String v = value == null ? "" : String.valueOf(value);
+        if (en) return head + who + " " + label + " " + opWord(op) + " " + v;
+        return head + who + "的" + label + opWord(op) + " " + v;
+    }
+
+    private String opWord(String op) {
+        switch (op) {
+            case "==": return en ? "is" : "是";
+            case "!=": return en ? "is not" : "不是";
+            case "<": return en ? "below" : "低于";
+            case "<=": return en ? "at most" : "不超过";
+            case ">": return en ? "above" : "高于";
+            case ">=": return en ? "at least" : "至少";
+            default: return op;
+        }
+    }
+
+    private String modeLine(String mode) {
+        if (XinfaSpec.MODE_SHADOW.equals(mode)) return en ? "Log only, no pop-ups" : "只记录，不弹窗";
+        if (XinfaSpec.MODE_DRAFT.equals(mode)) return en ? "Draft, not in effect" : "草稿，还没生效";
+        if (XinfaSpec.MODE_OFF.equals(mode)) return en ? "Off" : "已关";
+        return null;
+    }
+
+    private String limitsLine(XinfaSpec spec) {
+        List<String> parts = new ArrayList<>();
+        if (spec.maxPerDay() > 0) {
+            parts.add(en ? "at most " + spec.maxPerDay() + " times a day" : "每天最多 " + spec.maxPerDay() + " 次");
+        }
+        if (spec.cooldownMin() > 0) {
+            String d = Param.duration(spec.cooldownMin(), en);
+            parts.add(en ? "then quiet for " + d : "每次之后 " + d + "内不再出手");
+        }
+        if (parts.isEmpty()) return null;
+        StringBuilder b = new StringBuilder();
+        for (String p : parts) {
+            if (b.length() > 0) b.append(en ? "; " : "；");
+            b.append(p);
+        }
+        return b.toString();
+    }
+}

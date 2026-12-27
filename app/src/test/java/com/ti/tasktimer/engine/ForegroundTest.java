@@ -31,4 +31,20 @@ public class ForegroundTest {
         assertFalse(Foreground.looksLikeScreen("android.widget.FrameLayout"));
         assertFalse(Foreground.looksLikeScreen(null));
     }
+
+    @Test public void changeListenerFiresOncePerSwitch() {
+        Foreground f = new Foreground();
+        f.setIgnore(p -> p.contains("inputmethod"));
+        final java.util.List<String> seen = new java.util.ArrayList<>();
+        f.setOnChange((from, to, now) -> seen.add(from + ">" + to + "@" + now));
+        f.onWindow("com.tencent.mm", "com.tencent.mm.ui.LauncherUI", 10);
+        f.onWindow("com.tencent.mm", "android.app.Dialog", 20);       // 同一软件：不记
+        f.onRoot("com.tencent.mm", 25);                                 // 巡查读到同一软件：不记
+        f.onWindow("com.google.android.inputmethod.latin", "x", 30);   // 输入法：不记
+        f.onRoot("com.android.chrome", 40);
+        f.onWindow("com.tencent.mm", "com.tencent.mm.ui.LauncherUI", 50);
+        assertEquals(java.util.Arrays.asList(
+                "null>com.tencent.mm@10", "com.tencent.mm>com.android.chrome@40",
+                "com.android.chrome>com.tencent.mm@50"), seen);
+    }
 }

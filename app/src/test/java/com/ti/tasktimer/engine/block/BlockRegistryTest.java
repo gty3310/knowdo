@@ -1,0 +1,89 @@
+package com.ti.tasktimer.engine.block;
+
+import static org.junit.Assert.*;
+
+import org.junit.Test;
+
+import java.util.HashSet;
+import java.util.Set;
+
+public class BlockRegistryTest {
+
+    @Test public void standardHasTheFirstBatchOf25() {
+        BlockRegistry r = BlockRegistry.standard();
+        assertEquals(25, r.size());
+        String[] ids = {
+                "trigger.daily", "trigger.window", "trigger.every", "trigger.calendar", "trigger.task_due",
+                "cond.using_class", "cond.lasted", "cond.when", "cond.focus_ratio", "cond.drift_count",
+                "flow.if", "flow.wait", "flow.cooldown",
+                "write.count", "write.ledger",
+                "ui.card", "ui.chat", "ui.options", "ui.reason", "ui.pick_time", "ui.read",
+                "phone.notify", "phone.vibrate",
+                "act.cover",
+                "ai.review_reason"};
+        for (String id : ids) assertNotNull(id, r.get(id));
+    }
+
+    @Test public void everyDefIsComplete() {
+        Set<String> seen = new HashSet<>();
+        for (BlockDef d : BlockRegistry.standard().all()) {
+            assertTrue(d.id, seen.add(d.id));
+            assertFalse(d.id, d.nameZh.isEmpty());
+            assertFalse(d.id, d.nameEn.isEmpty());
+            assertEquals(d.id, "B2", d.stage);
+            for (Param p : d.params()) {
+                // 默认值本身必须合格
+                assertNull(d.id + "." + p.name, p.check(p.def));
+            }
+            for (TextSlot t : d.texts()) {
+                assertTrue(d.id + "." + t.key, t.zh.length() <= t.maxLen);
+                assertTrue(d.id + "." + t.key, t.en.length() <= t.maxLen);
+            }
+            if (d.hasPrompt()) assertTrue(d.id, d.prompt.length() <= d.promptMaxLen);
+        }
+    }
+
+    /** 回读模板里的占位都能找到旋钮或文字：按默认值读出来不能剩 { }。 */
+    @Test public void everySayTemplateResolves() throws Exception {
+        for (boolean en : new boolean[] {false, true}) {
+            SpecReadback rb = new SpecReadback(BlockRegistry.standard(), en);
+            for (BlockDef d : BlockRegistry.standard().all()) {
+                XinfaSpec s = XinfaSpec.parse("{\"steps\":[{\"id\":\"a\",\"b\":\"" + d.id + "\"}]}");
+                String line = rb.step(s.steps().get(0));
+                assertFalse(d.id + ": " + line, line.contains("{") || line.contains("}")
+                        || line.contains("[") || line.contains("]"));
+                assertFalse(d.id, line.trim().isEmpty());
+            }
+        }
+    }
+
+    @Test public void restrictBlocksCappedAtMaxLock() {
+        for (BlockDef d : BlockRegistry.standard().all()) {
+            if (d.effect != BlockDef.Effect.RESTRICT) continue;
+            for (Param p : d.params()) {
+                if (p.type == Param.Type.MINUTES) assertTrue(d.id, p.max <= BlockRegistry.MAX_LOCK_MIN);
+            }
+        }
+        assertEquals(720, BlockRegistry.MAX_LOCK_MIN);
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void duplicateIdRejected() {
+        BlockRegistry r = new BlockRegistry();
+        r.add(BlockDef.flow("flow.x").name("x", "x").build());
+        r.add(BlockDef.flow("flow.x").name("y", "y").build());
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void badIdRejected() {
+        BlockDef.flow("Flow X").name("x", "x").build();
+    }
+
+    /** 要弹窗的都写明要悬浮窗权限；发通知的写明通知权限（targetSdk 34 要运行时申请）。 */
+    @Test public void permissionsDeclared() {
+        for (BlockDef d : BlockRegistry.standard().all()) {
+            if (d.category == BlockDef.Category.UI) assertEquals(d.id, "overlay", d.permission);
+        }
+        assertEquals("notification", BlockRegistry.standard().get("phone.notify").permission);
+    }
+}

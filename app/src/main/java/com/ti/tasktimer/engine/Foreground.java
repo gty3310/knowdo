@@ -15,12 +15,18 @@ public final class Foreground {
 
     public interface Ignore { boolean ignore(String pkg); }
 
+    /** 前台换了软件（已去重：同一软件连续的窗口事件不再通知）。在喂数据的线程上调，实现要轻。 */
+    public interface Change { void onChange(String from, String to, long now); }
+
     private volatile String pkg;
     private volatile long changedAt;
     private final Map<String, String> screenCls = new ConcurrentHashMap<>();
     private volatile Ignore ignore = p -> false;
+    private volatile Change change;
 
     public void setIgnore(Ignore i) { if (i != null) ignore = i; }
+
+    public void setOnChange(Change c) { change = c; }
 
     /** 窗口切换事件。返回 false＝被忽略（不改前台）。 */
     public boolean onWindow(String p, String cls, long now) {
@@ -36,9 +42,13 @@ public final class Foreground {
         set(p, now);
     }
 
-    private void set(String p, long now) {
-        if (!p.equals(pkg)) changedAt = now;
+    private synchronized void set(String p, long now) {
+        String from = pkg;
+        if (p.equals(from)) return;
+        changedAt = now;
         pkg = p;
+        Change c = change;
+        if (c != null) c.onChange(from, p, now);
     }
 
     public String pkg() { return pkg; }
