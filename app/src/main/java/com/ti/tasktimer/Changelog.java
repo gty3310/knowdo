@@ -36,6 +36,30 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e23000 = new Entry("v2.30.0", "2026-12-27");
+        e23000.add(new Group(s("修复", "Fixed"),
+                s("今天组只放今天的事：截止日在明天的任务不再被排进今天、也不再混进今天组；今天必做只放今天要做的，逾期的单独成一行可以展开，今天不做的进「未来」",
+                  "The Today group now holds only today's work: tasks due tomorrow or later are no longer scheduled into today or mixed into the Today group. Overdue tasks get their own expandable row, and things not for today go to Later"),
+                s("日期快捷钮不再撞日子：以前「明天」和「下周一」有时是同一天、两个钮一起标红，点「下周一」日期也不变；现在四个钮各是不同的日子、只亮一个，点哪个就改到哪天、看得见变化",
+                  "Date shortcut chips no longer collide: Tomorrow and Next Monday used to sometimes be the same day, both lit, and tapping Next Monday changed nothing. Now the four chips are four different days, only one is lit, and tapping one visibly moves the date"),
+                s("卸载重装不再丢「每日自读」全文：以前重装后可能被一份旧的云端补丁盖回去、显示旧版；现在重装后显示的是你最新改好的那一版",
+                  "A reinstall no longer loses your Daily Self-Reading text: an old cloud patch used to be re-applied over the newer text after reinstall. Now a reinstall shows the latest version you saved")));
+        e23000.add(new Group(s("改进", "Improved"),
+                s("到点睡觉最多可以往后推 120 分钟（原来上限更小），推迟的余地更大",
+                  "Bedtime can now be pushed back by up to 120 minutes, giving more room than the old smaller cap"),
+                s("睡觉测试的快进时间改对了：快进按你在卡片上选的时间走，卡片上写的时间和真正上锁的时间一致",
+                  "The bedtime test fast-forward now follows the time picked on the cards, so the time shown and the actual lock time agree")));
+        e23000.add(new Group(s("说明", "Notes"),
+                s("重要：装上这一版后，不要退回 v2.29 或更早的版本。这一版在后台换了新的记账地基，旧版本读不了新数据，退回去可能出问题",
+                  "Important: after installing this version, do not go back to v2.29 or earlier. This version lays a new bookkeeping foundation in the background that older versions cannot read"),
+                s("这一版还给以后的「心法积木」打了地基：你看不到界面变化，软件会在后台开始攒使用记录，为下一步做准备",
+                  "This version also lays the groundwork for the upcoming Xinfa building blocks: nothing changes on screen, the app simply starts keeping usage records in the background")));
+        e23000.why = s("今天组混进未来的事、日期钮点下去没反应、重装丢自读全文，这三件都是你亲口报的毛病，这一版一起修掉；睡觉能推多久也按你定的放宽到 120 分钟",
+                "Future tasks leaking into Today, a date chip that changed nothing, and the self-reading text lost on reinstall were all reported by you personally — this version fixes all three, and widens the bedtime push to the 120 minutes you set");
+        e23000.tryIt = s("先看行页今天组：应该只剩今天的事，未来的任务去「未来」组找；再随手点一张卡的「下周一」，日期应真的跳到下周一、且只有它一个标红；晚上到点睡觉时试着往后推，最大能推到 120 分钟。记住：装上后不要退回旧版",
+                "Check the Today group first: only today's tasks should remain, future ones live under Later. Tap Next Monday on any card — the date should really move to next Monday with only that chip lit. At bedtime, try pushing it back — up to 120 minutes now. And remember: do not downgrade after installing");
+        out.add(e23000);
+
         Entry e22900 = new Entry("v2.29.0", "2026-12-22");
         e22900.add(new Group(s("新功能", "New"),
                 s("行页今天组的卡片（列表展开区也一样）多了一个红字的「跳过」按钮：点一下，这个任务今天就不做了，当场离开今天组，到它下一次出现的那一组还能找到；正在计时或暂停中的任务不显示这个按钮",
