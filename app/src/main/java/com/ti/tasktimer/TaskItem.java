@@ -58,6 +58,13 @@ public class TaskItem {
 
     public boolean isAi() { return ASSIGN_AI.equals(assignee); }
 
+    // ---- 结束难度（issue #24）：light 轻 / medium 中（默认）/ strict 重 / open 不定 ----
+    // 归一在 EndTier.norm；null/未知值一律按 medium。open 时 durationMinutes 存「大致时间」。
+    public String endTier;
+
+    /** 归一后的结束难度（永不为 null）。 */
+    public String tier() { return EndTier.norm(endTier); }
+
     /** aiState 展示文案；null/未知值返回 null（调用方只画「AI」标记本身）。 */
     public static String aiStateLabel(String s, boolean en) {
         if (s == null) return null;
@@ -91,6 +98,10 @@ public class TaskItem {
     public List<String> blockedApps = new ArrayList<>();
     public List<String> allowedApps = new ArrayList<>();
     public String primaryApp;          // 指定的主软件包名：被拦下时跳回它；为空则跳知行「当前任务页」
+    // 不需要监测分神（issue #27）：true 时本任务计时中守卫全停（名单/语义/
+    // 盖屏/问询/巡查），仅保留本地黄图底线（用户 2026-12-21 定 A1）；
+    // 与 focusMode 独立，取消勾选后原专注规则原样恢复
+    public boolean noGuard = false;
     public List<String> doneDates = new ArrayList<>();
     // 跳过日期（v1.79.0）：重复任务点「跳过今天」记下的日期，与 doneDates 并列——
     // 记在这里的那一天，该任务既不算完成也不算未完成（知行指数与时间账都剔除）。
@@ -306,6 +317,7 @@ public class TaskItem {
         JSONArray wd = new JSONArray();
         if (repeatWeekdays != null) for (Integer d : repeatWeekdays) if (d != null) wd.put(d.intValue());
         o.put("repeatWeekdays", wd);
+        o.put("endTier", endTier == null ? JSONObject.NULL : endTier);
         o.put("assignee", assignee == null ? ASSIGN_SELF : assignee);
         o.put("aiState", aiState == null ? JSONObject.NULL : aiState);
         o.put("durationMinutes", durationMinutes);
@@ -320,6 +332,7 @@ public class TaskItem {
         o.put("subtasks", subs);
         o.put("focusRule", focusRule);
         o.put("focusMode", focusMode);
+        o.put("noGuard", noGuard);
         JSONArray ba = new JSONArray();
         for (String s : blockedApps) ba.put(s);
         o.put("blockedApps", ba);
@@ -395,6 +408,9 @@ public class TaskItem {
             }
         }
         // 老本地数据无此两字段时 optString 给默认：assignee=self、aiState=null
+        // 老本地数据无此字段时为 null（按 medium 论，EndTier.norm 归一）
+        t.endTier = o.isNull("endTier") ? null : o.optString("endTier", null);
+        if (t.endTier != null && t.endTier.isEmpty()) t.endTier = null;
         t.assignee = normAssignee(o.optString("assignee", ASSIGN_SELF));
         t.aiState = o.isNull("aiState") ? null : o.optString("aiState", null);
         if (t.aiState != null && t.aiState.isEmpty()) t.aiState = null;
@@ -414,6 +430,7 @@ public class TaskItem {
         }
         t.focusRule = o.optString("focusRule", "");
         t.focusMode = o.optString("focusMode", "off");
+        t.noGuard = o.optBoolean("noGuard", false); // 缺省＝监测，旧任务行为不变
         JSONArray ba = o.optJSONArray("blockedApps");
         if (ba != null) for (int i = 0; i < ba.length(); i++) t.blockedApps.add(ba.getString(i));
         JSONArray aa = o.optJSONArray("allowedApps");

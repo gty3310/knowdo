@@ -31,6 +31,7 @@ public final class VerdictEngine {
     /** 新计时开始时调用：清掉上一场的连续命中、宽限、放行与未授权提示标记。 */
     public static void reset(Context c) {
         GraceEnforcer.cancel(c); // 上一场的宽限闹钟一并作废
+        AppBlock.clearBlockExempt(c); // 申诉放行的按包豁免只限本次计时（issue #28）
         prefs(c).edit()
                 .remove("last_cat").remove("streak")
                 .remove("grace_cat").remove("grace_until").remove("grace_pkg")
@@ -77,6 +78,10 @@ public final class VerdictEngine {
         // 深呼吸门进行中（v1.83.0）：呼吸页在前台，采样一律不触发新问询，
         // 免得呼吸页与问询页互拉（名单模式那侧靠本包豁免，本侧靠这道标记）
         if (GuardBreath.active(c)) return;
+        // 申诉放行过的软件（issue #28，用户 2026-12-21 定 B2）：本次计时内
+        // 同一软件连问询一并豁免——前台正是它时不再判、不再问
+        String fgExempt = currentForeground(c);
+        if (fgExempt != null && AppBlock.isBlockExempt(c, fgExempt)) return;
         SharedPreferences p = prefs(c);
         if (r == null || r.category == null) {
             p.edit().remove("last_cat").remove("streak").apply();
@@ -312,6 +317,14 @@ public final class VerdictEngine {
      *        页面，关掉问询页底下就是当时那个分神软件，按 grace_pkg 执行。
      */
     private static void applyEnforcement(Context c, boolean assumeOnPkg) {
+        // 免监测任务（issue #27）：宽限到点也不处置，清掉宽限状态即可
+        if (GuardGate.suppressed(c)) {
+            prefs(c).edit().remove("grace_cat").remove("grace_until")
+                    .remove("grace_pkg").apply();
+            GraceEnforcer.cancel(c);
+            TimerState.logEvent(c, "屏幕内容守卫：当前任务免监测，宽限到点不处置");
+            return;
+        }
         SharedPreferences p = prefs(c);
         String cat = p.getString("grace_cat", null);
         String pkg = p.getString("grace_pkg", null);

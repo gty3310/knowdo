@@ -38,6 +38,11 @@
         </intent>
         <!-- Health Connect 提供方包可见性（判断可用性/拉起授权需要） -->
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- 「知」笔记照片拍照（issue #25）：即便已有 QUERY_ALL_PACKAGES 也补声明，
+             防日后移除该权限时拍照静默失效（P10 裁决） -->
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
     </queries>
 
     <application
@@ -495,6 +500,12 @@
             android:name=".UpdateDownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- 「知」笔记照片全屏查看（issue #25）：不设 singleInstance，返回后
+             MainActivity.onResume 通知知页照片区就地刷新 -->
+        <activity
+            android:name=".ZhiPhotoActivity"
+            android:exported="false" />
 
         <!-- 软件内自动更新（v1.27.0）：下好的新版 APK 经它分享给系统安装器 -->
         <provider

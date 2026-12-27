@@ -1,14 +1,17 @@
 package com.ti.tasktimer;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.Locale;
@@ -21,6 +24,9 @@ import java.util.Locale;
  * （照 GuardActivity 的做法，onDestroy 恢复）。
  */
 public class BlockActivity extends Activity {
+    /** 大窗点「这是误判」转回原页时带上（issue #28）：原页直接进申诉态，不用再点一次。 */
+    public static final String EXTRA_OPEN_APPEAL = "open_appeal";
+
     private static volatile BlockActivity current;
 
     public static boolean isShowing() { return current != null; }
@@ -62,7 +68,16 @@ public class BlockActivity extends Activity {
         root.setBackgroundColor(Color.rgb(247, 243, 236));
         int pad = dp(28);
         root.setPadding(pad, dp(56), pad, pad);
-        setContentView(root);
+        // 整页可滚动（issue #28，照 GuardActivity v1.25.0 修法）：申诉区挂在
+        // 页面最后，裸 LinearLayout 时总高超一屏就被挤出屏幕、滑不到——
+        // 这正是盖屏申诉死循环的一半。ADJUST_RESIZE 让键盘弹起时页面缩高、
+        // 申诉区随 ScrollView 滚入可见区
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        ScrollView scrollView = new ScrollView(this);
+        scrollView.setBackgroundColor(Color.rgb(247, 243, 236));
+        scrollView.setFillViewport(true);
+        scrollView.addView(root);
+        setContentView(scrollView);
 
         TextView title = new TextView(this);
         title.setText(Strings.blockTitle(appName));
@@ -91,6 +106,7 @@ public class BlockActivity extends Activity {
         back.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(70)));
         back.setOnClickListener(v -> {
+            AppBlock.endAppeal(this); // 离开申诉：清进行中标记（issue #28）
             String id = TimerState.taskId(this);
             TaskItem t = (id == null || id.isEmpty()) ? null : new TaskStore(this).byId(id);
             GuardActions.redirectToTask(this, t);
@@ -108,8 +124,11 @@ public class BlockActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
         op.topMargin = dp(16);
         overturn.setLayoutParams(op);
-        overturn.setOnClickListener(v ->
-                OverturnFlow.onMisjudgeClicked(overturnHost(), difficulty, overturnBox));
+        overturn.setOnClickListener(v -> {
+            if (!ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) AppBlock.beginAppeal(this);
+            OverturnFlow.onMisjudgeClicked(overturnHost(), difficulty, overturnBox);
+            restoreDraft();
+        });
         root.addView(overturn);
 
         if (!ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) {
@@ -118,6 +137,42 @@ public class BlockActivity extends Activity {
 
         refresh();
         handler.postDelayed(ticker, 500);
+        // 大窗转回原页（或申诉中被重拉）：直接进申诉态，不用再点一次「这是误判」
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_OPEN_APPEAL, false)) {
+            openAppeal();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_APPEAL, false)) {
+            openAppeal();
+        }
+    }
+
+    /** 直接展开申诉区（issue #28）：置申诉标记＋展开＋回填草稿；easy 档点即放行。 */
+    private void openAppeal() {
+        if (ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) {
+            OverturnFlow.onMisjudgeClicked(overturnHost(), difficulty, null);
+            return;
+        }
+        AppBlock.beginAppeal(this);
+        OverturnFlow.onMisjudgeClicked(overturnHost(), difficulty, overturnBox);
+        restoreDraft();
+    }
+
+    /** 申诉区已展开且留有草稿时回填（草稿在 onPause 时存，见 AppBlock.saveDraft）。 */
+    private void restoreDraft() {
+        if (overturnBox == null || overturnBox.root.getVisibility() != View.VISIBLE) return;
+        if (overturnBox.input.getText() != null
+                && !overturnBox.input.getText().toString().isEmpty()) return;
+        String d = AppBlock.draft(this);
+        if (d != null && !d.isEmpty()) {
+            overturnBox.input.setText(d);
+            overturnBox.state.setText(Strings.appealDraftRestored());
+        }
     }
 
     @Override
@@ -129,6 +184,11 @@ public class BlockActivity extends Activity {
 
     @Override
     protected void onPause() {
+        // 申诉写了一半被收起/切走：草稿先存下，重建时回填（issue #28）
+        if (overturnBox != null && overturnBox.root.getVisibility() == View.VISIBLE
+                && overturnBox.input.getText() != null) {
+            AppBlock.saveDraft(this, overturnBox.input.getText().toString());
+        }
         FloatingWindow.unsuppressAndShow(this);
         super.onPause();
     }

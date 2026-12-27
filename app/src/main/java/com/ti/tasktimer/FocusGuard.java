@@ -120,6 +120,12 @@ public final class FocusGuard {
         if (!TimerState.isRunning(c) || TimerState.endFired(c)) return;
         TaskItem task = currentTask(c);
         if (task == null) return;
+        if (task.noGuard) {
+            // 免监测任务（issue #27）：名单问询/宽限/盖屏链整拍不跑；顺带
+            // 惰性自愈——计时中途被改成免监测时，在身的盖屏在这里收掉
+            if (AppBlock.isActive(c)) AppBlock.clear(c);
+            return;
+        }
         if (!DETECTOR.isReady(c)) return;
 
         String fg = DETECTOR.foregroundPackage(c);

@@ -99,6 +99,15 @@ public class MainActivity extends Activity {
     private boolean notePendingDelete;      // 待办的一次删字（同上）
     private String expandedCardId;          // 卡片式：当前展开成编辑大卡的任务 id（一次一张）
     private boolean historyFoldOpen;        // 「更早已完成的任务」折叠条是否已点开加载
+    // 分组折叠（issue #29）：各日期组的展开态，ui_prefs 持久化（键 list_group_open_<组号>）；
+    // 默认只有今天组展开。listForceExpandAll 是给将来搜索入口预留的全展开开关——
+    // 行页目前没有任务搜索框，搜索接入时置位它即可（口径：搜索时自动全部展开）。
+    private final boolean[] listGroupOpen = new boolean[ListGroups.COUNT];
+    private final DeleteUndo deleteUndo = new DeleteUndo(); // issue #30：卡片删除的撤销窗（只留最近一件）
+    private LinearLayout undoBar;          // 删除撤销条（懒建，挂行页容器底部、聊天 bar 之上）
+    private TextView undoBarText;
+    private final Runnable expireUndoBarRunnable = this::expireUndoBar;
+    private boolean listForceExpandAll;
     private String pendingWeeklyTaskId;     // 卡内改重复：待选星期的任务（选第一个星期才落盘每周）
     private final java.util.Set<String> fullTextIds = new java.util.HashSet<>(); // 展开卡里已「展开全文」的备注/说明（id:note / id:desc）
     // ---- v2.13.0 行页顶部今日时段条（与今天安排页共用 DayStrip 绘制器） ----
@@ -329,6 +338,8 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) { }
         adapter.notifyDataSetChanged();
+        // 从照片全屏查看页回来（issue #25）：知页照片区就地刷新（删除已在查看页生效）
+        if (zhiPage != null) zhiPage.onPhotosChanged();
         StartReminder.reschedule(this, store);
         AlarmScheduler.rescheduleAll(this, store);
         handler.removeCallbacks(statusLoop);
@@ -365,6 +376,17 @@ public class MainActivity extends Activity {
         AppUpdate.checkOnResume(this);
         // 任务衔接守卫（v1.10.0）：冷启动/回到主页时若处于空档，全屏问「下一个任务」
         IdleGuard.checkAndFire(this);
+    }
+
+    /** 「知」笔记照片的拍照/选图回调（issue #25）：本类此前没有 onActivityResult，
+     *  这里只做转发；归属恢复（相机期间本页被回收）靠 ZhiPage 的 pendingPick 落盘。
+     *  zhiPage 尚不存在时（进程被杀后重建）先按既有入口把它建出来再转发。 */
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != ZhiPage.REQ_PHOTO_PICK && requestCode != ZhiPage.REQ_PHOTO_CAPTURE) return;
+        if (zhiPage == null && zhiContainer != null) zhiPage = new ZhiPage(this, zhiContainer);
+        if (zhiPage != null) zhiPage.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override
@@ -497,6 +519,11 @@ public class MainActivity extends Activity {
         }
         if (actViewMode < 0 || actViewMode > 2) actViewMode = 2;
         actCardMode = actViewMode == 0;
+        // 分组折叠态（issue #29）：与视图模式同存 ui_prefs；无键时按组默认
+        // （今天展开、其余折叠），点组头切换即落盘
+        for (int g = 0; g < ListGroups.COUNT; g++) {
+            listGroupOpen[g] = uiPrefs.getBoolean(prefListGroup(g), ListGroups.defaultOpen(g));
+        }
         FrameLayout root = new FrameLayout(this);
         rootFrame = root;
         root.setBackgroundColor(Ui.bg(this));
@@ -671,6 +698,7 @@ public class MainActivity extends Activity {
                         .putInt(PREF_ACT_VIEW_MODE, mode)
                         .putBoolean(PREF_ACT_CARD_MODE, mode == 0).apply();
                 paintActModeChips();
+                applyTopChipsFlat();
                 renderTable();
             });
             LinearLayout.LayoutParams mlp = (LinearLayout.LayoutParams) actModeChips[i].getLayoutParams();
@@ -679,6 +707,7 @@ public class MainActivity extends Activity {
             asgFilterRow.addView(actModeChips[i]);
         }
         content.addView(asgFilterRow);
+        applyTopChipsFlat();
 
         // 内容区分屏行（v1.18.0）：左＝表格区（权重 1），右＝日历容器（默认藏）。
         // 日历不再盖在 root 上：它只占日程页内容区、永远在底部三 Tab 之上；
@@ -1438,10 +1467,13 @@ public class MainActivity extends Activity {
         TaskItem t;
         String date;
         int count;
-        static Row task(TaskItem t) { Row r = new Row(); r.kind = 0; r.t = t; return r; }
+        static Row task(TaskItem t) { return task(t, -1); }
+        static Row task(TaskItem t, int group) { Row r = new Row(); r.kind = 0; r.t = t; r.group = group; return r; }
         static Row header(String date, int count) { Row r = new Row(); r.kind = 1; r.date = date; r.count = count; return r; }
         static Row history(TaskItem t) { Row r = new Row(); r.kind = 2; r.t = t; return r; }
         static Row fold(int count) { Row r = new Row(); r.kind = 3; r.count = count; return r; }
+        int group = -1; // kind=4 是组头行号；kind=0 任务行借此带所在组号（issue #30 跳过钮按组显隐），-1＝不在分组区（历史行等）
+        static Row group(int group, int count) { Row r = new Row(); r.kind = 4; r.group = group; r.count = count; return r; }
     }
 
     // ---------------- 任务表渲染（v1.8.0） ----------------
@@ -1579,7 +1611,8 @@ public class MainActivity extends Activity {
             if (r.kind == 1) bodyInner.addView(dateHeaderView(r));
             else if (r.kind == 2) bodyInner.addView(historyRowView(r));
             else if (r.kind == 3) bodyInner.addView(historyFoldView(r));
-            else bodyInner.addView(taskRowView(r.t));
+            else if (r.kind == 4) bodyInner.addView(groupHeaderView(r));
+            else bodyInner.addView(taskRowView(r.t, r.group));
         }
         setW(headerInner, curTableW);
         setW(bodyInner, curTableW);
@@ -1613,8 +1646,10 @@ public class MainActivity extends Activity {
                 cardInner.addView(h);
             } else if (r.kind == 3) {
                 cardInner.addView(historyFoldView(r));
+            } else if (r.kind == 4) {
+                cardInner.addView(groupHeaderView(r));
             } else {
-                cardInner.addView(taskCardView(r.t));
+                cardInner.addView(taskCardView(r.t, r.group));
             }
         }
     }
@@ -2065,7 +2100,7 @@ public class MainActivity extends Activity {
         finally { noteWatcherBusy = false; }
     }
 
-    private View taskCardView(final TaskItem t) {
+    private View taskCardView(final TaskItem t, final int group) {
         final boolean done = t.isDoneToday();
         final boolean isRunningThis = TimerState.isRunning(this) && t.id.equals(TimerState.taskId(this));
         final boolean isPausedThis = !TimerState.isRunning(this) && t.id.equals(TimerState.pausedTaskId(this));
@@ -2073,7 +2108,7 @@ public class MainActivity extends Activity {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setPadding(dp(12), dp(5), dp(12), dp(5));
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
         bg.setColor(done ? Ui.doneBg(this) : isRunningThis ? Ui.runningBg(this) : skinCard());
         bg.setCornerRadius(dp(10));
@@ -2081,7 +2116,7 @@ public class MainActivity extends Activity {
         card.setBackground(bg);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(0, 0, 0, dp(8));
+        clp.setMargins(0, 0, 0, dp(5));
         card.setLayoutParams(clp);
         card.setTag(t.id);
 
@@ -2126,7 +2161,7 @@ public class MainActivity extends Activity {
         LinearLayout meta = new LinearLayout(this);
         meta.setOrientation(LinearLayout.HORIZONTAL);
         meta.setGravity(Gravity.CENTER_VERTICAL);
-        meta.setPadding(0, dp(5), 0, 0);
+        meta.setPadding(0, dp(2), 0, 0);
         int usedMin = (int) ((t.isRecurring()
                 ? SessionLog.todayMsForTask(this, t.id)
                 : SessionLog.totalMsForTask(this, t.id)) / 60000);
@@ -2172,7 +2207,7 @@ public class MainActivity extends Activity {
         // 第一排：日期时间钮（重复任务首钮显「每日」/每周文案）
         card.addView(cardDeadlineChips(t));
         // 第二排：重要性单钮下拉／时长／完成／删除／开始-暂停
-        card.addView(cardActionRow(t, done, isRunningThis, isPausedThis));
+        card.addView(cardActionRow(t, done, isRunningThis, isPausedThis, group));
         // 展开区：完整编辑器
         if (expanded) card.addView(cardExpansionView(t));
         return card;
@@ -2184,9 +2219,9 @@ public class MainActivity extends Activity {
         b.setText(text);
         b.setTextSize(12.5f);
         b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(12), dp(6), dp(12), dp(6));
+        b.setPadding(dp(12), dp(2), dp(12), dp(2));
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setCornerRadius(dp(15));
+        g.setCornerRadius(dp(10));
         g.setColor(Ui.surface(this));
         g.setStroke(1, Ui.line(this));
         b.setBackground(g);
@@ -2199,13 +2234,15 @@ public class MainActivity extends Activity {
     }
 
     /** 卡片第二排：重要性只显当前词的单钮下拉（点开选其余档）、时长、完成、
-     * 删除、右端开始/暂停钮（进行中变「❚❚ 暂停」，走 onPlay 同一切换语义）。 */
+     * 跳过（仅今天组，issue #30）、删除（红色垃圾桶图标）、右端开始/暂停钮
+     * （进行中变「❚❚ 暂停」，走 onPlay 同一切换语义）。 */
     private View cardActionRow(final TaskItem t, final boolean done,
-                               final boolean isRunningThis, final boolean isPausedThis) {
+                               final boolean isRunningThis, final boolean isPausedThis,
+                               final int group) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(8), 0, 0);
+        row.setPadding(0, dp(3), 0, 0);
 
         final String[] priLabels = {Strings.priMust(), Strings.priImportant(),
                 Strings.priSecondary(), Strings.priLeisure()};
@@ -2248,22 +2285,22 @@ public class MainActivity extends Activity {
         });
         row.addView(doneBtn);
 
-        TextView delBtn = smallCardBtn(Strings.actDeleteBtn());
-        delBtn.setTextColor(Ui.accent(this));
-        delBtn.setOnClickListener(v -> {
-            TaskItem cur = freshCopyOf(t);
-            new AlertDialog.Builder(this)
-                    .setTitle(Strings.actDeleteBtn())
-                    .setMessage((Strings.en() ? "Delete \"" : "确定删除「") + cur.title
-                            + (Strings.en() ? "\"?" : "」吗？"))
-                    .setPositiveButton(Strings.actDeleteBtn(), (d2, w2) -> {
-                        store.remove(freshCopyOf(t));
-                        adapter.notifyDataSetChanged();
-                        refreshStatus();
-                    })
-                    .setNegativeButton(Strings.dynCancel(), null)
-                    .show();
-        });
+        // 「跳过」钮（issue #30，用户 2026-12-22 亲定）：与完成同款普通钮，
+        // 只把字改朱砂红；只在今天组且未计时/未完成/未跳过时出现，点即生效
+        // 不弹确认——跳过后按 issue #29 在场口径当场离开今天组
+        if (ListGroups.skipButtonVisible(group, isRunningThis, isPausedThis, done,
+                t.isSkippedOn(listLogicToday != null ? listLogicToday
+                        : Rollover.logicalToday(this)))) {
+            TextView skipBtn = smallCardBtn(Strings.actSkipBtn());
+            skipBtn.setTextColor(Ui.accent(this));
+            skipBtn.setOnClickListener(v -> skipTaskFromList(t));
+            row.addView(skipBtn);
+        }
+
+        // 删除钮（issue #30）：文字改红色垃圾桶图标，框与同排小钮同制式；
+        // 点即删不弹确认（沿用 store.remove 墓碑软删），删后底部浮撤销条反悔
+        ImageView delBtn = cardIconBtn(R.drawable.ic_delete, Strings.actDeleteBtn());
+        delBtn.setOnClickListener(v -> deleteTaskWithUndo(t));
         row.addView(delBtn);
 
         // 给 AI 做的任务不画开始钮（不可计时，与展开区/分屏行同口径）；
@@ -2281,6 +2318,168 @@ public class MainActivity extends Activity {
             row.addView(playBtn);
         }
         return row;
+    }
+
+    /** 卡片第二排图标钮（issue #30）：与 smallCardBtn 同制式的描边框，内放
+     * 矢量图标；高与同排文字小钮齐平（图标 18dp＋纵向 padding 2dp），触达
+     * 宽度留够。contentDescription 承接原文字钮的语义。 */
+    private ImageView cardIconBtn(int resId, String desc) {
+        ImageView b = new ImageView(this);
+        b.setImageResource(resId);
+        b.setContentDescription(desc);
+        b.setScaleType(ImageView.ScaleType.CENTER);
+        b.setPadding(dp(11), dp(2), dp(11), dp(2));
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setCornerRadius(dp(10));
+        g.setColor(Ui.surface(this));
+        g.setStroke(1, Ui.line(this));
+        b.setBackground(g);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, dp(6), 0);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    /**
+     * 行页「跳过」（issue #30）：与今天安排页卡上「跳过今天」
+     * （TodayPlanActivity.skipFromCard，v1.79.0）同一条路径——把逻辑今天
+     * 记进 skippedDates（本地先行、随任务同步上云）→ 今日已排的块先从本地
+     * 缓存摘掉 → 后台 SbSync.removeTaskBlocksToday 把云端那份也摘掉并回读
+     * 校验，回来后把本地缓存再摘一遍防同步回声把块带回来。不弹确认，点即
+     * 生效；跳过后任务按 issue #29 在场口径当场离开今天组、组头计数随之
+     * 更新（adapter 重画）。与安排页的差别仅在落盘后的刷新走行页自身路径。
+     */
+    private void skipTaskFromList(final TaskItem t) {
+        TaskItem cur = freshCopyOf(t);
+        String lt = listLogicToday != null ? listLogicToday : Rollover.logicalToday(this);
+        if (lt != null && !cur.skippedDates.contains(lt)) {
+            cur.skippedDates.add(lt);
+        }
+        removeTodayBlocksLocal(cur.id);
+        cur.touch();
+        store.save();
+        GuardRules.kickSync(this);
+        adapter.notifyDataSetChanged();
+        refreshStatus();
+        final String id = cur.id;
+        new Thread(() -> {
+            String err = SbSync.removeTaskBlocksToday(this, id,
+                    "KnowDo App（行页跳过）");
+            if (err == null) {
+                runOnUiThread(() -> {
+                    removeTodayBlocksLocal(id);
+                    adapter.notifyDataSetChanged();
+                });
+            }
+        }).start();
+    }
+
+    /** 本地日程缓存里摘掉某任务今日的全部块（只动本地缓存，云端走 SbSync
+     * 删块）；与 TodayPlanActivity.removeTodayBlocksLocal 同款实现。 */
+    private void removeTodayBlocksLocal(String taskId) {
+        try {
+            org.json.JSONObject sch = SyncManager.latestSchedule(this);
+            java.util.List<LocalAutoScheduler.Block> blocks = LocalAutoScheduler.blocksOf(
+                    sch, TaskItem.today());
+            java.util.List<LocalAutoScheduler.Block> kept = new ArrayList<>();
+            boolean changed = false;
+            for (LocalAutoScheduler.Block b : blocks) {
+                if (taskId.equals(b.taskId)) { changed = true; continue; }
+                kept.add(b);
+            }
+            if (!changed) return;
+            org.json.JSONObject ns = LocalAutoScheduler.scheduleJson(TaskItem.today(), kept);
+            ns.put("updatedAtMs", System.currentTimeMillis());
+            ns.put("updatedBy", "KnowDo App（行页跳过）");
+            SyncManager.cacheSchedule(this, ns);
+        } catch (Exception ignored) { }
+    }
+
+    /**
+     * 卡片删除（issue #30，用户 2026-12-22 亲定）：点垃圾桶即删，不弹确认——
+     * 沿用 store.remove 墓碑软删（deleted＋touch＋save＋知关联解除，与长按
+     * 菜单/安排页等其他删除入口同一条路径），卡片当场消失、组头计数随重画
+     * 更新；同时在行页底部（聊天输入框上方）浮出撤销条，窗口内点「撤销」
+     * 可反悔。连续删多件时撤销条只留最近一件（DeleteUndo 口径）。
+     */
+    private void deleteTaskWithUndo(final TaskItem t) {
+        TaskItem cur = freshCopyOf(t);
+        store.remove(cur);
+        deleteUndo.arm(cur.id, System.currentTimeMillis());
+        adapter.notifyDataSetChanged();
+        refreshStatus();
+        showUndoBar(cur.title);
+    }
+
+    /** 撤销条：懒建一次、复用；挂在行页容器 scheduleWrap 底部，底边距越过
+     * 底部聊天 bar（58dp）再留 8dp，不挡卡片操作行。 */
+    private void showUndoBar(String title) {
+        if (scheduleWrap == null) return;
+        if (undoBar == null) {
+            LinearLayout bar = new LinearLayout(this);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setPadding(dp(14), dp(9), dp(8), dp(9));
+            android.graphics.drawable.GradientDrawable g =
+                    new android.graphics.drawable.GradientDrawable();
+            g.setCornerRadius(dp(10));
+            g.setColor(Ui.surface(this));
+            g.setStroke(1, Ui.line(this));
+            bar.setBackground(g);
+            bar.setElevation(dp(6));
+            undoBarText = new TextView(this);
+            undoBarText.setTextSize(13);
+            undoBarText.setTextColor(Ui.text(this));
+            undoBarText.setMaxLines(1);
+            undoBarText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            bar.addView(undoBarText, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            TextView undoBtn = new TextView(this);
+            undoBtn.setText(Strings.actUndo());
+            undoBtn.setTextSize(13.5f);
+            undoBtn.setGravity(Gravity.CENTER);
+            undoBtn.setTextColor(Ui.accent(this));
+            undoBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
+            undoBtn.setOnClickListener(v -> undoLastDelete());
+            bar.addView(undoBtn);
+            undoBar = bar;
+        }
+        undoBarText.setText(Strings.actDeletedMsg(title));
+        if (undoBar.getParent() == null) {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+            lp.setMargins(dp(12), 0, dp(12), dp(58) + dp(8));
+            scheduleWrap.addView(undoBar, lp);
+        }
+        undoBar.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(expireUndoBarRunnable);
+        handler.postDelayed(expireUndoBarRunnable, DeleteUndo.WINDOW_MS);
+    }
+
+    /** 撤销窗到期：作废待撤销件并收起条（此后删除不可再撤销）。 */
+    private void expireUndoBar() {
+        deleteUndo.clear();
+        if (undoBar != null) undoBar.setVisibility(View.GONE);
+    }
+
+    /** 点「撤销」：窗口内才有效——清掉墓碑，任务按既有排序/在场口径回到
+     * 原组原位置；过期或无待撤销件时静默收条（DeleteUndo.take 返回 null）。 */
+    private void undoLastDelete() {
+        String id = deleteUndo.take(System.currentTimeMillis());
+        handler.removeCallbacks(expireUndoBarRunnable);
+        if (undoBar != null) undoBar.setVisibility(View.GONE);
+        if (id == null) return;
+        TaskItem cur = store.byId(id);
+        if (cur != null && cur.deleted) {
+            cur.deleted = false;
+            cur.touch();
+            store.save();
+            GuardRules.kickSync(this);
+            adapter.notifyDataSetChanged();
+            refreshStatus();
+        }
     }
 
     /** 展开卡字段小标签。 */
@@ -2467,7 +2666,7 @@ public class MainActivity extends Activity {
         String cur = t.repeat == null ? TaskItem.REPEAT_NONE : t.repeat;
         for (int i = 0; i < 3; i++) {
             final String val = vals[i];
-            row.addView(chip(names[i], val.equals(cur), v -> {
+            row.addView(cardChip(names[i], val.equals(cur), v -> {
                 if (TaskItem.REPEAT_WEEKLY.equals(val)
                         && (t.repeatWeekdays == null || t.repeatWeekdays.isEmpty())) {
                     pendingWeeklyTaskId = t.id;
@@ -2497,7 +2696,7 @@ public class MainActivity extends Activity {
                     t.repeatWeekdays == null ? new ArrayList<>() : t.repeatWeekdays);
             for (int d = 0; d < 7; d++) {
                 final int iso = d + 1;
-                TextView dc = chip(DayUtil.weekdayName(d), sel.contains(iso), v -> {
+                TextView dc = cardChip(DayUtil.weekdayName(d), sel.contains(iso), v -> {
                     java.util.List<Integer> next = new ArrayList<>(sel);
                     if (next.contains(iso)) next.remove((Integer) iso);
                     else next.add(iso);
@@ -2515,7 +2714,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams dlp = (LinearLayout.LayoutParams) dc.getLayoutParams();
                 dlp.setMargins(0, 0, dp(4), 0);
                 dc.setLayoutParams(dlp);
-                dc.setPadding(dp(8), dp(6), dp(8), dp(6));
+                dc.setPadding(dp(8), dp(2), dp(8), dp(2));
                 dc.setTextSize(12);
                 days.addView(dc);
             }
@@ -2539,7 +2738,7 @@ public class MainActivity extends Activity {
         String cur = TaskItem.normAlarmMode(t.alarmMode);
         for (int i = 0; i < vals.length; i++) {
             final String val = vals[i];
-            row.addView(chip(names[i], val.equals(cur), v -> {
+            row.addView(cardChip(names[i], val.equals(cur), v -> {
                 TaskItem c2 = freshCopyOf(t);
                 c2.alarmMode = val;
                 c2.touch(); store.save(); adapter.notifyDataSetChanged();
@@ -2557,14 +2756,14 @@ public class MainActivity extends Activity {
         if (t.isRecurring()) {
             LinearLayout rrow = new LinearLayout(this);
             rrow.setOrientation(LinearLayout.HORIZONTAL);
-            rrow.setPadding(0, dp(8), 0, 0);
-            rrow.addView(chip(t.isDaily() ? Strings.dateDaily() : t.weeklyLabel(), true,
+            rrow.setPadding(0, dp(3), 0, 0);
+            rrow.addView(cardChip(t.isDaily() ? Strings.dateDaily() : t.weeklyLabel(), true,
                     v -> dialogDeadline(t)));
             return rrow;
         }
         HorizontalScrollView hsv = new HorizontalScrollView(this);
         hsv.setHorizontalScrollBarEnabled(false);
-        hsv.setPadding(0, dp(8), 0, 0);
+        hsv.setPadding(0, dp(3), 0, 0);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         String lt = listLogicToday != null ? listLogicToday : Rollover.logicalToday(this);
@@ -2575,7 +2774,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
             boolean on = values[i] != null && !values[i].isEmpty() && values[i].equals(t.deadline);
-            row.addView(chip(labels[i], on, v -> {
+            row.addView(cardChip(labels[i], on, v -> {
                 if (idx == 4) { // 挑选日期
                     Calendar cal = Calendar.getInstance();
                     if (t.deadline != null) {
@@ -2626,7 +2825,7 @@ public class MainActivity extends Activity {
     private View cardPriorityChips(final TaskItem t) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(8), 0, 0);
+        row.setPadding(0, dp(3), 0, 0);
         final String[] labels = {Strings.priMust(), Strings.priImportant(), Strings.priSecondary(), Strings.priLeisure()};
         final String[] values = {"must", "important", "secondary", "leisure"};
         String cur = t.priority;
@@ -2634,7 +2833,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < labels.length; i++) {
             final String val = values[i];
             boolean on = TaskItem.priorityRank(val) == curRank;
-            row.addView(chip(labels[i], on, v -> {
+            row.addView(cardChip(labels[i], on, v -> {
                 TaskItem c2 = freshCopyOf(t);
                 c2.priority = val;
                 c2.touch(); store.save(); adapter.notifyDataSetChanged();
@@ -2644,12 +2843,47 @@ public class MainActivity extends Activity {
         return row;
     }
 
-    /** 行数据：可见任务在前（v1.57.0 起走 listPageSorted 的日期主轴口径）；
-     * 其后是昨天以前已了结的历史——默认只出一行折叠条（只带总数），点开
-     * 才逐日加载（行页改版定案：平时不渲染历史，治打开行页卡顿）。 */
+    /** 行数据：可见任务按日期组在场出头行（issue #29，listPageSorted 的既有
+     * 顺序只做逐组分桶、组内顺序不动）；其后是昨天以前已了结的历史——
+     * 默认只出一行折叠条（只带总数），点开才逐日加载（行页改版定案：
+     * 平时不渲染历史，治打开行页卡顿）。 */
+    private static String prefListGroup(int g) { return "list_group_open_" + g; }
+
+    private boolean groupOpen(int g) { return listForceExpandAll || listGroupOpen[g]; }
+
+    /** 点组头切换展开态：即时落盘 ui_prefs，下次打开保持（issue #29 口径 4）。 */
+    private void toggleGroup(int g) {
+        listGroupOpen[g] = !listGroupOpen[g];
+        getSharedPreferences("ui_prefs", MODE_PRIVATE).edit()
+                .putBoolean(prefListGroup(g), listGroupOpen[g]).apply();
+        renderTable();
+    }
+
     private java.util.List<Row> buildRows() {
         java.util.List<Row> rows = new ArrayList<>();
-        for (TaskItem t : listPageSorted()) rows.add(Row.task(t));
+        // 分组在场（issue #29 最终定案）：按 ListGroups.presence 逐组判在场——
+        // 一件任务可在多组各出现一份（每组内最多一份、组内顺序沿用
+        // listPageSorted 既有顺序，排序口径不动）；组序今天→明天→本周→
+        // 以后，默认只有今天组展开，其余点组头才渲染组内行。
+        java.util.List<java.util.List<TaskItem>> buckets = new ArrayList<>();
+        for (int g = 0; g < ListGroups.COUNT; g++) buckets.add(new ArrayList<>());
+        final String lt = listLogicToday != null ? listLogicToday : Rollover.logicalToday(this);
+        for (TaskItem t : listPageSorted()) {
+            boolean[] p = ListGroups.presence(
+                    t.isRecurring() ? null : t.deadline,
+                    t.isDaily(),
+                    t.isWeekly() ? t.repeatWeekdays : null,
+                    t.isDoneToday(), t.isSkippedOn(lt), todayBlockIds.contains(t.id), lt);
+            for (int g = 0; g < ListGroups.COUNT; g++) {
+                if (p[g]) buckets.get(g).add(t);
+            }
+        }
+        for (int g = 0; g < ListGroups.COUNT; g++) {
+            java.util.List<TaskItem> b = buckets.get(g);
+            if (b.isEmpty()) continue;
+            rows.add(Row.group(g, b.size()));
+            if (groupOpen(g)) for (TaskItem t : b) rows.add(Row.task(t, g));
+        }
         String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                 .format(new java.util.Date());
         java.util.Map<String, java.util.List<TaskItem>> byDate = new java.util.TreeMap<>(
@@ -2677,6 +2911,23 @@ public class MainActivity extends Activity {
             }
         }
         return rows;
+    }
+
+    /** 日期组标题行（issue #29）：箭头＋组名＋数量，点按切换折叠态；
+     * 列表式与卡片式共用同一行（buildRows 同口径）。 */
+    private View groupHeaderView(final Row r) {
+        TextView h = new TextView(this);
+        boolean open = groupOpen(r.group);
+        h.setText((open ? "▼ " : "▶ ") + Strings.actGroupName(r.group)
+                + Strings.actGroupCount(r.count));
+        h.setTextSize(12.5f);
+        h.setTextColor(skinSub());
+        h.setLetterSpacing(0.06f);
+        h.setPadding(dp(12), dp(14), dp(12), dp(6));
+        h.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        h.setOnClickListener(v -> toggleGroup(r.group));
+        return h;
     }
 
     /** 「更早已完成的任务」折叠条：只一行计数，点开/收起切换 historyFoldOpen；
@@ -2916,7 +3167,7 @@ public class MainActivity extends Activity {
         return t.deadline.substring(5) + suffix + (t.deadlineTime == null ? "" : "\n" + t.deadlineTime);
     }
 
-    private View taskRowView(final TaskItem t) {
+    private View taskRowView(final TaskItem t, final int group) {
         final boolean done = t.isDoneToday();
         final boolean isRunningThis = TimerState.isRunning(this) && t.id.equals(TimerState.taskId(this));
         final boolean isPausedThis = !TimerState.isRunning(this) && t.id.equals(TimerState.pausedTaskId(this));
@@ -2992,7 +3243,7 @@ public class MainActivity extends Activity {
         line.setBackgroundColor(android.graphics.Color.TRANSPARENT); // v1.58.0：分隔改由卡片边线承担
         colV.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1));
 
-        if (expanded) colV.addView(expansionView(t, done, isRunningThis, isPausedThis));
+        if (expanded) colV.addView(expansionView(t, done, isRunningThis, isPausedThis, group));
         // 分屏拖拽（v1.18.0）：未完成、且未排进今日计划的行可横拖进右侧日历。
         // 观察式监听只旁观手势、不接管行内点击/勾选/长按（见 RowDragObserver）。
         // 给 AI 做的任务不拖（v1.74.0：拖进日历＝排进日程，与不进排程口径冲突）。
@@ -3195,7 +3446,7 @@ public class MainActivity extends Activity {
 
     /** 展开面板（手风琴）：笔记＋元信息＋操作 chips，全部接现有真实入口。 */
     private View expansionView(final TaskItem t, boolean done,
-                               final boolean isRunningThis, boolean isPausedThis) {
+                               final boolean isRunningThis, boolean isPausedThis, final int group) {
         LinearLayout exp = new LinearLayout(this);
         exp.setOrientation(LinearLayout.VERTICAL);
         exp.setBackgroundColor(Ui.muted(this));
@@ -3260,8 +3511,8 @@ public class MainActivity extends Activity {
         chips.addView(chip(Strings.chipEdit(), false, v -> TaskEditSheet.showEdit(this, store, t,
                 taskEditHost())));
         chips.addView(chip(Strings.chipAlarm(), false, v -> dialogAlarm(t)));
-        if (isRunningThis) {
-            // +15 先过加时动机门（v1.72.0）：门内答完直接加时，回本页时 onResume 会重画
+        if (isRunningThis && ExtendFlow.canExtendNow(this, t)) {
+            // +15 走加时全流程（issue #24，原动机门）：全屏宿主里过门＋下一步＋查额度
             chips.addView(chip(Strings.chipPlus15(), false, v ->
                     MotiveGate.launchExtend(MainActivity.this, 15 * 60)));
         }
@@ -3275,6 +3526,15 @@ public class MainActivity extends Activity {
             refreshStatus();
             if (!done) fireGuardAfterManualDone();
         }));
+        // 「跳过」chip（issue #30）：与卡片第二排同口径——只在今天组、未计时
+        // 未完成未跳过时出现；普通 chip 样式只把字改朱砂红，走同一条跳过路径
+        if (ListGroups.skipButtonVisible(group, isRunningThis, isPausedThis, done,
+                t.isSkippedOn(listLogicToday != null ? listLogicToday
+                        : Rollover.logicalToday(this)))) {
+            TextView skipChip = chip(Strings.actSkipBtn(), false, v -> skipTaskFromList(t));
+            skipChip.setTextColor(Ui.accent(this));
+            chips.addView(skipChip);
+        }
         exp.addView(chips);
 
         // 子任务区（v1.11.0）：与大号悬浮窗共用同一面板组件
@@ -3439,13 +3699,36 @@ public class MainActivity extends Activity {
     }
 
     private TextView chip(String label, boolean filled, View.OnClickListener cl) {
+        return chip(label, filled, cl, false);
+    }
+
+    /** 卡片视图专用 chip（issue #29 压扁口径）：字号不变，只砍纵向 padding
+     * 与圆角，整体明显变扁；列表/便签与顶部筛选行仍走普通 chip 不变。 */
+    private TextView cardChip(String label, boolean filled, View.OnClickListener cl) {
+        return chip(label, filled, cl, true);
+    }
+
+    /** 顶部筛选/视图 chip 行的密度（issue #29 压扁口径只限卡片视图）：这行
+     * chip 是三视图共用的同一批控件、同一时刻只显示一个视图，故按当前视图
+     * 模式改纵向 padding——卡片模式压扁（7→2dp），列表/便签恢复原样。圆角
+     * 在背景 drawable 里、不随模式变，本项只动高度。 */
+    private void applyTopChipsFlat() {
+        boolean flat = actViewMode == 0;
+        int v = flat ? dp(2) : dp(7);
+        int hPad = flat ? dp(12) : dp(14);
+        for (TextView c : asgFilterChips) if (c != null) c.setPadding(hPad, v, hPad, v);
+        for (TextView c : actModeChips) if (c != null) c.setPadding(hPad, v, hPad, v);
+    }
+
+    private TextView chip(String label, boolean filled, View.OnClickListener cl, boolean compact) {
         TextView c = new TextView(this);
         c.setText(label);
         c.setTextSize(13);
         c.setGravity(Gravity.CENTER);
-        c.setPadding(dp(14), dp(7), dp(14), dp(7));
+        if (compact) c.setPadding(dp(12), dp(2), dp(12), dp(2));
+        else c.setPadding(dp(14), dp(7), dp(14), dp(7));
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setCornerRadius(dp(17));
+        g.setCornerRadius(dp(compact ? 10 : 17));
         if (filled) {
             g.setColor(Ui.accent(this));
             c.setTextColor(Ui.onAccent(this));
@@ -3534,6 +3817,7 @@ public class MainActivity extends Activity {
     }
 
     private String focusCellText(TaskItem t) {
+        if (t.noGuard) return Strings.focusCellNoGuard(); // 免监测优先于专注规则（issue #27）
         if ("block".equals(t.focusMode)) {
             return t.blockedApps.isEmpty() ? "禁（未选）"
                     : "禁:" + AppLister.labelOf(this, t.blockedApps.get(0)) + (t.blockedApps.size() > 1 ? "+" + (t.blockedApps.size() - 1) : "");
@@ -4003,6 +4287,16 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(8), dp(16), 0);
+
+        if (t.noGuard) {
+            // 免监测任务（issue #27）：规则都还在、只是暂不生效，顶部先说清
+            TextView ngNote = new TextView(this);
+            ngNote.setText(Strings.focusRuleInactiveNoGuard());
+            ngNote.setTextSize(13);
+            ngNote.setTextColor(Color.DKGRAY);
+            ngNote.setPadding(0, 0, 0, dp(8));
+            box.addView(ngNote);
+        }
 
         final EditText ruleInput = new EditText(this);
         ruleInput.setHint("描述什么情况下你可能会分神，如：读经典时想刷微信、查资料容易逛到购物网站");

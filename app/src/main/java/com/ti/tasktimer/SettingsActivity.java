@@ -896,6 +896,83 @@ public class SettingsActivity extends Activity {
                     : (Strings.en() ? "Next-task guard off" : "任务衔接守卫已关闭：空档时不再自动弹出（暂停规则不受影响）"));
         });
         row(Strings.rowNextGuard(), Strings.rowNextGuardSub(), ng, null);
+        buildEndTierRows();
+    }
+
+    // ---------------- 结束难度全局设置（issue #24） ----------------
+    // 轻档次数/每次上限＋不定型停留阈值：一份全局设置，EndPrefs 存本地＋云端同步
+    private void buildEndTierRows() {
+        groupTitle(Strings.settingsTierTitle());
+        EndPrefs.Snapshot ep = EndPrefs.snapshot(this);
+        row(Strings.settingsLightMax(), null,
+                arrowBtn(ep.lightMax + (Strings.en() ? "" : " 次") + " ›"),
+                v -> pickLightMax(ep));
+        row(Strings.settingsLightCap(), null,
+                arrowBtn((ep.capPct == 0 ? Strings.settingsCapUnlimited() : ep.capPct + "%") + " ›"),
+                v -> pickLightCap(ep));
+        row(Strings.settingsDwell(), null,
+                arrowBtn(ep.dwellMin + (Strings.en() ? " min" : " 分钟") + " ›"),
+                v -> pickDwell(ep));
+    }
+
+    private void pickLightMax(final EndPrefs.Snapshot ep) {
+        final int[] vals = {1, 2, 3, 4, 5};
+        String[] labels = new String[vals.length];
+        int checked = 2;
+        for (int i = 0; i < vals.length; i++) {
+            labels[i] = String.valueOf(vals[i]) + (Strings.en() ? "" : " 次");
+            if (vals[i] == ep.lightMax) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(Strings.settingsLightMax())
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    EndPrefs.save(this, vals[which], ep.capPct, ep.dwellMin);
+                    AccountUi.runSync(this, store, null, false);
+                    d.dismiss();
+                    buildUi();
+                })
+                .setNegativeButton(Strings.en() ? "Cancel" : "取消", null)
+                .show();
+    }
+
+    private void pickLightCap(final EndPrefs.Snapshot ep) {
+        final int[] vals = {0, 25, 50, 75, 100};
+        String[] labels = new String[vals.length];
+        int checked = 0;
+        for (int i = 0; i < vals.length; i++) {
+            labels[i] = vals[i] == 0 ? Strings.settingsCapUnlimited() : vals[i] + "%";
+            if (vals[i] == ep.capPct) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(Strings.settingsLightCap())
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    EndPrefs.save(this, ep.lightMax, vals[which], ep.dwellMin);
+                    AccountUi.runSync(this, store, null, false);
+                    d.dismiss();
+                    buildUi();
+                })
+                .setNegativeButton(Strings.en() ? "Cancel" : "取消", null)
+                .show();
+    }
+
+    private void pickDwell(final EndPrefs.Snapshot ep) {
+        final int[] vals = {3, 6, 10};
+        String[] labels = new String[vals.length];
+        int checked = 1;
+        for (int i = 0; i < vals.length; i++) {
+            labels[i] = String.valueOf(vals[i]) + (Strings.en() ? " min" : " 分钟");
+            if (vals[i] == ep.dwellMin) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(Strings.settingsDwell())
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    EndPrefs.save(this, ep.lightMax, ep.capPct, vals[which]);
+                    AccountUi.runSync(this, store, null, false);
+                    d.dismiss();
+                    buildUi();
+                })
+                .setNegativeButton(Strings.en() ? "Cancel" : "取消", null)
+                .show();
     }
 
     /** 守卫难度三选（v1.83.0）：弹窗选择器，仿 pickGraceAction，选后写设置并重绘。 */

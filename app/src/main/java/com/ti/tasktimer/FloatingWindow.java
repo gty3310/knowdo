@@ -128,6 +128,8 @@ public class FloatingWindow {
         public TaskItem task;
         public String title = "暂无任务";
         public long remainMs = 0;
+        /** 不定型正计时（issue #24）：remainMs 装的是已用毫秒，展示带 + 号。 */
+        public boolean countUp = false;
     }
 
     public static Display resolveDisplay(Context c) {
@@ -137,7 +139,9 @@ public class FloatingWindow {
             d.state = ST_RUNNING;
             d.task = store.byId(TimerState.taskId(c));
             d.title = TimerState.taskTitle(c);
-            d.remainMs = Math.max(0, TimerState.endAt(c) - System.currentTimeMillis());
+            // 展示口径统一走 TimerState.displayMs：open＝已用、hard_stop＝0、其余＝剩余
+            d.remainMs = TimerState.displayMs(c);
+            d.countUp = TimerState.isOpen(c);
             return d;
         }
         if (TimerState.isPaused(c)) {
@@ -168,7 +172,9 @@ public class FloatingWindow {
 
     public static String displaySummary(Context c) {
         Display d = resolveDisplay(c);
-        if (d.state == ST_RUNNING) return "「" + d.title + "」计时中，剩余 " + fmt(d.remainMs);
+        if (d.state == ST_RUNNING) return d.countUp
+                ? "「" + d.title + "」计时中（不定型），已用 " + fmt(d.remainMs)
+                : "「" + d.title + "」计时中，剩余 " + fmt(d.remainMs);
         if (d.state == ST_PAUSED) return "「" + d.title + "」已暂停，剩余 " + fmt(d.remainMs);
         if (d.state == ST_FINDING) return Strings.findNextSummary(fmt(d.remainMs));
         if (d.state == ST_IDLE) return "下一件：「" + d.title + "」（" + d.task.durationMinutes + " 分钟）";
@@ -358,7 +364,7 @@ public class FloatingWindow {
         Display d = resolveDisplay(c);
         displayTaskId = d.task != null ? d.task.id : null;
         String timeText;
-        if (d.state == ST_RUNNING || d.state == ST_PAUSED || d.state == ST_FINDING) timeText = fmt(d.remainMs);
+        if (d.state == ST_RUNNING || d.state == ST_PAUSED || d.state == ST_FINDING) timeText = d.countUp ? "+" + fmt(d.remainMs) : fmt(d.remainMs);
         else if (d.state == ST_IDLE) timeText = d.task.durationMinutes + "分";
         else timeText = "--:--";
         boolean subRun = d.state == ST_RUNNING && d.task != null

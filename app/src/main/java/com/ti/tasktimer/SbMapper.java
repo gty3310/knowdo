@@ -128,13 +128,32 @@ public final class SbMapper {
                                    boolean hasAlarmModeCol, boolean hasAiCols,
                                    boolean hasSkipCol) throws Exception {
         return toRow(t, userId, hasExtraCols, hasAlarmCols, hasSubtaskCols,
-                hasAlarmModeCol, hasAiCols, hasSkipCol, false, false);
+                hasAlarmModeCol, hasAiCols, hasSkipCol, false, false, false);
     }
 
     public static JSONObject toRow(TaskItem t, String userId, boolean hasExtraCols,
                                    boolean hasAlarmCols, boolean hasSubtaskCols,
                                    boolean hasAlarmModeCol, boolean hasAiCols,
                                    boolean hasSkipCol, boolean hasWeekdaysCol, boolean hasDescriptionCol) throws Exception {
+        return toRow(t, userId, hasExtraCols, hasAlarmCols, hasSubtaskCols,
+                hasAlarmModeCol, hasAiCols, hasSkipCol, hasWeekdaysCol, hasDescriptionCol, false);
+    }
+
+    public static JSONObject toRow(TaskItem t, String userId, boolean hasExtraCols,
+                                   boolean hasAlarmCols, boolean hasSubtaskCols,
+                                   boolean hasAlarmModeCol, boolean hasAiCols,
+                                   boolean hasSkipCol, boolean hasWeekdaysCol, boolean hasDescriptionCol,
+                                   boolean hasEndTierCol) throws Exception {
+        return toRow(t, userId, hasExtraCols, hasAlarmCols, hasSubtaskCols,
+                hasAlarmModeCol, hasAiCols, hasSkipCol, hasWeekdaysCol, hasDescriptionCol,
+                hasEndTierCol, false);
+    }
+
+    public static JSONObject toRow(TaskItem t, String userId, boolean hasExtraCols,
+                                   boolean hasAlarmCols, boolean hasSubtaskCols,
+                                   boolean hasAlarmModeCol, boolean hasAiCols,
+                                   boolean hasSkipCol, boolean hasWeekdaysCol, boolean hasDescriptionCol,
+                                   boolean hasEndTierCol, boolean hasNoGuardCol) throws Exception {
         JSONObject o = new JSONObject();
         o.put("id", t.id);
         o.put("user_id", userId);
@@ -188,6 +207,14 @@ public final class SbMapper {
         }
         if (hasDescriptionCol) {
             o.put("description", t.description == null ? "" : t.description);
+        }
+        if (hasEndTierCol) {
+            // issue #24：结束难度；null 写 NULL（＝medium），不写档位名以外的杂值
+            o.put("end_tier", t.endTier == null ? JSONObject.NULL : EndTier.norm(t.endTier));
+        }
+        if (hasNoGuardCol) {
+            // issue #27：不需要监测分神；列未上线时不写，本机值由 fromRow 保全
+            o.put("no_guard", t.noGuard);
         }
         return o;
     }
@@ -279,6 +306,19 @@ public final class SbMapper {
             if (t.aiState != null && t.aiState.isEmpty()) t.aiState = null;
         } else if (preserveFrom != null) {
             t.aiState = preserveFrom.aiState;
+        }
+        if (o.has("end_tier")) {
+            t.endTier = o.isNull("end_tier") ? null : o.optString("end_tier", null);
+            if (t.endTier != null && t.endTier.isEmpty()) t.endTier = null;
+        } else if (preserveFrom != null) {
+            // 服务端没这列：从本地同 id 任务保全，同步合并不得冲掉
+            t.endTier = preserveFrom.endTier;
+        }
+        if (o.has("no_guard")) {
+            t.noGuard = o.optBoolean("no_guard", false);
+        } else if (preserveFrom != null) {
+            // 服务端没这列：从本地同 id 任务保全，同步合并不得冲掉
+            t.noGuard = preserveFrom.noGuard;
         }
         return t;
     }

@@ -105,6 +105,8 @@ public final class SbSync {
         boolean hasSkip = probeSkipCol(c);
         boolean hasWeekdays = probeWeekdaysCol(c);
         boolean hasDescription = probeDescriptionCol(c);
+        boolean hasEndTier = probeEndTierCol(c);
+        boolean hasNoGuard = probeNoGuardCol(c);
 
         // 1) 拉云端任务全量
         Map<String, TaskItem> remote = new HashMap<>();
@@ -115,7 +117,7 @@ public final class SbSync {
         if (remote.isEmpty() && !prefs(c).getBoolean("seeded_" + uid, false)) {
             if (!store.tasks.isEmpty()) {
                 JSONArray payload = new JSONArray();
-                for (TaskItem t : store.tasks) payload.put(SbMapper.toRow(t, uid, hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription));
+                for (TaskItem t : store.tasks) payload.put(SbMapper.toRow(t, uid, hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription, hasEndTier, hasNoGuard));
                 JSONArray back = Supa.restUpsert(c, "tasks", "id", payload);
                 synchronized (STORE_LOCK) {
                     store.load(); // 先拿磁盘最新状态再对齐时间戳，别用旧快照整表盖盘（v1.14.0 修复）
@@ -169,7 +171,7 @@ public final class SbSync {
         }
         if (!toPush.isEmpty()) {
             JSONArray payload = new JSONArray();
-            for (TaskItem t : toPush) payload.put(SbMapper.toRow(t, uid, hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription));
+            for (TaskItem t : toPush) payload.put(SbMapper.toRow(t, uid, hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription, hasEndTier, hasNoGuard));
             JSONArray back = Supa.restUpsert(c, "tasks", "id", payload);
             synchronized (STORE_LOCK) {
                 store.load(); // 同上：对齐前先重读，且仅当条目未被更新的本地改动动过时才对齐
@@ -197,6 +199,11 @@ public final class SbSync {
             }
             saveNoteBase(c, noteBase);
         }
+
+        // 4.5) no_guard 列刚上线时的回填（issue #27）：列就绪前用户在本地勾的
+        // 任务，updated_at 已与云端对齐、差异推送不会再推，云端会一直是
+        // false——逐条只 PATCH no_guard 一列并回读，全成才记完成标记
+        maybeBackfillNoGuard(c, store, uid, hasNoGuard);
 
         // 5) user_state：schedule/gcal 缓存、guard_events 合并、timer_state 对账与补写
         syncUserState(c, uid);
@@ -308,6 +315,7 @@ public final class SbSync {
         boolean hasHealth = probeUserStateCol(c, "health_data"); // v2.0.0：健康汇总（设置/今晚/话语/每日汇总），列未就绪只用本地、绝不碰此键；该列暂不进 USER_STATE_COLS——列由发版流程在服务端新建，未就绪时进拉取清单会让整份 user_state 拉取被服务端拒掉，故本列单独探测＋单独拉取（见下方合并段）
         boolean hasActDoc = probeUserStateCol(c, "act_doc"); // v2.20.0：行页便签文档段落表，同 health_data 纪律——单独探测＋单独拉取，列未就绪只用本地、绝不碰此键
         boolean hasXinfaPrefs = probeUserStateCol(c, "xinfa_prefs"); // 心法总设置（严格度），同 act_doc 纪律——单独探测＋单独拉取，列未就绪只用本地、绝不碰此键
+        boolean hasEndPrefs = probeUserStateCol(c, "end_prefs"); // issue #24：结束难度全局设置，同 xinfa_prefs 纪律——单独探测＋单独拉取，列未就绪只用本地、绝不碰此键
         // 注：reschedule_request 的 App 侧接线已于 v1.26.0 撤除（日历页「问 AI 重排」
         // 按钮下线，重排改由用户在对话里直接吩咐＋本地自动排程），本方法不再碰
         // 该列；v1.98.1 起该列改作崩溃上报落点，由 CrashReporter 在 doSync 里
@@ -656,6 +664,29 @@ public final class SbSync {
                 if (mergedXp != null && !XinfaPrefs.sameAs(mergedXp, localXp)) XinfaPrefs.adopt(c, mergedXp);
                 if (mergedXp != null && !XinfaPrefs.sameAs(mergedXp, remoteXp)) {
                     write.put("xinfa_prefs", mergedXp);
+                    needWrite = true;
+                }
+            }
+        }
+        if (hasEndPrefs) {
+            // 结束难度全局设置合并（只动 end_prefs 一个键）：单独拉这一列；set_at 新者整份胜出
+            JSONObject remoteEp = null;
+            boolean fetchedEp = false;
+            try {
+                JSONArray eArr = Supa.restGet(c, "user_state?select=end_prefs");
+                fetchedEp = true;
+                if (eArr.length() > 0 && !eArr.getJSONObject(0).isNull("end_prefs")) {
+                    remoteEp = eArr.getJSONObject(0).optJSONObject("end_prefs");
+                }
+            } catch (Exception e) {
+                android.util.Log.w("SbSync", "fetch end_prefs failed", e);
+            }
+            if (fetchedEp) {
+                JSONObject localEp = EndPrefs.load(c);
+                JSONObject mergedEp = EndPrefs.merge(localEp, remoteEp);
+                if (mergedEp != null && !EndPrefs.sameAs(mergedEp, localEp)) EndPrefs.adopt(c, mergedEp);
+                if (mergedEp != null && !EndPrefs.sameAs(mergedEp, remoteEp)) {
+                    write.put("end_prefs", mergedEp);
                     needWrite = true;
                 }
             }
@@ -1348,6 +1379,8 @@ public final class SbSync {
         boolean hasSkip = prefs(c).getBoolean("has_skip_col", false);
         boolean hasWeekdays = prefs(c).getBoolean("has_repeat_weekdays", false);
         boolean hasDescription = prefs(c).getBoolean("has_description", false);
+        boolean hasEndTier = prefs(c).getBoolean("has_end_tier", false);
+        boolean hasNoGuard = prefs(c).getBoolean("has_no_guard", false);
         try {
             for (int attempt = 0; attempt < 2; attempt++) {
                 TaskItem local;
@@ -1396,7 +1429,7 @@ public final class SbSync {
                     }
                 }
                 JSONArray payload = new JSONArray();
-                payload.put(SbMapper.toRow(local, Supa.userId(c), hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription));
+                payload.put(SbMapper.toRow(local, Supa.userId(c), hasExtra, hasAlarm, hasSub, hasAlarmMode, hasAi, hasSkip, hasWeekdays, hasDescription, hasEndTier, hasNoGuard));
                 Supa.restUpsert(c, "tasks", "id", payload);
                 // 回读校验
                 JSONArray chk = Supa.restGet(c, "tasks?select=*&id=eq." + taskId);
@@ -1665,6 +1698,79 @@ public final class SbSync {
         } catch (Exception ignored) { }
         prefs(c).edit().putBoolean("has_description", has).apply();
         return has;
+    }
+
+
+    /** 服务端有没有结束难度列 end_tier（issue #24）。列尚未上线时不写入，本机值由 fromRow 保全。 */
+    private static boolean probeEndTierCol(Context c) {
+        boolean has = false;
+        try {
+            Supa.restGet(c, "tasks?select=end_tier&limit=0");
+            has = true;
+        } catch (Exception ignored) { }
+        prefs(c).edit().putBoolean("has_end_tier", has).apply();
+        return has;
+    }
+
+    /**
+     * 服务端有没有「不需要监测分神」列 no_guard（issue #27）。与旧探测不同：
+     * 只在服务端明确回「列不存在」（400 且错误体带 42703/PGRST204）时记
+     * false；网络失败、402 限流等其它异常向上抛、让本轮同步整体失败下轮
+     * 再来——若误判成「列不存在」，本轮 toRow 不写该列却照推 updated_at，
+     * 云端旧值会以同一时间戳回来，跨端改同行时可能出现时间戳错乱。
+     */
+    private static boolean probeNoGuardCol(Context c) throws Exception {
+        try {
+            Supa.restGet(c, "tasks?select=no_guard&limit=0");
+        } catch (Exception e) {
+            if (e instanceof Supa.Err) {
+                Supa.Err err = (Supa.Err) e;
+                String body = err.getMessage() == null ? "" : err.getMessage();
+                if (!err.network && err.status == 400
+                        && (body.contains("42703") || body.contains("PGRST204"))) {
+                    prefs(c).edit().putBoolean("has_no_guard", false).apply();
+                    return false;
+                }
+            }
+            throw e;
+        }
+        prefs(c).edit().putBoolean("has_no_guard", true).apply();
+        return true;
+    }
+
+    /**
+     * no_guard 回填（issue #27）：列 false→true 的上线后，把本地已勾选的
+     * 任务逐条字段级 PATCH（只动 no_guard 一列）并回读确认；全部成功才
+     * 置完成标记，任一条失败不置标记、下轮重试，失败留一行日志不静默。
+     */
+    private static void maybeBackfillNoGuard(Context c, TaskStore store, String uid,
+                                               boolean hasNoGuard) {
+        if (!hasNoGuard) return;
+        String key = "no_guard_backfilled_" + uid;
+        if (prefs(c).getBoolean(key, false)) return;
+        try {
+            java.util.List<TaskItem> local;
+            synchronized (STORE_LOCK) {
+                store.load();
+                local = new java.util.ArrayList<>(store.tasks);
+            }
+            for (TaskItem t : local) {
+                if (t == null || !t.noGuard || t.id == null) continue;
+                JSONObject body = new JSONObject();
+                body.put("no_guard", true);
+                Supa.restPatch(c, "tasks?id=eq." + t.id + "&user_id=eq." + uid, body);
+                JSONArray back = Supa.restGet(c,
+                        "tasks?select=no_guard&id=eq." + t.id);
+                if (back.length() == 0 || !back.getJSONObject(0).optBoolean("no_guard", false)) {
+                    android.util.Log.w("SbSync", "no_guard 回填回读不一致 taskId=" + t.id);
+                    return;
+                }
+            }
+            prefs(c).edit().putBoolean(key, true).apply();
+            TimerState.logEvent(c, "同步：no_guard 列已上线，本地免监测标记已回填云端");
+        } catch (Exception e) {
+            android.util.Log.w("SbSync", "no_guard 回填失败，下轮重试", e);
+        }
     }
 
     /** 服务端有没有子任务列 subtasks（jsonb，v1.11.0，与附加列同法探测）。 */

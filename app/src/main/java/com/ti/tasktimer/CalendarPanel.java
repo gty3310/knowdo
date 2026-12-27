@@ -1105,8 +1105,8 @@ new TaskEditSheet.Host() {
 @Override public void onResetTimer(TaskItem task) { resetTaskFromCal(task); }
 })));
 chips.addView(chipCal(Strings.chipAlarm(), false, v -> dialogAlarm(t)));
-if (isRunningThis) {
-// +15 先过加时动机门（v1.72.0）：门内答完直接加时，回面板时 panelStart 会重画
+if (isRunningThis && ExtendFlow.canExtendNow(ctx, t)) {
+// +15 走加时全流程（issue #24，原动机门）：全屏宿主里过门＋下一步＋查额度
 chips.addView(chipCal(Strings.chipPlus15(), false, v ->
 MotiveGate.launchExtend(host, 15 * 60)));
 }
@@ -1196,6 +1196,7 @@ return day.equals(TaskItem.today()) ? hmOf(ms) : day.substring(5) + " " + hmOf(m
 }
 
 private String focusCellText(TaskItem t) {
+if (t.noGuard) return Strings.focusCellNoGuard(); // 免监测优先于专注规则（issue #27）
 if ("block".equals(t.focusMode)) {
 return t.blockedApps.isEmpty() ? "禁（未选）"
 : "禁:" + AppLister.labelOf(ctx, t.blockedApps.get(0)) + (t.blockedApps.size() > 1 ? "+" + (t.blockedApps.size() - 1) : "");
@@ -1241,6 +1242,16 @@ final String[] primary = {t.primaryApp};
 LinearLayout box = new LinearLayout(ctx);
 box.setOrientation(LinearLayout.VERTICAL);
 box.setPadding(dp(16), dp(8), dp(16), 0);
+
+if (t.noGuard) {
+// 免监测任务（issue #27）：规则都还在、只是暂不生效，顶部先说清
+TextView ngNote = new TextView(ctx);
+ngNote.setText(Strings.focusRuleInactiveNoGuard());
+ngNote.setTextSize(13);
+ngNote.setTextColor(Color.DKGRAY);
+ngNote.setPadding(0, 0, 0, dp(8));
+box.addView(ngNote);
+}
 
 final EditText ruleInput = new EditText(ctx);
 ruleInput.setHint("描述什么情况下你可能会分神，如：读经典时想刷微信、查资料容易逛到购物网站");

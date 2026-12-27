@@ -317,6 +317,9 @@ public final class TimerState {
             .putString("p_title", p.getString("taskTitle", ""))
             .putInt("p_totalSec", p.getInt("totalSec", 0))
             .putLong("p_remainMs", Math.max(0, remainMs))
+            .putString("p_tier", p.getString("run_tier", ""))
+            .putLong("p_open_elapsed_ms", p.getBoolean("open_mode", false)
+                    ? Math.max(0, System.currentTimeMillis() - p.getLong("startedAt", System.currentTimeMillis())) : 0)
             .remove("p_reason").remove("p_emoji").remove("p_silent"); // 新暂停从无目的开始，卡选完再写
         // 子任务进度一并冻进暂停槽：恢复时按剩余继续当前子任务
         if (p.getBoolean("sub_active", false)) {
@@ -339,6 +342,7 @@ public final class TimerState {
             .remove("p_reason").remove("p_emoji").remove("p_silent")
             .remove("p_subActive").remove("p_subIndex").remove("p_subCount")
             .remove("p_subId").remove("p_subTitle").remove("p_subRemainMs")
+            .remove("p_tier").remove("p_open_elapsed_ms")
             .apply();
     }
 
@@ -437,6 +441,7 @@ public final class TimerState {
         // 计划基线（planSnapSec）是同一轮计时的账：暂停/恢复不换基线，只在基线缺失
         // （旧版本暂停槽）或属于别的任务（中途跑过别的任务）时才按本次总时长采纳——
         // 采纳会把暂停前的临时加时并进基线，属旧数据迁移的一次性口径
+        String pTier = p.getString("p_tier", "");
         boolean adoptPlan = p.getInt("planSnapSec", 0) <= 0
                 || !(taskId == null ? "" : taskId).equals(p.getString("planSnapTask", ""));
         SharedPreferences.Editor ed = p.edit();
@@ -457,7 +462,11 @@ public final class TimerState {
             .putBoolean("endFired", false)
             .remove("p_taskId").remove("p_title").remove("p_totalSec").remove("p_remainMs")
             .remove("p_reason").remove("p_emoji").remove("p_silent")
+            .remove("p_tier").remove("p_open_elapsed_ms")
             .apply();
+        if (pTier != null && !pTier.isEmpty()) {
+            sp(c).edit().putString("run_tier", pTier).apply();
+        }
         // 子任务进度恢复：暂停槽里冻着的子任务按剩余继续（边界重算为 now＋冻存剩余）
         if (p.getBoolean("p_subActive", false)) {
             sp(c).edit()
@@ -603,6 +612,105 @@ public final class TimerState {
 
     public static void clearEscalation(Context c) {
         sp(c).edit().remove("esc_taskId").remove("esc_at").apply();
+    }
+
+    // ---------- 结束难度运行期快照（issue #24） ----------
+    // run_tier 在开始/恢复/镜像时从任务行快照，运行期一切档位判定只读它
+    // （口径：计时中改任务行档位不影响正在跑的这一轮；计时中本就锁改）。
+    // hard_stop＝strict 或额度用尽后到点停表；open_mode＝不定型正计时，
+    // endAt 写 30 天哨兵、halfFired 预标，tick 按 open_mode 跳过 HALF/END。
+
+    /** 开始一轮时落档位快照；open 时一并落大致时间与提示标记初值。 */
+    public static void snapshotRun(Context c, String tier, int approxSec) {
+        SharedPreferences.Editor e = sp(c).edit()
+            .putString("run_tier", EndTier.norm(tier))
+            .putBoolean("hard_stop", false);
+        if (EndTier.OPEN.equals(EndTier.norm(tier))) {
+            e.putBoolean("open_mode", true)
+             .putInt("open_approx_sec", Math.max(1, approxSec))
+             .putBoolean("open_prompt_fired", false)
+             .putBoolean("open_prompt_pending", false);
+        } else {
+            e.putBoolean("open_mode", false)
+             .remove("open_approx_sec").remove("open_prompt_fired").remove("open_prompt_pending");
+        }
+        e.apply();
+    }
+
+    /** 不定型开始/恢复：虚拟起点＝now−已用，正计时；endAt 哨兵防倒计时口径误触。 */
+    public static void startOpen(Context c, int approxSec, long elapsedMs,
+                                 String taskId, String taskTitle, String tier) {
+        long now = System.currentTimeMillis();
+        long started = now - Math.max(0, elapsedMs);
+        sp(c).edit()
+            .remove("pause_expired").remove("pause_expired_at")
+            .putBoolean("running", true)
+            .putLong("startedAt", started)
+            .putLong("halfAt", started)
+            .putLong("endAt", started + 30L * 24 * 3600 * 1000L)
+            .putInt("totalSec", Math.max(1, approxSec))
+            .putInt("planSnapSec", Math.max(1, approxSec))
+            .putString("planSnapTask", taskId == null ? "" : taskId)
+            .putString("taskId", taskId == null ? "" : taskId)
+            .putString("taskTitle", taskTitle == null ? "" : taskTitle)
+            .putBoolean("halfFired", true)
+            .putBoolean("endFired", false)
+            .remove("sub_active").remove("sub_index").remove("sub_count")
+            .remove("sub_id").remove("sub_title").remove("sub_end").remove("sub_fired")
+            .remove("sub_snap")
+            .apply();
+        snapshotRun(c, tier, approxSec);
+    }
+
+    /** 运行期档位：先读快照；缺失（升级前已在跑）按任务行现值补，再缺按 medium。 */
+    public static String runTier(Context c) {
+        String t = sp(c).getString("run_tier", "");
+        if (t != null && !t.isEmpty()) return EndTier.norm(t);
+        try {
+            TaskItem it = new TaskStore(c).byId(taskId(c));
+            if (it != null) {
+                sp(c).edit().putString("run_tier", it.tier()).apply();
+                return it.tier();
+            }
+        } catch (Exception ignored) { }
+        return EndTier.MEDIUM;
+    }
+
+    public static boolean isOpen(Context c) { return sp(c).getBoolean("open_mode", false); }
+    public static int openApproxSec(Context c) { return sp(c).getInt("open_approx_sec", 0); }
+
+    /** 不定型加时：大致时间顺延 addSec，提示标记复位（到新时间点再提示一次）。 */
+    public static void extendOpen(Context c, int addSec) {
+        SharedPreferences p = sp(c);
+        p.edit().putInt("open_approx_sec", Math.max(1, p.getInt("open_approx_sec", 0) + addSec))
+            .putBoolean("open_prompt_fired", false)
+            .putBoolean("open_prompt_pending", false)
+            .apply();
+    }
+
+    public static boolean openPromptFired(Context c) { return sp(c).getBoolean("open_prompt_fired", false); }
+    public static void markOpenPromptFired(Context c) { sp(c).edit().putBoolean("open_prompt_fired", true).apply(); }
+    public static boolean openPromptPending(Context c) { return sp(c).getBoolean("open_prompt_pending", false); }
+    public static void setOpenPromptPending(Context c, boolean v) { sp(c).edit().putBoolean("open_prompt_pending", v).apply(); }
+
+    public static boolean isHardStopped(Context c) { return sp(c).getBoolean("hard_stop", false); }
+    public static void markHardStop(Context c) { sp(c).edit().putBoolean("hard_stop", true).apply(); }
+
+    /** 暂停槽里的档位快照（恢复 open 任务判定用）。 */
+    public static String pausedTier(Context c) {
+        String s = sp(c).getString("p_tier", "");
+        return s == null ? "" : s;
+    }
+    public static long pausedOpenElapsedMs(Context c) { return sp(c).getLong("p_open_elapsed_ms", 0); }
+
+    /** 统一展示口径：open 返回已用毫秒；hard_stop 返回 0；其余返回剩余毫秒（下限 0）。 */
+    public static long displayMs(Context c) {
+        if (isOpen(c)) {
+            if (isRunning(c)) return Math.max(0, System.currentTimeMillis() - startedAt(c));
+            return pausedOpenElapsedMs(c);
+        }
+        if (isHardStopped(c)) return 0;
+        return Math.max(0, endAt(c) - System.currentTimeMillis());
     }
 
     public static long remindAt(Context c) { return sp(c).getLong("r_at", 0); }

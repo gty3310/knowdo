@@ -65,6 +65,26 @@ public final class SessionLog {
         p.edit().remove(KEY_OPEN_TASK).remove(KEY_OPEN_TITLE).remove(KEY_OPEN_START).apply();
     }
 
+    /**
+     * 以指定时刻关段（issue #24 硬停用）：实际用时止于 endMs，不把到点后
+     * 结束页挂着的时间算进已用。没有打开的段就什么都不做（与 close 同口径）。
+     */
+    public static synchronized void closeAt(Context c, long endMs) {
+        SharedPreferences p = sp(c);
+        long start = p.getLong(KEY_OPEN_START, 0);
+        if (start <= 0) return;
+        Seg s = new Seg();
+        s.taskId = p.getString(KEY_OPEN_TASK, "");
+        s.title = p.getString(KEY_OPEN_TITLE, "");
+        s.startMs = start;
+        s.endMs = Math.max(start, endMs);
+        List<Seg> all = readAll(c);
+        all.add(s);
+        while (all.size() > MAX_SEGS) all.remove(0);
+        writeAll(c, all);
+        p.edit().remove(KEY_OPEN_TASK).remove(KEY_OPEN_TITLE).remove(KEY_OPEN_START).apply();
+    }
+
     /** 当前打开段的开始时刻；没有打开的段返回 0。 */
     public static long openStart(Context c) {
         return sp(c).getLong(KEY_OPEN_START, 0);

@@ -238,6 +238,18 @@ public final class Strings {
         return en ? "Earlier done · " + n + " (tap to load)"
                   : "更早已完成的任务 · " + n + " 件，点开加载";
     }
+    // 行页分组折叠（issue #29）：组标题行＝组名＋数量，点开/收起
+    public static String actGroupName(int group) {
+        switch (group) {
+            case ListGroups.TOMORROW: return s("明天", "Tomorrow");
+            case ListGroups.WEEK: return s("本周", "This week");
+            case ListGroups.LATER: return s("以后", "Later");
+            default: return s("今天", "Today");
+        }
+    }
+    public static String actGroupCount(int n) {
+        return en ? " · " + n : " · " + n + " 件";
+    }
     public static String actFieldTitle() { return s("标题", "Title"); }
     public static String actFieldNote() { return s("备注", "Note"); }
     public static String actFieldDesc() { return s("说明", "Description"); }
@@ -256,6 +268,9 @@ public final class Strings {
     public static String actDoneBtn() { return s("完成", "Done"); }
     public static String actUndoneBtn() { return s("取消完成", "Undo done"); }
     public static String actDeleteBtn() { return s("删除", "Delete"); }
+    public static String actSkipBtn() { return s("跳过", "Skip"); }
+    public static String actUndo() { return s("撤销", "Undo"); }
+    public static String actDeletedMsg(String title) { return s("已删除「" + title + "」", "Deleted \"" + title + "\""); }
 
     // ---------- 暂停 30 秒无下一步遮罩 ----------
     public static String pauseLockBanner() {
@@ -318,6 +333,43 @@ public final class Strings {
     public static String btnOk() { return s("好", "OK"); }
     public static String btnCancel() { return s("取消", "Cancel"); }
 
+    // ---------------- 「知」笔记照片（issue #25） ----------------
+    public static String zhiPhotoLabel() { return s("照 片", "Photos"); }
+    public static String zhiPhotoCount(int n) { return n + "/9"; }
+    public static String zhiPhotoSaveFirst() { return s("先保存，再加照片", "Save first, then add photos"); }
+    public static String zhiPhotoTake() { return s("拍照", "Take photo"); }
+    public static String zhiPhotoPick() { return s("从相册选", "From gallery"); }
+    public static String zhiPhotoMax() { return s("最多 9 张", "Up to 9 photos"); }
+    public static String zhiPhotoOverflow() { return s("最多 9 张，多出的没加", "Up to 9 — extras skipped"); }
+    public static String zhiPhotoDup() { return s("这张已经加过了", "Already added"); }
+    public static String zhiPhotoUnreadable(int n) {
+        return en ? n + " couldn't be read" : "有 " + n + " 张读不了";
+    }
+    public static String zhiPhotoNoSpace() { return s("手机空间不够，照片没加", "Not enough storage"); }
+    public static String zhiPhotoNoCamera() { return s("没找到相机", "No camera app"); }
+    public static String zhiPhotoPending(int n) {
+        return en ? n + " waiting to sync" : n + " 张待同步";
+    }
+    public static String zhiPhotoParked(int n) {
+        return en ? n + " failed to upload" : n + " 张没传上去";
+    }
+    public static String zhiPhotoRetry() { return s("重试", "Retry"); }
+    public static String zhiPhotoFetchFail() { return s("照片没能刷新", "Couldn't refresh photos"); }
+    public static String zhiPhotoLocalOnly() { return s("照片暂存本机", "Photos kept on this phone"); }
+    public static String zhiPhotoLoginExpired() { return s("登录过期，照片待同步", "Signed out — photos waiting"); }
+    public static String zhiPhotoGone() { return s("图不在了", "Photo missing"); }
+    public static String zhiPhotoDelAsk() { return s("删掉这张照片？", "Delete this photo?"); }
+    public static String zhiPhotoDel() { return s("删除", "Delete"); }
+    public static String zhiPhotoDeleted() { return s("删掉了", "Deleted"); }
+    public static String zhiPhotoOwnerGone() { return s("这条已删除，照片没加", "Entry deleted — photo not added"); }
+    public static String zhiPhotoAddedTo(String t) {
+        return en ? "Photo added to \"" + t + "\"" : "照片已加到「" + t + "」";
+    }
+    public static String zhiPhotoPager(int i, int n) { return i + " / " + n; }
+    public static String zhiPhotoHas(int n) {
+        return en ? n + " photo(s)" : "有 " + n + " 张照片";
+    }
+
     public static String rowFocusGuard() { return s("专注守卫", "Focus guard"); }
     public static String rowFocusGuardSub() {
         return en ? "Set per task via Edit → Focus rule in the expanded panel; "
@@ -374,6 +426,104 @@ public final class Strings {
     public static String chkAddedTotal(int mins) { return en ? "Added " + mins + " min in total" : "已加 " + mins + " 分钟"; }
     public static String chkCustomHint() { return s("或输入想加的分钟数", "Or type minutes to add"); }
     public static String chkCustomBtn() { return s("按输入加时", "Add typed minutes"); }
+
+    // ---------------- 结束难度（issue #24） ----------------
+    public static String tierName(String tier) {
+        switch (EndTier.norm(tier)) {
+            case EndTier.LIGHT: return s("轻", "Light");
+            case EndTier.STRICT: return s("重", "Strict");
+            case EndTier.OPEN: return s("不定", "Open");
+            default: return s("中", "Medium");
+        }
+    }
+    public static String tierSectionLabel() { return s("结束难度", "End difficulty"); }
+    public static String tierLockedNote() {
+        return s("计时中，档位锁定，停下后可改", "Locked while timing — stop to change");
+    }
+    public static String tierStrictNote() {
+        return s("到点直接结束，不能加时", "Ends right on time — no extensions");
+    }
+    public static String tierMediumNote(int cap1, int cap2) {
+        return en ? "Up to 2 extensions a day: 1st ≤ +" + cap1 + " min, 2nd ≤ +" + cap2 + " min"
+                  : "每天可加时 2 次：第 1 次最多 +" + cap1 + " 分钟，第 2 次最多 +" + cap2 + " 分钟";
+    }
+    public static String tierLightNote(int max, int capPct) {
+        if (capPct > 0) {
+            return en ? "Up to " + max + " extensions a day, each ≤ " + capPct + "% of the plan"
+                      : "每天可加时 " + max + " 次，每次最多计划的 " + capPct + "%";
+        }
+        return en ? "Up to " + max + " extensions a day, each unlimited"
+                  : "每天可加时 " + max + " 次，每次不限";
+    }
+    public static String tierOpenNote() {
+        return s("只给一个大致时间，时间内不提醒、也不监测", "Just a rough time — no prompts or monitoring within it");
+    }
+    public static String tierChangedLoosenTitle() { return s("放宽结束难度", "Loosen end difficulty"); }
+    public static String extTitle() { return s("加一点时间", "Add some time"); }
+    public static String extStepLabel() { return s("下一步做什么", "What's your next step"); }
+    public static String extStepHint() {
+        return s("先说清下一步，再选加多少", "Name the next step first, then pick how much");
+    }
+    public static String extStepNeed() { return s("先写一句下一步（至少 2 个字）", "Write the next step first (2+ characters)"); }
+    public static String extQuotaLeft(int left, int capMin) {
+        if (capMin == EndTier.UNLIMITED) {
+            return en ? left + " extensions left today, this one unlimited"
+                      : "今天还可加时 " + left + " 次，这次不限分钟";
+        }
+        return en ? left + " extensions left today, this one up to +" + capMin + " min"
+                  : "今天还可加时 " + left + " 次，这次最多 +" + capMin + " 分钟";
+    }
+    public static String extQuotaNone() { return s("今天的加时次数用完了", "No extensions left today"); }
+    public static String extOpenQuota() {
+        return s("不定型加时不限次数，每次先说下一步", "Open-ended: unlimited extensions, name the next step each time");
+    }
+    public static String extConfirm() { return s("就加这么多", "Add this much"); }
+    public static String extBack() { return s("先不加了", "Not now"); }
+    public static String chkHardStopTitle() { return s("时间到了，这个任务到点结束", "Time's up — this task ends here"); }
+    public static String chkHardStopSub(String title) {
+        return en ? "\"" + title + "\" has ended on time. Mark it done, or switch to the next task"
+                  : "「" + title + "」已按档位到点结束。标为完成，或切换到下一个任务";
+    }
+    public static String chkHardDone() { return s("标为完成", "Mark done"); }
+    public static String chkHardSwitch() { return s("切换任务", "Switch task"); }
+    public static String openPromptTitle() { return s("大致时间到了", "Roughly time"); }
+    public static String openPromptText() {
+        return s("还在做吗？做完了就结束，还在做可以再给一段大致时间", "Still on it? End it if done, or give it another rough stretch");
+    }
+    public static String openStillDoing() { return s("还在做，再给一段", "Still doing it — more time"); }
+    public static String openDone() { return s("做完了", "Done"); }
+    public static String openStopHere() { return s("到此为止", "Stop here"); }
+    public static String openApproxLabel() { return s("大致时间", "Rough time"); }
+    public static String openUsedLabel(int usedMin, int approxMin) {
+        return en ? "Used " + usedMin + " min · rough time " + approxMin + " min"
+                  : "已用 " + usedMin + " 分 · 大致 " + approxMin + " 分";
+    }
+    public static String openSuggest(int mins) {
+        return en ? "Last few times averaged about " + mins + " min — tap to use"
+                  : "最近几次平均约 " + mins + " 分钟，点这里采用";
+    }
+    public static String openNoUsageAccess() {
+        return s("还没给「使用情况访问」权限：过了大致时间我没法确认你是否还在做，只能定时轻声提醒",
+                 "Usage access is off: past the rough time I can't tell if you're still on it, so I'll just check in quietly");
+    }
+    public static String openNotiText(String used, String approxMin) {
+        return en ? "Used " + used + " · rough time " + approxMin + " min"
+                  : "已用 " + used + " · 大致 " + approxMin + " 分钟";
+    }
+    public static String startRefusedExhausted() {
+        return s("这个任务今天的计划和加时都用完了，明天再来", "This task's plan and extensions are used up for today");
+    }
+    public static String settingsTierTitle() { return s("结束难度", "End difficulty"); }
+    public static String settingsLightMax() { return s("轻档每天可加时次数", "Light: extensions per day"); }
+    public static String settingsLightCap() { return s("轻档每次加时上限", "Light: cap per extension"); }
+    public static String settingsCapUnlimited() { return s("不限", "Unlimited"); }
+    public static String settingsDwell() { return s("不定型：在娱乐应用停留多久算分神（分钟）", "Open: minutes in an entertainment app before it counts as distracted"); }
+    public static String zhixingExtendsTitle() { return s("今日加时", "Today's extensions"); }
+    public static String zhixingExtendsLine(String title, int n, int mins) {
+        return en ? title + " — extended " + n + "×, +" + mins + " min"
+                  : title + "：加时 " + n + " 次，共 +" + mins + " 分钟";
+    }
+    public static String zhixingExtendsEmpty() { return s("今天还没有加时", "No extensions today"); }
 
     // ---------------- 日历面板（标题区与列表标题） ----------------
     public static String calTitle(String dateStr) { return en ? "Today · " + dateStr : "今日日程 · " + dateStr; }
@@ -464,10 +614,19 @@ public final class Strings {
                 "AI is unavailable. You can skip in " + sec + "s");
     }
     public static String aiUnavailableSkipHint() { return s("AI 不可用，可以跳过这次解释", "AI is unavailable — you can skip this explanation"); }
+    public static String aiUnavailableSkipNow() { return s("AI 暂不可用，可直接放行", "AI unavailable — you can let it through"); }
+    public static String appealDraftRestored() { return s("已恢复刚才写的", "Draft restored"); }
     public static String skipAiUnavailable() { return s("跳过（AI 不可用）", "Skip (AI unavailable)"); }
     public static String taskDescriptionLabel() { return s("任务说明", "Task description"); }
     public static String taskDescriptionHint() { return s("给守卫看的背景说明，与笔记分开", "Background for the guard, separate from the note"); }
     public static String overturnThis() { return s("这是误判", "False alarm"); }
+
+    // ---------------- 不需要监测分神（issue #27） ----------------
+    public static String noGuardSection() { return s("分神监测", "Distraction watch"); }
+    public static String noGuardToggle() { return s("不需要监测分神", "No distraction watch"); }
+    public static String noGuardOnHint() { return s("计时中不问询、不盖屏", "No prompts or covers while timing"); }
+    public static String focusRuleInactiveNoGuard() { return s("已设不需要监测分神，规则暂不生效", "Watch is off for this task — rules paused"); }
+    public static String focusCellNoGuard() { return s("免监测", "No watch"); }
 
     // ---------------- 设置页两级（v1.83.0） ----------------
     public static String settingsBack() { return s("‹ 设置", "‹ Settings"); }

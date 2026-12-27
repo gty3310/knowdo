@@ -297,6 +297,14 @@ public final class WikiSheet {
                 linksBox.addView(note);
             } else {
                 renderLinks();
+                // 照片只在知页编辑页里看/加（issue #25，P4 裁决）：浮窗只留一行弱色
+                // 小字报数，不下载，防用户误以为图丢了
+                int photoN = ZhiPhotos.countVisible(act, type, id);
+                if (photoN > 0) {
+                    TextView ph = tv(Strings.zhiPhotoHas(photoN), 11.5f, Ui.sub(act));
+                    ph.setPadding(0, dp(act, 10), 0, 0);
+                    col.addView(ph);
+                }
             }
         }
 

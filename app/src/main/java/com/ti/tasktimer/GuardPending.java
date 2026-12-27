@@ -101,6 +101,8 @@ public final class GuardPending {
         if (now - q.firedAt > REFIRE_WINDOW_MS) { clear(c); return false; }
         if (q.refireCount >= MAX_REFIRE) { clear(c); return false; }
         if (BigOverlay.isWanted(BigOverlay.KEY_GUARD)) return false; // 已在出窗/排队
+        // 免监测任务（issue #27）：未决问询不再重出，清掉作废
+        if (!q.pauseGuard && GuardGate.suppressed(c)) { clear(c); return false; }
         // 状态仍须与问询模式相符：普通问询要还在计时；暂停期问询要还在暂停
         if (q.pauseGuard) {
             if (!TimerState.isPaused(c) || TimerState.isRunning(c)) { clear(c); return false; }

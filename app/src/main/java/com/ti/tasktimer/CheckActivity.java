@@ -59,7 +59,8 @@ public class CheckActivity extends Activity {
                 @Override public void onReceive(android.content.Context c, Intent i) {
                     if (!TimerState.isRunning(CheckActivity.this)) {
                         finish(); // 远端已结束/停止：本页没有存在的意义了
-                    } else if (type == AlertHelper.TYPE_END || type == AlertHelper.TYPE_SUB) {
+                    } else if (type == AlertHelper.TYPE_END || type == AlertHelper.TYPE_SUB
+                            || type == AlertHelper.TYPE_OPEN) {
                         finish(); // 还在跑但检查点已被远端改动（加时/推进）：旧页过期
                     }
                 }
@@ -118,7 +119,8 @@ public class CheckActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(page);
 
-        if (type == AlertHelper.TYPE_HALF) showHalfStage1();
+        if (type == AlertHelper.TYPE_OPEN) showOpenPrompt();
+        else if (type == AlertHelper.TYPE_HALF) showHalfStage1();
         else if (type == AlertHelper.TYPE_SUB) showSub();
         else if (TimerState.subActive(this)
                 && TimerState.subIndex(this) < TimerState.subCount(this) - 1) {
@@ -260,8 +262,7 @@ public class CheckActivity extends Activity {
             try {
                 int min = Integer.parseInt(custom.getText().toString().trim());
                 if (min > 0) {
-                    if (!motivePassed) { gateHalf(min * 60); return; }
-                    doHalfAdd(min * 60);
+                    launchHalfFlow(min * 60);
                     custom.setText("");
                 }
             } catch (NumberFormatException ignored) { }
@@ -288,16 +289,17 @@ public class CheckActivity extends Activity {
     }
 
     /**
-     * 过半页的动机门（v1.72.0）：只换加时区这一块，不动写办法的输入框。
-     * v1.95.1：过门后先重建加时区（累计行在里面重建），随即把用户刚才点的
-     * addSec 直接累计上——点一次到位，不用过门后再点一次。
+     * 过半页加时（issue #24）：只换加时区这一块走 ExtendFlow 全流程
+     * （动机门＋说下一步＋查额度，每次都过），不动写办法的输入框；
+     * 成功后累计就地更新，取消则恢复加时区。
      */
-    private void gateHalf(final int addSec) {
-        halfAddBox.removeAllViews();
-        MotiveGate.buildInto(this, halfAddBox, () -> {
-            motivePassed = true;
-            buildHalfAddArea();
-            doHalfAdd(addSec);
+    private void launchHalfFlow(final int requestedSec) {
+        ExtendFlow.start(this, halfAddBox, requestedSec, new ExtendFlow.Host() {
+            @Override public void onExtended(int sec) {
+                halfAddedMin += sec / 60;
+                buildHalfAddArea();
+            }
+            @Override public void onCancelled() { buildHalfAddArea(); }
         });
     }
 
@@ -316,19 +318,8 @@ public class CheckActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(56), 1f);
         lp.setMargins(dp(3), 0, dp(3), 0);
         b.setLayoutParams(lp);
-        b.setOnClickListener(v -> {
-            if (!motivePassed) { gateHalf(addSec); return; }
-            doHalfAdd(addSec);
-        });
+        b.setOnClickListener(v -> launchHalfFlow(addSec));
         return b;
-    }
-
-    /** 写办法页加时动作：走结束页同一 extendTimer 机制，只是不关页、累计就地更新。 */
-    private void doHalfAdd(int addSec) {
-        TimerService.extendTimer(this, addSec);
-        halfAddedMin += addSec / 60;
-        halfAddedLine.setText(Strings.chkAddedTotal(halfAddedMin));
-        halfAddedLine.setVisibility(View.VISIBLE);
     }
 
     /** 整个任务完成：回写完成状态＋停表＋衔接守卫（结束页与子任务页共用）。 */
@@ -372,9 +363,8 @@ public class CheckActivity extends Activity {
         spacer();
         Button extend = bigButton(Strings.subExtend(), false, null);
         extend.setOnClickListener(v -> {
-            // 子任务页有独立的「加时」意图按钮：先过动机门，过门才进选时长步（v1.72.0）
-            if (motivePassed) showSubExtend();
-            else gateThen(this::showSubExtend);
+            // 子任务页「加时」：进选时长步，各时长钮走 ExtendFlow 全流程（issue #24）
+            showSubExtend();
         });
         root.addView(extend);
         spacer();
@@ -450,9 +440,66 @@ public class CheckActivity extends Activity {
         return Math.max(1, TimerState.totalSec(this) / 60);
     }
 
+    // ---------- 硬停页（issue #24） ----------
+    /** 到点硬停后的结束页：只报结果＋【标为完成】【切换任务】，没有加时入口。 */
+    private void showHardStop() {
+        clear();
+        primaryAction = null;
+        keyQ = keyW = keyE = null;
+        title(Strings.chkHardStopTitle());
+        subtitle(Strings.chkHardStopSub(taskName()));
+        addAspiration();
+        Button done = bigButton(Strings.chkHardDone(), true, "Enter");
+        done.setOnClickListener(v -> completeWholeTask());
+        primaryAction = this::completeWholeTask;
+        pinFooter(done);
+        footerSpacer();
+        Button sw = bigButton(Strings.chkHardSwitch(), false, null);
+        sw.setOnClickListener(v -> stopAllAndExit());
+        pinFooter(sw);
+    }
+
+    // ---------- 不定型安静提示页（issue #24） ----------
+    /**
+     * 到大致时间的安静提示：还在做→ExtendFlow 顺延（过门＋下一步，不限量）；
+     * 做完了→完成回写；到此为止→停表衔接。结束主信号就是本页的选择或切换任务。
+     */
+    private void showOpenPrompt() {
+        clear();
+        primaryAction = null;
+        keyQ = keyW = keyE = null;
+        AlertHelper.cancelOpenPrompt(this);
+        title(Strings.openPromptTitle());
+        int usedMin = (int) Math.max(0,
+                (System.currentTimeMillis() - TimerState.startedAt(this)) / 60000);
+        subtitle(taskName() + "\n" + Strings.openUsedLabel(usedMin,
+                Math.max(1, TimerState.openApproxSec(this) / 60)));
+        addAspiration();
+        Button still = bigButton(Strings.openStillDoing(), true, "Enter");
+        still.setOnClickListener(v -> {
+            clear();
+            ExtendFlow.start(this, root, 0, new ExtendFlow.Host() {
+                @Override public void onExtended(int sec) { finish(); }
+                @Override public void onCancelled() { showOpenPrompt(); }
+            });
+        });
+        primaryAction = () -> still.performClick();
+        pinFooter(still);
+        footerSpacer();
+        Button done = bigButton(Strings.openDone(), false, null);
+        done.setOnClickListener(v -> completeWholeTask());
+        pinFooter(done);
+        footerSpacer();
+        Button stop = bigButton(Strings.openStopHere(), false, null);
+        stop.setOnClickListener(v -> stopAllAndExit());
+        pinFooter(stop);
+    }
+
     // ---------- 结束页 ----------
     private void showEnd() {
         clear();
+        // 硬停（issue #24）：strict 或次数用尽到点——只给完成/切换，不给加时入口
+        if (TimerState.isHardStopped(this)) { showHardStop(); return; }
         keyQ = keyW = keyE = null;
         // 结束页催促（v1.21.1）：页面真展示出来了——经响铃页转入的结束在此武装
         // 升级链（锚点＝展示时刻）；直达路径在 fire 时已武装，这里只续排无-op
@@ -714,9 +761,13 @@ public class CheckActivity extends Activity {
      * afterGate 是进入选时长步。门内没有关闭/跳过入口；键盘 Q/W/E 在门层
      * 同样不生效（keyQ 等已清空）。
      */
-    private void gateThen(final Runnable afterGate) {
+    /**
+     * 加时全流程（issue #24）：每次都走 ExtendFlow（动机门＋说下一步＋查额度＋
+     * 带凭证加时），旧「本页只过一次门」口径作废。聊天室里在 roomHolder 内
+     * 就地换层，成功后办成退场续聊；普通页整页换层，成功即关页。
+     */
+    private void gatedExtend(final int addSec) {
         if (endRoomMode) {
-            // 聊天室里过门：整间换成自问层，答完回聊天室再执行（门一步不省）
             final View keep = roomView;
             LinearLayout gateBox = new LinearLayout(this);
             gateBox.setOrientation(LinearLayout.VERTICAL);
@@ -728,38 +779,31 @@ public class CheckActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT));
             primaryAction = null;
             keyQ = keyW = keyE = null;
-            MotiveGate.buildInto(this, gateBox, () -> {
-                motivePassed = true;
-                roomHolder.removeAllViews();
-                if (keep != null) roomHolder.addView(keep);
-                keyQ = () -> gatedExtend(Math.max(60, TimerState.totalSec(this) / 2));
-                keyW = () -> gatedExtend(300);
-                keyE = () -> gatedExtend(600);
-                primaryAction = this::completeWholeTask;
-                afterGate.run();
+            ExtendFlow.start(this, gateBox, addSec, new ExtendFlow.Host() {
+                @Override public void onExtended(int sec) { exitWithChat(); }
+                @Override public void onCancelled() {
+                    roomHolder.removeAllViews();
+                    if (keep != null) roomHolder.addView(keep);
+                    keyQ = () -> gatedExtend(Math.max(60, TimerState.totalSec(CheckActivity.this) / 2));
+                    keyW = () -> gatedExtend(300);
+                    keyE = () -> gatedExtend(600);
+                    primaryAction = CheckActivity.this::completeWholeTask;
+                }
             });
             return;
         }
         clear();
-        primaryAction = null;
-        keyQ = keyW = keyE = null;
-        MotiveGate.buildInto(this, root, () -> {
-            motivePassed = true;
-            afterGate.run();
+        ExtendFlow.start(this, root, addSec, new ExtendFlow.Host() {
+            @Override public void onExtended(int sec) { finish(); }
+            @Override public void onCancelled() {
+                if (TimerState.subActive(CheckActivity.this)
+                        && TimerState.subIndex(CheckActivity.this) < TimerState.subCount(CheckActivity.this) - 1) {
+                    showSub();
+                } else {
+                    showEnd();
+                }
+            }
         });
-    }
-
-    /** 选了时长先过门：已过门直接执行原加时；没过门先过门，过门后直接执行所点时长。 */
-    private void gatedExtend(final int addSec) {
-        if (motivePassed) { doExtend(addSec); return; }
-        gateThen(() -> doExtend(addSec));
-    }
-
-    private void doExtend(int addSec) {
-        TimerState.logEvent(this, "结束检查[" + taskName() + "]：加时 " + (addSec / 60) + " 分钟");
-        TimerService.extendTimer(this, addSec);
-        if (endRoomMode) { exitWithChat(); return; }
-        finish();
     }
 
     /** 立志常驻（v1.12.0）：结束页与子任务页副标题下展示「我的志」，未设置时什么都不加。 */
@@ -871,7 +915,9 @@ public class CheckActivity extends Activity {
         if (!ScreenOffPolicy.forNow(this, false).vibrate) return;
         Vibrator vib = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         if (vib == null) return;
-        if (type == AlertHelper.TYPE_END || type == AlertHelper.TYPE_SUB) {
+        if (type == AlertHelper.TYPE_OPEN) {
+            vib.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE));
+        } else if (type == AlertHelper.TYPE_END || type == AlertHelper.TYPE_SUB) {
             vib.vibrate(VibrationEffect.createWaveform(new long[]{0, 400, 200, 400}, -1));
         } else {
             vib.vibrate(VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE));

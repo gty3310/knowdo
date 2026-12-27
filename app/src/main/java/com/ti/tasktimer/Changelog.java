@@ -36,6 +36,92 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e22900 = new Entry("v2.29.0", "2026-12-22");
+        e22900.add(new Group(s("新功能", "New"),
+                s("行页今天组的卡片（列表展开区也一样）多了一个红字的「跳过」按钮：点一下，这个任务今天就不做了，当场离开今天组，到它下一次出现的那一组还能找到；正在计时或暂停中的任务不显示这个按钮",
+                  "Cards in the Today group (and the expanded list rows) gain a red Skip button: tap it and the task is done for today — it leaves the Today group at once and stays findable in the group of its next occurrence. Tasks being timed or paused don't show it"),
+                s("删除换成红色垃圾桶图标，点一下就删、不再弹确认框；删完页面底部会浮出一条「已删除『任务名』」加「撤销」，6 秒内点撤销就能把刚删的任务找回；连着删几件时，只有最近删的那一件能撤销",
+                  "Delete is now a red trash-can icon and deletes immediately, no confirmation dialog. A bar appears at the bottom — Deleted 'task name' with an Undo button — for 6 seconds; tap Undo to bring the task back. If you delete several in a row, only the most recent one can be undone")));
+        e22900.add(new Group(s("说明", "Notes"),
+                s("撤销只找回任务本身：删任务时一并解除的「知」关联不会跟着恢复；需要的话到知页重新关联",
+                  "Undo restores the task itself only: Zhi links removed along with the deletion are not reconnected — relink from the Zhi page if needed")));
+        e22900.why = s("跳过今天还要绕路去别的页面、删除又要多点一次确认，都太慢；今天组里顺手就能跳过，删错了 6 秒内还能反悔",
+                "Skipping today used to mean detouring to another page, and deleting took an extra confirmation tap. Now skipping is right there in the Today group, and a mistaken delete can be undone within 6 seconds");
+        e22900.tryIt = s("打开行页今天组：随便找一张卡点红字「跳过」，它应该当场离开今天组（每日任务到明天组还能找到）；再点一张卡右边的红色垃圾桶，卡片立刻消失、底部浮出撤销条，趁 6 秒内点「撤销」，任务应回到原位；再删一件别管它，等撤销条自己消失",
+                "In the Today group, tap the red Skip on any card — it should leave Today at once (a daily task shows up under Tomorrow). Then tap the red trash can on another card: it vanishes, an undo bar appears at the bottom — tap Undo within 6 seconds and the task returns. Delete once more and just watch the bar expire");
+        out.add(e22900);
+
+        Entry e22800 = new Entry("v2.28.0", "2026-12-21");
+        e22800.add(new Group(s("新功能", "New"),
+                s("行页的任务按「今天／明天／本周／以后」分成四组：默认只展开今天，其他组收起来，点组头才展开；每组展开还是收起会记住，下次打开还是你留下的样子",
+                  "The task list is grouped into Today / Tomorrow / This week / Later. Only Today is expanded by default; tap a group header to open the rest. Each group remembers whether you left it open or folded"),
+                s("什么时候有，就在什么时候能看到：重复任务在它会出现的那一组里都有一份，但同一组里只出现一次；今天跳过或做完的任务不再留在今天组，到它下一次该出现的那一组就能找到它",
+                  "A task shows wherever it occurs: a repeating task appears once in every group it occurs in, never twice in the same group. Tasks you skip or finish today leave the Today group and can be found in the group of their next occurrence")));
+        e22800.add(new Group(s("改进", "Improved"),
+                s("卡片视图压扁了：按钮、标签和卡片本身都更扁更紧凑，一屏能看下更多，字号没有变小；列表和便签视图保持原样，便签不分组",
+                  "The card view is flatter: buttons, chips and the cards themselves are slimmer and more compact, so more fits on screen — type size unchanged. The list and note views are untouched, and notes stay ungrouped")));
+        e22800.why = s("任务一多，今天真正要做的事就被明天和以后的事淹住了；先只看见今天，其他先收起来，要看再展开",
+                "With many tasks, what today actually needs drowns in tomorrow's and later's. See today first; the rest stays folded until you want it");
+        e22800.tryIt = s("打开行页：默认应该只展开今天；点开「明天」组头看看明天的事，再收回去；把一个每日任务点跳过，它会从今天组消失、到明天组能找到；最后切到卡片视图，看卡片是不是明显变扁了",
+                "Open the task list: only Today should be expanded. Open the Tomorrow header and fold it back. Skip a daily task — it leaves Today and shows up under Tomorrow. Then switch to the card view and check the cards feel flatter");
+        out.add(e22800);
+
+        Entry e22700 = new Entry("v2.27.0", "2026-12-21");
+        e22700.add(new Group(s("新功能", "New"),
+                s("任务可以勾「不需要监测分神」：编辑任务时在「分神监测」一节勾上，这个任务计时中不再弹问询、不盖屏、不巡查；专注规则和软件名单都还在、只是暂不生效，取消勾选原样恢复",
+                  "A task can now opt out of distraction watching: tick 'No distraction watch' in the task editor and, while it runs, there are no prompts, no cover screens and no patrols. Focus rules and app lists stay configured, just paused, and unticking restores them as they were"),
+                s("正计时的任务也能改：把正在跑的任务改成免监测，保存后立刻解除在身的盖屏和问询，不用先停表",
+                  "You can change it mid-timer too: switching the running task to no-watch lifts any cover screen or prompt already up, right away, without stopping the timer first")));
+        e22700.add(new Group(s("修复", "Fixed"),
+                s("盖屏页的申诉死循环修了：申诉区现在能上下滚动，点开就聚焦、弹键盘写原因；从大窗点「这是误判」直接进申诉态，不用再点一次；写了一半被切走，草稿还在",
+                  "The block-screen appeal loop is fixed: the appeal area scrolls now, opens focused with the keyboard up; tapping 'False alarm' on the big overlay goes straight into the appeal form instead of making you tap again; a half-written explanation survives being switched away"),
+                s("AI 复核连不上时不再干等：没网、或刚失败过，直接给跳过钮；其余情况 8 秒还没回就作罢，再等 2 秒就能跳过；申诉放行后，同一软件在本次计时内盖屏和问询都不再来",
+                  "When the AI review is unreachable there is no more long wait: offline, or right after a recent failure, the skip button appears at once; otherwise an 8-second timeout applies and skipping opens after 2 more seconds. Once an appeal is granted, that app is left alone — no covers, no prompts — for the rest of this session")));
+        e22700.add(new Group(s("说明", "Notes"),
+                s("免监测只留一条底线：黄图检测照常跑（只在这台手机本地判，不上云端），真撞上黄图照常记录和处置；其余监测全停",
+                  "One bottom line stays on even for no-watch tasks: explicit-image detection keeps running, judged locally on this phone only, nothing uploaded — a real hit is still recorded and handled as before. Everything else is off"),
+                s("这个开关先在本机生效，换手机的云端同步等服务恢复后自动补上，不用你再操作",
+                  "The switch takes effect on this phone immediately; cross-device cloud sync for it follows automatically once the service is back, nothing for you to do")));
+        e22700.why = s("有些任务本来就要用微信、用浏览器办事，被自己的守卫拦住反而办不成事；申诉是给误判留的出口，出口自己卡死就成了困局——这一版把开关交回你手里，也把出口修通",
+                "Some tasks are done inside WeChat or a browser, and being blocked by your own guard defeats the task itself; an appeal is the exit for false alarms, and an exit that jams shut becomes a trap. This release hands the switch back to you and unjams the exit");
+        e22700.tryIt = s("编辑一个要回微信消息的任务，勾上「不需要监测分神」再开始计时，去微信里正常打字回复，应该全程不被盖屏；再故意触发一次盖屏，点「这是误判」，看能不能一次点到输入框、写完提交",
+                "Edit a task that involves replying on WeChat, tick 'No distraction watch', start it and type a reply — no cover screen should appear. Then trigger a block on purpose and tap 'False alarm': you should land in the explanation box in one tap and be able to finish and submit");
+        out.add(e22700);
+
+        Entry e22600 = new Entry("v2.26.0", "2026-12-14");
+        e22600.add(new Group(s("新功能", "New"),
+                s("「知」的笔记能贴照片了：原则、问题、人物，每一条都能加照片（拍照或从相册选，每条最多 9 张），照片排在正文下方，点开全屏看、左右滑切换",
+                  "Notes in Zhi can hold photos now: every principle, question and person entry can carry photos (camera or gallery, up to 9 per entry), shown under the text — tap to view full screen and swipe between them"),
+                s("删照片直接在照片上操作；整条笔记删掉时，它的照片跟着一起删",
+                  "Delete a photo right where it sits; deleting the whole entry removes its photos with it")));
+        e22600.add(new Group(s("说明", "Notes"),
+                s("照片会自动压缩后存到云端（只传压缩版，原图留在你手机相册里），换手机登录同一个账号就能看到；没网时先存手机里，有网自动补传，不丢图",
+                  "Photos are compressed and stored in the cloud (only the compressed copy is uploaded; originals stay in your gallery), so a new phone on the same account sees them. Offline, they wait on the phone and upload automatically once back online")));
+        e22600.why = s("手写笔记、课堂板书、人物照片，光靠文字记不全——拍下来贴进对应的那一条，以后翻笔记时图文都在",
+                "Handwritten notes, blackboard shots and people's faces do not fit in text alone — snap them into the entry they belong to, and words and pictures stay together");
+        e22600.tryIt = s("打开「知」，开任意一条原则或人物，拉到正文下方点「＋」加一张照片；再点缩略图进全屏，左右滑看下一张",
+                "Open Zhi, open any principle or person, scroll below the text and tap + to add a photo; then tap a thumbnail for full screen and swipe");
+        out.add(e22600);
+
+        Entry e22500 = new Entry("v2.25.0", "2026-12-13");
+        e22500.add(new Group(s("新功能", "New"),
+                s("结束难度：每个任务可以选轻、中、重、不定四档，定任务的时候就把「到点能加多少」定死——重：到点直接停表结束；中：每天可加 2 次，第 1 次最多加原计划的一半、第 2 次最多四分之一；轻：次数和每次上限由一份全局设置定（默认 3 次、不限量），在设置页「结束难度」里改",
+                  "End difficulty: every task gets a tier — Light, Medium, Strict or Open — so how much you may extend is decided when you plan, not when the timer rings. Strict stops the timer on the dot; Medium allows 2 extensions a day, the first up to half the plan, the second up to a quarter; Light follows one global setting (default 3 times, unlimited each), editable in Settings"),
+                s("不定型：时长估不准的任务（上课拖堂、改 bug）只给一个大致时间，时间内不打扰；到点只给一个安静的全屏页（不响铃、不长震，熄屏只震一下），加多少你自选；过了大致时间，守卫照常替你看有没有分神，被判分神要写解释给 AI 判",
+                  "Open tier: for tasks whose length nobody can know (a class running over, a stubborn bug) give a rough time only — no disturbance inside it; at the rough time a quiet full-screen page appears (no ringing, no long vibration, one short buzz if the screen is off) and you pick how much longer; past the rough time the guard watches for drifting as usual, and appeals need a written explanation judged by AI"),
+                s("加时统一流程：不管从哪个页面加时，都先过动机门、说一句下一步，再按这个任务今天还剩的次数和上限选时长；次数按云端事件账算，手机和 Mac 同一份，切走再切回、暂停恢复，三个数都不变",
+                  "One extension flow everywhere: motive gate first, one sentence on the next step, then pick a length within today's remaining count and cap for that task. Counts come from the shared cloud event ledger — phone and Mac read the same numbers, and switching away, pausing or resuming changes nothing")));
+        e22500.add(new Group(s("改进", "Improved"),
+                s("同日重开只能接着剩余：今天的计划和加时都用完时，这个任务当天不能再开始，会直接告诉你；想放宽档位（比如把重改成轻），当天已经计过时的任务要先过 AI 把关门，收紧随时可以",
+                  "Restarting the same day resumes from what is left: once today's plan plus extensions are used up, the task cannot start again that day and tells you so. Loosening a tier (say Strict to Light) on a task already timed today must pass the AI gate first; tightening is always free"),
+                s("计时中不能再把计划时长改大：以前到点后改大计划能把结束页收回去接着计，等于绕过加时——现在改大不生效，改小可以，加时请走上面的统一流程",
+                  "The plan can no longer be enlarged mid-timer: enlarging it after the end page appeared used to dismiss the page and keep counting, bypassing extension limits — enlarging now does nothing, shrinking still works, and extending goes through the unified flow above")));
+        e22500.why = s("让「定任务时清醒的我」管住「到点时停不下来的我」——规则提前定好，到点照章办事",
+                "Let the clear-headed self who plans the task govern the self who cannot stop when time is up — rules set in advance, followed on the dot");
+        e22500.tryIt = s("编辑一个任务，把结束难度设成「重」，开始后在测试者模式里用「立刻到点」试一次：到点直接停表、没有加时入口；再把「上课」设成不定、大致时间填短一点，到点看安静页，选还在做、过门继续",
+                "Edit a task, set its tier to Strict, start it and use End now in tester mode: it stops on the dot with no extension entry. Then set a class to Open with a short rough time and watch the quiet page arrive; choose Still working and pass the gate to keep going");
+        out.add(e22500);
+
         Entry e22410 = new Entry("v2.24.1", "2026-12-12");
         e22410.add(new Group(s("修复", "Fixed"),
                 s("修好「到点睡觉」和「一次只看一个」悄悄失效的根子：守卫在后台线程里误动了悬浮窗界面、把整个进程崩掉；进程一崩，系统就把无障碍服务记成出过问题、不再自动拉起——设置里看着开着，其实没在跑。现在守卫线程不再直接动界面，处理每一帧多加一层兜底，出错只丢这一帧、记一条非致命报错，服务继续活着",

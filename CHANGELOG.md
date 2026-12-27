@@ -2,6 +2,146 @@
 
 本文件按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范维护：每版一个标题（版本＋ISO 日期），条目按 新增／改进／修复／移除 分类，每版附「为什么」一行与发布提交短号＋版本比较链接（自 v1.13.0 起严格执行，v1.9.0–v1.12.0 于 v1.13.0 发布时回补分类与追溯行，v1.8.0 及更早保留原始条目顺序、仅统一标题并补「为什么」）。新版本 append 在最上方；每个发布提交打同名标注标签（如 v1.13.0），App 内版本行带构建提交短号，与此处所记一致。（v1.6.0 及更早版本的记录见 git 提交历史。）
 
+## [2.29.0] - 2026-12-22（versionCode 182）
+
+新功能：行页今天组卡片直接「跳过」＋删除改图标即删带撤销（用户 2026-12-22 19:51 截图亲提跳过钮、19:52 定删除用红色垃圾桶图标、19:53 定跳过是普通按钮红字、19:57 定点删即删＋浮出撤销钮）。行页卡片视图第二排在「完成」之后加「跳过」钮——与完成同款普通小钮、只把字改朱砂红，列表视图展开区 chips 行同步加同款「跳过」chip；显示条件收进纯判定 ListGroups.skipButtonVisible：仅今天组、且未计时未暂停未完成未跳过时出现（历史行永不显示）。点击走与今天安排页「跳过今天」（v1.79.0）完全同一条路径：写 skippedDates 含逻辑今天→摘今日已排块（本地＋SbSync 云端回读）→touch＋save＋同步；不弹确认，跳过后卡片当场离开今天组、组头计数更新。删除：「删除」文字钮换成红色垃圾桶图标钮（新矢量 ic_delete.xml，Material delete 路径、朱砂红 #D94B3A、18dp，与同排文字钮等高，contentDescription＝删除），点删即删——直接 store.remove 墓碑软删、不再弹确认框；删后行页底部浮出撤销条（「已删除『任务名』」＋红字「撤销」钮），6 秒窗口内点撤销清墓碑恢复原位，超时自动收条作废；连续删多件只留最近一件可撤销（不做多级撤销栈）
+
+为什么：用户原话——这个页面里今天的任务/习惯要有一个叫「跳过」的按钮；删除「就用一个红色垃圾桶的 icon」；点删除以后「它就直接删除了，然后它还会浮现出来一个按钮叫做 undo」；跳过「就是一个普通的按钮，但是红色的字体」
+
+发布提交：`e6f7b01`（本版 APK 的构建提交，应用内版本行短号与之一致）· [v2.28.0...v2.29.0 比较](https://github.com/gty3310/knowdo/compare/v2.28.0...v2.29.0)
+
+### 新增
+
+- ListGroups.skipButtonVisible 纯判定（ListGroups.java:40）：group==今天组 && !running && !paused && !doneToday && !skippedToday；Row 在 buildRows 时带所在组号（历史行 group=-1），renderCards/renderTable 透传到卡片与列表行
+- 行页跳过路径 skipTaskFromList（MainActivity.java:2353）：与 TodayPlanActivity.skipFromCard 逐项同路径（skippedDates＋removeTodayBlocksLocal＋SbSync.removeTaskBlocksToday 云端回读防回声），未改安排页任何代码；跳过前行页本无任何写 skippedDates 的入口（只有显示侧标记与 presence 摘组）
+- 删除撤销窗纯类 DeleteUndo（新文件）：窗口 6000ms、只留最近一件、新删覆盖旧件、过期/撤销后即作废；showUndoBar 懒建复用挂行页容器底部（聊天 bar 上方），文案走 Strings.actDeletedMsg/actUndo
+
+### 改进
+
+- 删除钮呈现：卡片第二排原「删除」文字钮 → cardIconBtn 图标钮（surface 底＋line 描边＋圆角 10 与同排文字钮同制式，图标 18dp、横向 padding 11dp 保触达）；列表视图展开区本无删除文字钮（删除在长按菜单），未动
+
+### 说明
+
+- 已知口径：撤销只清墓碑——store.remove 打墓碑时一并解除的知关联（ZhiPage.removeAllLinksFor，共享删除路径既有行为）不随撤销恢复；如需连关联一并反悔须另改 store.remove 的解除时机，本版未动
+- 其他删除入口未动：列表长按菜单（仍走确认弹窗）、今天安排页、编辑层/聊天面板均汇入同一 store.remove 路径，语义不变
+- 暂停中的任务按「计时流程中」处理不显示跳过钮；给 AI 做的任务未单独排除，与普通任务同一显示口径；正在计时的任务卡上删除图标照旧显示（与原文字钮一致）
+- 红线六文件（ZhixingCalc/DayAccount/SelfChecks/SemanticJudge/HabitData/Rollover）零 diff；同步协议、数据字段未动
+- 验证分层：开发方 release 构建两轮成功＋单测全量 167/167（新增 ListGroupsTest 2 条＋DeleteUndoTest 5 条）；发版方合并后复跑构建成功、包身份校验 PASS（vc182/短号 e6f7b01/更新令牌在包）；**真机与模拟器均未实跑**（VM 无 /dev/kvm），跳过后卡片消失与组头计数、撤销条位置与图标等高观感待真机按 test_plans vc182 验收（写入因 Supabase 402 待补，见发版报告）
+
+试用：打开行页今天组，找一张卡点红字「跳过」，它应立刻离开今天组（每日任务在明天组里还在）；点另一张卡的红色垃圾桶，卡片立刻消失、底部浮出「已删除『…』」加「撤销」，6 秒内点撤销任务应回原位；再删一件放着不管，撤销条约 6 秒后自己消失；连着删两件，只有第二件能撤销
+
+## [2.28.0] - 2026-12-21（versionCode 181）
+
+新功能：行页任务列表按日期分组折叠（issue #29，用户 2026-12-21 19:03 截图亲提、19:05 批准立项、19:11 定最终口径）。列表与卡片视图按「今天／明天／本周／以后」四组出组头行，默认只展开今天组，其余点组头展开/收起，展开态逐组记住。在场口径＝「什么时候有，就什么时候能看到」：一件任务在某组日期范围内有 ≥1 次出现即在该组出现一份、每组内最多一份（每日任务四组各一份；每周按所选星期逐日判；一次性只落落日所在组；今天排了时段块的额外在今天组在场）。今天已跳过的任务（所有类型）只从今天组摘除——不设「已跳过」组、不留标记，其他组照常在场；用户 19:23 追加拍板：重复任务今天已完成与跳过同等待遇摘除今天组（一次性任务的已完成维持现行落点）。改进：卡片视图压扁——卡片纵向 padding 10→5dp、卡间距 8→5、操作小钮纵向 padding 6→2、卡内 chip 紧凑变体 7→2，字号全部未动；顶部筛选/视图 chip 行为三视图共用控件，按当前视图模式切换密度（卡片扁、列表/便签原样）。便签视图不分组（用户 19:23 拍板保持现状）
+
+为什么：用户原话——行页今天、明天、每日的任务全摊在一起，今天要做的被淹住；「首先只显示今天要做的，其他的全都压缩，我想展开就展开」，且跳过不等于消失，「什么时候有，就什么时候能看到」，但一组内重复多次只看到一次就行
+
+发布提交：`9b74ec9`（本版 APK 的构建提交，应用内版本行短号与之一致）· [v2.27.0...v2.28.0 比较](https://github.com/gty3310/knowdo/compare/v2.27.0...v2.28.0)
+
+### 新增
+
+- ListGroups 在场纯判定（新文件）：四组区间互不重叠——今天＝[今天]、明天＝[明天]、本周＝(明天, 本周周日]、以后＝(周日, ∞)＋无日期；出现日来自 deadline／repeat 规则（每日恒有、每周按 repeatWeekdays 逐日判）／今天的日程块；只算在场不排序，组内顺序完全沿用 listPageSorted 既有相对顺序（稳定分桶），排序口径零改动
+- MainActivity 分桶＋组头行：buildRows 逐组分桶出 Row kind=4 组头行（▼/▶＋组名＋「· N 件」，与既有历史折叠条同款式），列表 renderTable 与卡片 renderCards 共用；折叠态存本地 ui_prefs 键 list_group_open_<组号>（与视图模式同做法），默认只有今天组展开，点组头切换即落盘
+- 跳过/完成摘除今天组：presence 末尾两条——skippedToday 摘除今天组在场（doneToday 时让位给完成规则）；doneToday 且 recurring（每日或已选星期的每周）摘除今天组在场，排在 scheduledToday 加在场之后；一次性任务经 recurring 门槛隔离、现行落点零变化；ListGroupsTest 共 8 条单测覆盖（含 19:23 收尾新增的完成摘除用例）
+
+### 改进
+
+- 卡片视图压扁（仅卡片，字号未动）：卡片块纵向 padding 10→5dp、下间距 8→5、信息行上 padding 5→2、日期 chip 行与操作行上 padding 8→3、操作小钮纵向 padding 6→2 且圆角 15→10；新增 cardChip 紧凑变体（纵向 padding 7→2、圆角 17→10、横向 14→12）供卡内日期/重复/星期/提醒/重要性 chip 共 6 处调用；顶部筛选/视图 chip 行按 actViewMode 切换纵向 padding（卡片 2dp、列表/便签 7dp，applyTopChipsFlat 在 buildUi 与切视图时调用）
+
+### 说明
+
+- 便签视图未做分组（与 brief「三视图一致」的唯一出入，用户 2026-12-21 19:23 拍板保持现状）：便签是 ActDoc 文档流，任务按用户亲手排的顺序嵌在段落之间、segs 按 id 对账，多组在场与之直接冲突，硬做等于重写便签数据模型；renderTable 在便签模式先行分流 renderNote，组头行不会进便签
+- 折叠态先只存本地、未上云：现行视图模式本身也只存本地 ui_prefs；单独给折叠态开同步通道要动 SbSync 列清单、改动面超本 issue，建议将来与 act_view_mode 作为一组 UI 偏好一起上云单独立项
+- 数据面限制两处（现行口径、非裁剪）：本页只加载今天的日程块，未来日期的已排程块不在本页数据内，故「已排程」只给今天组加在场；行页目前没有任务搜索入口，「搜索时自动全部展开」只预留 listForceExpandAll 开关未接 UI
+- 红线六文件（ZhixingCalc/DayAccount/SelfChecks/SemanticJudge/HabitData/Rollover）零 diff；同步协议、数据字段、ActDoc 段落模型均未动；连带已知：多组在场时手风琴展开态（expandedTaskId/expandedCardId 按任务 id）是全局一份，一组里展开一张卡、其他组里的同一任务份同时呈展开态，本版未处理
+- 验证分层：开发方两轮 release 构建成功＋单测全量 160/160（新增 ListGroupsTest 8 条）；发版方亲自复核全量 diff（4 文件逐项对照用户五轮口径与 19:23 拍板）、合并后复跑构建成功、包身份校验 PASS（vc181/短号 9b74ec9/更新令牌在包）；**真机与模拟器均未实跑**（VM 无 /dev/kvm），分组展开手感、折叠态杀进程恢复、压扁观感待真机按 test_plans vc181 验收（写入同因 Supabase 402 待补）
+
+试用：打开行页，默认应只展开今天组；点开「明天」组头看明天的事、再收回去杀掉 App 重开，展开态应保持；把一个每日任务点跳过，它应从今天组消失、明天组里还在；把一个每日任务标记完成，它同样离开今天组；切到卡片视图看卡片是否明显变扁，列表与便签应与原来一样
+
+## [2.27.0] - 2026-12-21（versionCode 180）
+
+新功能：任务级开关「不需要监测分神」（issue #27）。编辑任务时在「分神监测」一节勾选后，该任务计时中名单问询、内容判定、宽限处置、盖屏、后台巡查、问询重出全停（新建 GuardGate 单一总闸判各入口，问询/盖屏出口再兜底拦一道并留日志）；开始一个免监测任务时，在身的盖屏、问询、宽限、巡查大窗一并解除；计时中把正在跑的任务改成免监测，保存后立刻收尾脱身。专注规则与软件名单配置保留不删、仅置灰暂不生效，取消勾选原样恢复；任务表格格显示「免监测」。唯一例外（用户定 A1）：内容采样照常，只降级为仅本地 NudeNet 黄图一条链（跳过关键词与云端语义层），黄图照常记录与处置。修复：盖屏页误判申诉死循环（issue #28）——申诉页加 ScrollView＋ADJUST_RESIZE、展开即滚动/聚焦/弹键盘，大窗点「这是误判」带 EXTRA_OPEN_APPEAL 直进申诉态；申诉进行中标记 appeal_until＋草稿保全，盖屏拉起链认本包/输入法/系统界面不再误收申诉页（疑因 4）；AI 复核不可用时无网或 10 分钟内刚失败过直出跳过钮、不发探测，其余超时 25→8 秒、跳过等待 5→2 秒；申诉放行后同一软件本次计时内盖屏与问询一并按包豁免
+
+为什么：用户 2026-12-20 真机计时中被盖屏申诉死循环困住、完全用不了微信，当场提出任务级开关「不需要监测分神」；助理代码核查定主因在本机（盖屏重拉＋申诉输入区被挤出屏幕且不可滚动），Supabase 402 使 AI 复核走不通为加重因素；Claude 设计工作流出稿（run 50563146786），助理复核基本通过（REVIEW-noguard-2026-12-20）；2026-12-21 用户拍板四处口径——黄图底线由用户改定为保留开启，其余三处（计时中随时可改＋留痕、阈值 8 秒/2 秒/10 分钟、放行连问询按包豁免）按助理推荐
+
+发布提交：`80d31ab`（本版 APK 的构建提交，应用内版本行短号与之一致）· [v2.26.0...v2.27.0 比较](https://github.com/gty3310/knowdo/compare/v2.26.0...v2.27.0)
+
+### 新增
+
+- GuardGate 免监测总闸：suppressed() 按 taskId 3 秒缓存判定，查不到任务回落为照常监测＋日志；入口判闸覆盖 FocusGuard.tick、AppBlock.checkForeground、VerdictEngine.applyEnforcement、OverPlanGate 待生效宽限、GuardPending 重出、BgPatrol、OpenWatch 武装段、问询/巡查大窗 tick、GuardActivity.onResume 自收；出口兜底 AlertHelper.fireGuard/fireGuardContent 与 AppBlock.start（命中兜底即留「来源未在源头拦住」日志）；applySuppressCleanup 幂等收尾挂 TimerService 六个开始分支＋TaskEditSheet 计时中改勾选
+- TaskItem.noGuard（本地 JSON 恒写、缺省 false 旧任务兼容）；SbMapper 照 end_tier 先例加 hasNoGuardCol 级联与 fromRow 本地保全；SbSync probeNoGuardCol 区分「列不存在」（400＋42703/PGRST204 才记 false）与网络/402 失败（上抛让本轮同步失败），列上线后 maybeBackfillNoGuard 逐条只 PATCH no_guard 一列并回读
+- TaskEditSheet「分神监测」节（新建/编辑两态）：开关 chip＋勾选小字，专注规则/软件名单 chip 置灰不隐藏仍可点，保存只写 noGuard 不碰 focusMode；MainActivity/CalendarPanel 的 dialogFocus 顶部提示行与表格格「免监测」
+
+### 修复
+
+- 盖屏申诉死循环（issue #28）：BlockActivity 整页 ScrollView＋SOFT_INPUT_ADJUST_RESIZE（照 GuardActivity v1.25 修法），OverturnFlow.reveal 统一展开动作（滚入可见区＋聚焦＋弹键盘，问询页共用同受益）；大窗转原页带 EXTRA_OPEN_APPEAL 直进申诉态；AppBlock 申诉标记 appeal_until（时间戳、进程被杀不永久卡住）＋草稿 appeal_draft（onPause 存、重建回填）；checkForeground 对本包/输入法/系统界面不收盖屏，申诉中 show() 回申诉原页而非大窗
+- AI 复核不可用快速通道：展开申诉区先本地预判（无 VALIDATED 网络或 overturn_state.ai_fail_at 在 10 分钟内）直出跳过钮且不发探测请求；提交兜底超时 25→8 秒、跳过等待 5→2 秒，失败落盘、AI 成功清记忆；跳过钮构造抽 ensureSkipButton 共用
+- 申诉放行按包豁免（B2）：OverturnFlow.allowNow 把包加入 AppBlock.block_exempt_pkgs，AppBlock.start 与 VerdictEngine.onResult 入口均认，VerdictEngine.reset 每场清空；不定型开始/继续两路径顺手补 FocusGuard/VerdictEngine reset（B3），豁免与宽限不跨场带入
+
+### 说明
+
+- 红线六文件（ZhixingCalc/DayAccount/SelfChecks/SemanticJudge/HabitData/Rollover）零 diff；分神指数公式本无计时分母，免监测期间不产生守卫事件与自检记录，天然不计好坏
+- 与设计稿的偏差一处（已在实施报告写明理由）：设计稿 E5 按 A1 全关写的是采样全停；用户改定黄图保留后改用设计稿 §9-A1 预留替代方案——PipelineAnalyzer 在豁免判定后加与暂停空窗同款的底线短路，只跑本地 NudeNet，采样入口本身不加闸
+- 云端 tasks.no_guard 列**未执行**：Supabase 组织 egress 402 限流未解除，DDL 只入仓草案 docs/migrations/2026-12-21-task-no-guard.sql；本版开关本地先行生效，列于配额恢复（约 2026-12-24）后补执行并验同步/回填；app_release 信号与 test_plans 写入同因 402 待补
+- 验证分层：实施方两轮 release 构建成功＋JVM 单测 118 条全过（新增 GuardGateTest 2 条、NoGuardMapperTest 4 条；IntentPipelineTest 因手工 classpath 缺三方 jar 未纳入，与被测类本次未改动）；发版方亲自全量复核 diff（28 文件逐项对照设计稿与用户定案）、合并后复跑构建成功、包身份校验 PASS（vc180/短号 80d31ab/更新令牌在包）；**真机与模拟器均未实跑**（VM 无 /dev/kvm，疑因 4 未能先复现、属代码推演），行为待真机按 test_plans vc180 验收
+
+试用：编辑一个要回微信消息的任务，勾上「不需要监测分神」开始计时，去微信正常打字回复，全程不应被盖屏；再故意触发一次盖屏，点「这是误判」，一次点到输入框写完提交；飞行模式下再触发一次盖屏申诉，应直接出现跳过钮
+
+## [2.26.0] - 2026-12-14（versionCode 179）
+
+新功能：「知」三类条目（原则/问题/人物）的笔记支持照片。每条可加最多 9 张（拍照或从相册选），照片区在编辑页正文下方横排缩略图，点开全屏、左右滑切换；加/删即时生效，不等保存按钮。上传前压缩（长边 ≤1600、质量阶梯压到 ≤约 400KB、另出 320px 缩略图、重编码剥 EXIF），只传压缩版。存储走 PhotoBackend 抽象：本版 Supabase Storage 私有桶 zhi-photos，照片行只存相对路径＋backend 标记，日后迁 Cloudflare R2 只换实现、不改数据与界面。本地先行：没网先落本地＋独立照片队列，有网经 SyncService 循环三步幂等补传；查看懒加载＋LRU 缓存（大图 200MB/缩略图 30MB，未上云的永不清）。条目硬删由云端触发器连带软删其照片行，存储对象随后清扫
+
+为什么：用户 2026-12-14 亲提「知」里每个笔记都要能上传照片，并拍板全部口径（每条单独贴、每条最多 9 张、只传压缩版、现在 Supabase 以后迁 R2）；Claude 设计工作流出稿（issue #25），助理复核后定 13 项默认裁决（加图即时生效、离线超 9 张全显示只禁再加、双链浮窗只显示「有 n 张照片」等，见 REVIEW-zhi-photos-2026-12-14）；云端 DDL 由助理经 Management API 先行落地并回读验证
+
+发布提交：`dea6f62`（本版 APK 的构建提交，应用内版本行短号与之一致）· [v2.25.0...v2.26.0 比较](https://github.com/gty3310/knowdo/compare/v2.25.0...v2.26.0)
+
+### 新增
+
+- 照片模块：ZhiPhotos（本地索引按账号隔离、ph_add/ph_del/ph_purge 独立队列、三步幂等补传、元数据合并——墓碑胜/待传不被覆盖、懒加载下载、LRU 缓存＋孤儿清扫）、PhotoBackend 接口＋SupabaseStorageBackend（标记 sb）＋PhotoBackends（未知标记抛明确异常）、PhotoCompress、ZhiPhotoStrip（编辑页照片区）、ZhiPhotoActivity（全屏查看）
+- 云端：zhi_photos 表（15 列、RLS 仅本人三策略、无物理删策略只许软删）、三张条目表 after delete 触发器连带软删照片行、Storage 私有桶 zhi-photos（1MB、仅 image/jpeg、按用户 id 前缀隔离）；DDL 草案入仓 docs/migrations/2026-12-14-zhi-photos.sql
+- Supa 新增 Storage 二进制底座（用户 JWT，登录过期直接 401、绝不退化 anon）；SyncService 循环内独立 try/catch 补传照片队列；WikiSheet 浮窗对带图条目显示一行「有 n 张照片」；选图/拍照经 MainActivity.onActivityResult 转发，pendingPick 落盘恢复（相机期间进程被回收可挂回原条目）
+
+### 说明
+
+- 红线六文件（ZhixingCalc/DayAccount/SelfChecks/SemanticJudge/HabitData/Rollover）零 diff；改动为纯新增式（新模块 7 文件＋既有 8 文件新增挂接）
+- 验证分层：实施方 Gradle release 构建成功＋JVM 单测 146 条全过（新增 15 条：压缩采样/阶梯、合并规则）；助理亲自复核了 9 张上限常量、压缩三参数（1600/400KB/320）、Storage 401 不退化 anon、未知后端标记抛错、红线零 diff 与构建包身份（vc179/短号 dea6f62）；**真机与模拟器均未实跑**（VM 无 /dev/kvm），照片往返云端等行为待真机按 test_plans 10 条验收
+- 已知偏差（实施报告 REPORT-zhi-photos-dev.md 第 2 节）：UPLOADING 用内存集合实现；下载 404 先标 MISSING 再由元数据重拉收敛；状态小字按优先级只出一行；缺缩略图路径时大图暂存缩略图槽；缓存清理挂知页 refresh
+
+试用：打开「知」任意一条原则/问题/人物，拉到正文下方点「＋」加一张照片；点缩略图进全屏左右滑；断网加图后联网等约 30 秒看「待同步」小字消失
+
+## [2.25.0] - 2026-12-13（versionCode 178）
+
+新功能：任务「结束难度」四档（轻/中/重/不定）＋不定型任务。定任务时就把到点能加多少定死：重＝到点停表不可加时；中＝每日 2 次、第 1 次 ≤ 原计划 1/2、第 2 次 ≤ 1/4（Math.round、最低 1 分钟）；轻＝全局设置一份（默认 3 次、每次不限，可改次数与百分比上限、存云端同步）；不定＝只给大致时间，窗口内零打扰，到点安静全屏页（不响铃、不长震、熄屏短震一下）自选加时，超时后守卫监测分神、申辩走 AI 终判。加时全局统一流程（动机门→说下一步→查额度→选时长），计数以 zhi_events extend 事件行数为准（云端＋本机未上传），剩余时间现算（计划＋当日 add_sec−已用），切换/暂停/跨设备三数一致
+
+为什么：用户 2026-12-13 亲述任务一超时就无限加时停不下来，亲定分档与不定型全部口径（issue #24，与 #15 合并）；Claude 设计工作流出稿、用户那边的 Claude Code 挑错并转达用户多项决定（同日重开拒绝、计数事件行数、放宽过 XinfaGate 等），助理逐条复核后定稿（TASKLIST-end-tier-2026-12-13），实施后助理亲自复核关键汇点代码与红线 diff
+
+发布提交：`d9fd40a`（本版 APK 的构建提交，应用内版本行短号与之一致）· [v2.24.1...v2.25.0 比较](https://github.com/gty3310/knowdo/compare/v2.24.1...v2.25.0)
+
+### 新增
+
+- 结束难度四档：TaskItem.endTier（云端 tasks.end_tier 列，列探测写读）；编辑页档位 chips，计时中（含暂停）锁定；当天已计过时的任务放宽档位先过 XinfaGate（AI 认可/宽松坚持/断网写理由＋等 30 秒），收紧随时
+- 中档递减上限与轻档全局设置：EndTier.capMin 纯计算（单测锁定 30→15/8、10→5/3）；轻档设置存 user_state.end_prefs（单独探测＋set_at 合并，不进 USER_STATE_COLS），设置页「结束难度」节可改
+- ExtendFlow 统一加时流程：检查页/大窗/过半页/子任务页/聊天室全部接入；TimerService ACTION_EXTEND 汇点强校验（无 grant 凭证一律拒收＋记 extend_refused，拒收不取消 EndNag）
+- ExtendLedger 事件账计数：次数＝zhi_events extend 行数（云端行数＋本机未上传行数），剩余＝原计划＋当日 add_sec 之和−已用，现算不另存；非每日重复任务预算跨天累计、次数按逻辑日清零
+- 不定型（open）：TimerState 正计时（30 天哨兵 endAt）；OpenWatch 到大致时间走 AlertHelper 安静通道（静默通知、无声、熄屏震 80ms、亮屏直拉安静页）；安静页三钮（还在做→ExtendFlow 加时/做完了/到此为止）；超时后武装现有无障碍守卫管线（分神问询、申辩、AI 终判全复用，含黄图底线，暂定）；监测失效（无使用情况权限/检测器未就绪）降级为每 10 分钟重复安静提示并记日志；OpenEstimate 按历史实际时长中位数在编辑页给大致时间修正建议
+- 硬停：strict 到点 closeAt(endAt) 截已用＋hard_stop＋硬停页（只有完成/切换）；P5 暂定——medium/light 当日次数用尽同样硬停（改判只动 onEndPointReached 一处）
+- 同日重开闸：ACTION_START 汇点预检，剩余 ≤0 直接拒绝并提示；startTimerSmart 改 ExtendLedger 口径抵扣、不再回落全时长；子任务任务已用走抵扣接续；autoStart/远程开始同样过汇点
+- 知行页「今日加时」小段（P1）：今日各任务加时次数与分钟、不定型实际/大致，只读展示
+- TestPanel 新增 end_now 快进（立刻到点）；本版 test_plans 8 条随发版写云端（vc178）
+
+### 改进
+
+- 计时中禁止调大计划时长（DurationResync delta>0 且非 open 一律拒绝）：连带覆盖 v1.21.x「到点后改大计划复活结束页」——分档任务（含默认 medium）到点待确认时改大同样不生效，加时改走统一流程（口径变更，用户已在 issue #24 讨论中知晓「改时长＝变相加时」并定案堵死）
+- ZhiPage.recordEventExternal 记账失败不再空 catch 吞掉，改记 Log.w（P10）
+
+### 说明
+
+- 红线六文件（ZhixingCalc/DayAccount/SelfChecks/SemanticJudge/HabitData/Rollover）零 diff，助理与实施方双查
+- 暂定 4 项（待用户经 Claude Code 确认，先按其建议实施、均留改判点）：P5 额度用完到点停表；P3b 不定型超时后保留黄图底线；P4 娱乐类＝PkgCategories 现有短视频∪购物；Mac 本版不适配（远端加时走 EXTRA_REMOTE 只平移不重复记账）
+- 验证分层：实施方 Gradle release 构建成功＋JVM 单测 131 条全过（新 18 条）；助理复核了 EndTier 取整、ExtendLedger 计数/剩余公式、TimerService 三处汇点闸与红线零 diff；**真机与模拟器均未实跑**（VM 无 /dev/kvm），全部页面/通知/守卫行为待真机按 test_plans 8 条验收；已知待真机重点：open 任务暂停槽存哨兵剩余、暂停展示与叫回一轮
+
+试用：编辑任意任务设「重」档开始，测试者模式点「立刻到点」看硬停页；给「上课」设不定、大致时间填 3 分钟，到点看安静页；中档任务到点走一遍加时流程（门→下一步→第 1 次最多一半）
+
 ## [2.24.1] - 2026-12-12（versionCode 177）
 
 热修：无障碍服务被进程崩溃连带停掉，导致「到点睡觉」昨晚没锁、「一次只看一个」今天没问——三处崩溃已修，另加无障碍健康检查（服务开着却没在跑时，打开 App 会提醒去设置里关了再开）；本版还带上测试者模式的本版测试清单（dd4d1b6，上版未带）

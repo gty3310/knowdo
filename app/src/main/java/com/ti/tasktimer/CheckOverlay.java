@@ -125,6 +125,7 @@ public final class CheckOverlay implements BigOverlay.Content {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         if (stage != null) stage.run();
+        else if (type == AlertHelper.TYPE_OPEN) showOpenPrompt();
         else if (type == AlertHelper.TYPE_HALF) showHalfStage1();
         else if (type == AlertHelper.TYPE_SUB) showSub();
         else if (TimerState.subActive(c)
@@ -264,8 +265,7 @@ public final class CheckOverlay implements BigOverlay.Content {
             try {
                 int min = Integer.parseInt(custom.getText().toString().trim());
                 if (min > 0) {
-                    if (!motivePassed) { gateHalf(min * 60); return; }
-                    doHalfAdd(min * 60);
+                    launchHalfFlow(min * 60);
                     custom.setText("");
                 }
             } catch (NumberFormatException ignored) { }
@@ -292,16 +292,17 @@ public final class CheckOverlay implements BigOverlay.Content {
     }
 
     /**
-     * 过半页的动机门：只换加时区这一块，不动写办法的输入框（与原页同）。
-     * v1.95.1：过门后先重建加时区，随即把用户刚才点的 addSec 直接累计上。
+     * 过半页加时（issue #24，与原页 launchHalfFlow 对应）：只换加时区走
+     * ExtendFlow 全流程，成功后累计就地更新；输入框挂大窗输入焦点机制。
      */
-    private void gateHalf(final int addSec) {
-        halfAddBox.removeAllViews();
-        MotiveGate.buildInto(ctx, halfAddBox, () -> {
-            motivePassed = true;
-            buildHalfAddArea();
-            doHalfAdd(addSec);
-        });
+    private void launchHalfFlow(final int requestedSec) {
+        ExtendFlow.start(ctx, halfAddBox, requestedSec, new ExtendFlow.Host() {
+            @Override public void onExtended(int sec) {
+                halfAddedMin += sec / 60;
+                buildHalfAddArea();
+            }
+            @Override public void onCancelled() { buildHalfAddArea(); }
+        }, e -> FloatingWindow.focusOverlayInput(ctx, e));
     }
 
     private LinearLayout halfAddRow() {
@@ -318,19 +319,8 @@ public final class CheckOverlay implements BigOverlay.Content {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(56), 1f);
         lp.setMargins(dp(3), 0, dp(3), 0);
         b.setLayoutParams(lp);
-        b.setOnClickListener(v -> {
-            if (!motivePassed) { gateHalf(addSec); return; }
-            doHalfAdd(addSec);
-        });
+        b.setOnClickListener(v -> launchHalfFlow(addSec));
         return b;
-    }
-
-    /** 写办法页加时动作：走结束页同一 extendTimer 机制，只是不关页、累计就地更新。 */
-    private void doHalfAdd(int addSec) {
-        TimerService.extendTimer(ctx, addSec);
-        halfAddedMin += addSec / 60;
-        halfAddedLine.setText(Strings.chkAddedTotal(halfAddedMin));
-        halfAddedLine.setVisibility(View.VISIBLE);
     }
 
     /** 整个任务完成：回写完成状态＋停表＋衔接守卫（与 CheckActivity.completeWholeTask 逐项对应）。 */
@@ -369,8 +359,7 @@ public final class CheckOverlay implements BigOverlay.Content {
         spacer();
         Button extend = bigButton(Strings.subExtend(), false);
         extend.setOnClickListener(v -> {
-            if (motivePassed) showSubExtend();
-            else gateThen(this::showSubExtend);
+            showSubExtend();
         });
         root.addView(extend);
         spacer();
@@ -443,10 +432,57 @@ public final class CheckOverlay implements BigOverlay.Content {
         return Math.max(1, TimerState.totalSec(ctx) / 60);
     }
 
+    // ---------- 硬停页＋不定型安静提示页（issue #24，与 CheckActivity 对应） ----------
+    private void showHardStop() {
+        stage = this::showHardStop;
+        clear();
+        title(Strings.chkHardStopTitle());
+        subtitle(Strings.chkHardStopSub(taskName()));
+        addAspiration();
+        Button done = bigButton(Strings.chkHardDone(), true);
+        done.setOnClickListener(v -> completeWholeTask());
+        pinFooter(done);
+        footerSpacer();
+        Button sw = bigButton(Strings.chkHardSwitch(), false);
+        sw.setOnClickListener(v -> stopAllAndExit());
+        pinFooter(sw);
+    }
+
+    private void showOpenPrompt() {
+        stage = this::showOpenPrompt;
+        clear();
+        AlertHelper.cancelOpenPrompt(ctx);
+        title(Strings.openPromptTitle());
+        int usedMin = (int) Math.max(0,
+                (System.currentTimeMillis() - TimerState.startedAt(ctx)) / 60000);
+        subtitle(taskName() + "\n" + Strings.openUsedLabel(usedMin,
+                Math.max(1, TimerState.openApproxSec(ctx) / 60)));
+        addAspiration();
+        Button still = bigButton(Strings.openStillDoing(), true);
+        still.setOnClickListener(v -> {
+            clear();
+            ExtendFlow.start(ctx, root, 0, new ExtendFlow.Host() {
+                @Override public void onExtended(int sec) { finish(); }
+                @Override public void onCancelled() { showOpenPrompt(); }
+            }, e -> FloatingWindow.focusOverlayInput(ctx, e));
+        });
+        pinFooter(still);
+        footerSpacer();
+        Button done = bigButton(Strings.openDone(), false);
+        done.setOnClickListener(v -> completeWholeTask());
+        pinFooter(done);
+        footerSpacer();
+        Button stop = bigButton(Strings.openStopHere(), false);
+        stop.setOnClickListener(v -> stopAllAndExit());
+        pinFooter(stop);
+    }
+
     // ---------- 结束页（v2.21.0：整页聊天室，ChatRoomModule 第一个宿主） ----------
     private void showEnd() {
         stage = this::showEnd;
         clear();
+        // 硬停（issue #24）：只给完成/切换，不给加时入口（与原页 showEnd 对应）
+        if (TimerState.isHardStopped(ctx)) { showHardStop(); return; }
         // 与原页 showEnd 同两步：展示即武装结束催促、落超时陪聊开场
         EndNag.noteEndPageShown(ctx);
         ChatHooks.onTaskEndPageShown(ctx);
@@ -689,13 +725,11 @@ public final class CheckOverlay implements BigOverlay.Content {
     }
 
     /**
-     * 加时动机门（与原页 gateThen 同）：整页换成自问层，答完记事件再执行
-     * afterGate——点了具体时长来过门的直接执行那个时长（v1.95.1 起点一次
-     * 到位，不再回选时长步重选）；导航来过门的进入选时长步。
+     * 加时全流程（issue #24，与原页 gatedExtend 对应）：每次都走 ExtendFlow。
+     * 聊天室里在 roomHolder 内就地换层，成功后办成退场续聊；普通页整页换层。
      */
-    private void gateThen(final Runnable afterGate) {
+    private void gatedExtend(final int addSec) {
         if (endRoomMode) {
-            // 聊天室里过门：整间换成自问层，答完回聊天室再执行（门一步不省）
             final View keep = roomView;
             LinearLayout gateBox = new LinearLayout(ctx);
             gateBox.setOrientation(LinearLayout.VERTICAL);
@@ -705,33 +739,28 @@ public final class CheckOverlay implements BigOverlay.Content {
             roomHolder.addView(gateBox, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.MATCH_PARENT));
-            MotiveGate.buildInto(ctx, gateBox, () -> {
-                motivePassed = true;
-                roomHolder.removeAllViews();
-                if (keep != null) roomHolder.addView(keep);
-                afterGate.run();
-            });
+            ExtendFlow.start(ctx, gateBox, addSec, new ExtendFlow.Host() {
+                @Override public void onExtended(int sec) { exitWithChat(); }
+                @Override public void onCancelled() {
+                    roomHolder.removeAllViews();
+                    if (keep != null) roomHolder.addView(keep);
+                }
+            }, e -> FloatingWindow.focusOverlayInput(ctx, e));
             return;
         }
-        stage = () -> gateThen(afterGate);
+        stage = () -> gatedExtend(addSec);
         clear();
-        MotiveGate.buildInto(ctx, root, () -> {
-            motivePassed = true;
-            afterGate.run();
-        });
-    }
-
-    /** 选了时长先过门：已过门直接执行原加时；没过门先过门，过门后直接执行所点时长。 */
-    private void gatedExtend(final int addSec) {
-        if (motivePassed) { doExtend(addSec); return; }
-        gateThen(() -> doExtend(addSec));
-    }
-
-    private void doExtend(int addSec) {
-        TimerState.logEvent(ctx, "结束检查[" + taskName() + "]：加时 " + (addSec / 60) + " 分钟");
-        TimerService.extendTimer(ctx, addSec);
-        if (endRoomMode) { exitWithChat(); return; }
-        finish();
+        ExtendFlow.start(ctx, root, addSec, new ExtendFlow.Host() {
+            @Override public void onExtended(int sec) { finish(); }
+            @Override public void onCancelled() {
+                if (TimerState.subActive(ctx)
+                        && TimerState.subIndex(ctx) < TimerState.subCount(ctx) - 1) {
+                    showSub();
+                } else {
+                    showEnd();
+                }
+            }
+        }, e -> FloatingWindow.focusOverlayInput(ctx, e));
     }
 
     /** 立志常驻：结束页与子任务页副标题下展示「我的志」，未设置时什么都不加。 */
@@ -850,7 +879,9 @@ public final class CheckOverlay implements BigOverlay.Content {
         if (!ScreenOffPolicy.forNow(c, false).vibrate) return;
         Vibrator vib = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
         if (vib == null) return;
-        if (type == AlertHelper.TYPE_END || type == AlertHelper.TYPE_SUB) {
+        if (type == AlertHelper.TYPE_OPEN) {
+            vib.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE));
+        } else if (type == AlertHelper.TYPE_END || type == AlertHelper.TYPE_SUB) {
             vib.vibrate(VibrationEffect.createWaveform(new long[]{0, 400, 200, 400}, -1));
         } else {
             vib.vibrate(VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE));
