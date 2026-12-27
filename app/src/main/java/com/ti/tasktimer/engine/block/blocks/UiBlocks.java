@@ -25,13 +25,16 @@ public final class UiBlocks {
                 .effect(BlockDef.Effect.SHOW)
                 .permission("overlay")
                 .stage("B2").build());
+        // 聊天：用户点「聊完了」→ ok=true；点「这次不聊」或没人理 → ok=false。summary 是 AI 最后一轮的结论
         r.add(BlockDef.waiting("ui.chat", BlockDef.Category.UI)
                 .name("弹出聊天框", "Open a chat")
                 .say("弹出聊天，最多 {rounds} 个来回", "Open a chat, up to {rounds} rounds")
                 .param(Param.integer("rounds", "来回次数", "Rounds", 3, 1, 5))
                 .text("opening", "我们聊一聊", "Let's talk", 200)
+                .text("done", "聊完了", "Done", 8)
+                .text("skip", "这次不聊", "Not now", 8)
                 .prompt("温和地问清他现在想做什么，最后给一句结论", 800)
-                .output(Output.bool("ok", "过关", "passed"))
+                .output(Output.bool("ok", "聊完了", "finished"))
                 .output(Output.text("summary", "结论", "summary"))
                 .effect(BlockDef.Effect.SHOW)
                 .offline(BlockDef.Offline.FAIL)

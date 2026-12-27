@@ -31,7 +31,19 @@ public final class Engine {
         String current();
     }
 
+    /** 触发事件的订阅方（心法积木的 RuleRunner 等）。在心跳线程上、记完账之后调。 */
+    public interface EventListener {
+        void onEvent(String type, String pkg, JSONObject data);
+    }
+
+    /** 仲裁结局的订阅方（心法积木：卡被压下就立刻结束那次运行）。在心跳线程上调。 */
+    public interface DecisionListener {
+        void onDecision(XIntent x, ArbiterPolicy.Decision d);
+    }
+
+    private final List<DecisionListener> decisionListeners = new CopyOnWriteArrayList<>();
     private final Map<String, Arbiter.Surface> surfaces = new ConcurrentHashMap<>();
+    private final List<EventListener> eventListeners = new CopyOnWriteArrayList<>();
     private final List<SituationSource> situations = new CopyOnWriteArrayList<>();
 
     private final Context app;
@@ -39,6 +51,7 @@ public final class Engine {
     private final Ledger ledger;
     private final Arbiter arbiter;
     private final Foreground foreground = new Foreground();
+    private final BlockStore blockStore;
 
     public static Engine get(Context c) {
         Engine e = instance;
@@ -61,6 +74,7 @@ public final class Engine {
     private Engine(Context app) {
         this.app = app;
         this.ledger = new Ledger(app);
+        this.blockStore = new BlockStore(ledger);
         this.heartbeat = new Heartbeat(at -> EngineAlarm.set(app, at, this::onError), this::onError);
         this.arbiter = new Arbiter(routing, this::record, new Arbiter.World() {
             @Override public long now() { return System.currentTimeMillis(); }
@@ -107,7 +121,26 @@ public final class Engine {
      * 任意线程可调：这里只投递，写库在心跳线程上，出错由心跳兜住记 engine_error。
      */
     public void event(String type, String pkg, JSONObject data) {
-        heartbeat.post("event:" + type, () -> ledger.append(type, pkg, null, data));
+        heartbeat.post("event:" + type, () -> {
+            ledger.append(type, pkg, null, data);
+            for (EventListener l : eventListeners) {
+                try {
+                    l.onEvent(type, pkg, data);
+                } catch (Throwable t) {
+                    onError("event_listener:" + type, t);
+                }
+            }
+        });
+    }
+
+    /** 订阅仲裁结局。重复登记同一个对象只算一次。 */
+    public void addDecisionListener(DecisionListener l) {
+        if (l != null && !decisionListeners.contains(l)) decisionListeners.add(l);
+    }
+
+    /** 订阅触发事件（第 2 步起心法积木用）。重复登记同一个对象只算一次。 */
+    public void addEventListener(EventListener l) {
+        if (l != null && !eventListeners.contains(l)) eventListeners.add(l);
     }
 
     /**
@@ -175,6 +208,19 @@ public final class Engine {
 
     public Ledger ledger() { return ledger; }
 
+    /** 心法积木的本机存储（specs / runs / vars）。读写放在心跳线程上。 */
+    public BlockStore blockStore() { return blockStore; }
+
+    /** 撤掉心跳上一个定时任务。 */
+    public void cancelSchedule(String key) {
+        heartbeat.cancel(key);
+    }
+
+    /** 在心跳线程上尽快执行（任意线程）。出错记 engine_error。 */
+    public void post(String where, Runnable r) {
+        heartbeat.post(where, r);
+    }
+
     private String currentSituation() {
         for (SituationSource s : situations) {
             try {
@@ -208,6 +254,13 @@ public final class Engine {
             ledger.append("intent_decision", null, x.xinfaId, o);
         } catch (Exception e) {
             onError("record", e);
+        }
+        for (DecisionListener l : decisionListeners) {
+            try {
+                l.onDecision(x, d);
+            } catch (Throwable t) {
+                onError("decision_listener", t);
+            }
         }
     }
 

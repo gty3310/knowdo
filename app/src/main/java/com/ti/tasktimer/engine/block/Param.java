@@ -216,7 +216,7 @@ public final class Param {
     }
 
     /** JSON 里的整数可能被读成 Integer / Long / Double；只收整值。 */
-    static Integer asInt(Object v) {
+    public static Integer asInt(Object v) {
         if (v instanceof Integer) return (Integer) v;
         if (v instanceof Long) {
             long l = (Long) v;

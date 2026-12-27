@@ -76,7 +76,15 @@ public class SyncManager {
 
     /** SbSync 把云端 gcal 写进本地缓存（只读渲染，App 不改）。 */
     public static void cacheGcal(Context c, JSONObject gcal) {
-        if (gcal != null) prefs(c).edit().putString(KEY_GCAL, gcal.toString()).apply();
+        if (gcal == null) return;
+        String now = gcal.toString();
+        boolean changed = !now.equals(prefs(c).getString(KEY_GCAL, null));
+        prefs(c).edit().putString(KEY_GCAL, now).apply();
+        // 心法积木：日程到了或改了，「日历事件之前」要重排（XINFA-BLOCKS 11.1）
+        if (changed) {
+            com.ti.tasktimer.engine.Engine.event(c,
+                    com.ti.tasktimer.engine.EngineEvents.CALENDAR_SYNC, null, null);
+        }
     }
 
     /**

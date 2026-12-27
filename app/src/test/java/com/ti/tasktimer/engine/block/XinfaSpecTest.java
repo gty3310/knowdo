@@ -80,4 +80,37 @@ public class XinfaSpecTest {
             }
         }
     }
+
+    @Test public void withParamEditsTriggersAndBranches() throws Exception {
+        XinfaSpec s = XinfaSpec.parse(Fixtures.BEDTIME);
+        XinfaSpec a = XinfaSpec.parse(s.withParam("t1", "from", "22:30"));
+        assertEquals("22:30", a.triggers().get(0).param("from"));
+        assertEquals(8, a.rev());
+        XinfaSpec b = XinfaSpec.parse(s.withParam("s6", "minutes", 45));
+        assertEquals(45, b.steps().get(3).elseSteps().get(0).param("minutes"));
+        XinfaSpec c = XinfaSpec.parse(s.withParam("s2", "min_chars", 8)); // 原来没有 p 也能加
+        assertEquals(8, c.steps().get(1).param("min_chars"));
+        assertEquals(7, s.rev()); // 原对象不动
+        try {
+            s.withParam("s99", "x", 1);
+            fail();
+        } catch (SpecException expected) {
+            // ok
+        }
+        XinfaSpec m = XinfaSpec.parse(s.with("mode", "off"));
+        assertEquals("off", m.mode());
+        assertEquals(8, m.rev());
+    }
+
+    @Test public void builtinFields() throws Exception {
+        XinfaSpec d = XinfaSpec.parse(BuiltinSpecs.template(BuiltinSpecs.DISTRACT_SHADOW, null).toString());
+        assertTrue(d.hidden());
+        assertTrue(d.hasDrivenBy());
+        XinfaSpec p = XinfaSpec.parse(BuiltinSpecs.template(BuiltinSpecs.PRECLASS, "正文")
+                .put(BuiltinSpecs.FIELD_TRIGGER_NOTE, "每次上课前").toString());
+        assertFalse(p.hidden());
+        assertFalse(p.hasDrivenBy());
+        assertEquals("每次上课前", p.triggerNote());
+        assertEquals("正文", p.body());
+    }
 }

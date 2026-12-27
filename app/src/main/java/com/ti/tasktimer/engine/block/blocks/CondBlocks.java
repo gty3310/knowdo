@@ -34,6 +34,11 @@ public final class CondBlocks {
                 .param(Param.minutes("minutes", "多久", "How long", 10, 1, 600, 1))
                 .output(Output.bool("ok", "成立", "holds"))
                 .stage("B2").build());
+        r.add(BlockDef.check("cond.timer_running")
+                .name("正在计时做事", "A task timer is running")
+                .say("正在计时做事", "A task timer is running")
+                .output(Output.bool("ok", "成立", "holds"))
+                .stage("B2").build()); // 设计 11.3：从 B4 提前到 B2，分神提醒并排对比要用
         r.add(BlockDef.check("cond.when")
                 .name("星期几和时段", "Days and hours")
                 .say("{days} {from} 到 {to}", "{days} {from} to {to}")

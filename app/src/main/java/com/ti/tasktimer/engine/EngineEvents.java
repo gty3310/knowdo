@@ -27,6 +27,8 @@ public final class EngineEvents {
     public static final String SCREEN_OFF = "screen_off";
     /** 亮屏。 */
     public static final String SCREEN_ON = "screen_on";
+    /** 日历缓存（云端 gcal）更新了，日历类触发要重排。 */
+    public static final String CALENDAR_SYNC = "calendar_sync";
     /** data.how 的取值之一：另一台设备开始 / 暂停 / 停止的计时，本机跟随。 */
     public static final String HOW_MIRROR = "mirror";
     /** 心法弹窗被收起（用户处理完或失效）。xinfa＝哪条心法，data.intent。 */

@@ -334,4 +334,30 @@ public class SpecValidatorTest {
         assertTrue(check(head + "{\"id\":\"w\",\"b\":\"cond.when\",\"p\":{\"from\":\"18:00\"}}]}")
                 .has(Code.BLOCK_RULE));
     }
+
+    /** 「聊完了」不是 AI 认可，不能直接当放行关口；中间审过理由才行（11.8）。 */
+    @Test public void chatOkIsNotAGate() throws Exception {
+        BlockRegistry r = new BlockRegistry();
+        r.add(BlockDef.trigger("trigger.daily").name("每天", "Daily").build());
+        r.add(BlockDef.waiting("ui.chat", BlockDef.Category.UI).name("聊天", "Chat").prompt("", 800)
+                .output(Output.bool("ok", "聊完了", "finished")).effect(BlockDef.Effect.SHOW).build());
+        r.add(BlockDef.waiting("ui.reason", BlockDef.Category.UI).name("理由", "Reason")
+                .output(Output.text("text", "理由", "reason")).effect(BlockDef.Effect.SHOW).build());
+        r.add(BlockDef.waiting("ai.review_reason", BlockDef.Category.AI).name("审", "Review").prompt("", 800)
+                .needs("ui.reason").output(Output.bool("ok", "过关", "passed")).build());
+        r.add(BlockDef.flow("flow.if").name("如果", "If").build());
+        r.add(BlockDef.action("act.grant", BlockDef.Category.APPS).name("放行", "Grant")
+                .effect(BlockDef.Effect.RELAX).build());
+        SpecValidator v = new SpecValidator(r, APP);
+        String head = "{\"v\":1,\"id\":\"x\",\"name\":\"x\",\"mode\":\"live\","
+                + "\"triggers\":[{\"id\":\"t\",\"b\":\"trigger.daily\"}],\"steps\":["
+                + "{\"id\":\"r\",\"b\":\"ui.reason\"},{\"id\":\"c\",\"b\":\"ui.chat\"},"
+                + "{\"id\":\"i\",\"b\":\"flow.if\",\"when\":{\"ref\":\"c.ok\",\"op\":\"==\",\"value\":true},"
+                + "\"then\":[";
+        assertTrue(v.validate(XinfaSpec.parse(head + "{\"id\":\"g\",\"b\":\"act.grant\"}]}]}"))
+                .has(Code.CHAT_NOT_A_GATE));
+        SpecValidator.Result ok = v.validate(XinfaSpec.parse(head
+                + "{\"id\":\"a\",\"b\":\"ai.review_reason\"},{\"id\":\"g\",\"b\":\"act.grant\"}]}]}"));
+        assertTrue(ok.issues.toString(), ok.ok());
+    }
 }

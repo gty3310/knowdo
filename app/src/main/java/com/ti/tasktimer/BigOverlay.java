@@ -38,6 +38,8 @@ public final class BigOverlay {
     public static final String KEY_THANKS = "thanks";
     public static final String KEY_GUARD = "guard";
     public static final String KEY_PATROL = "patrol";
+    /** 心法积木的通用弹窗（XINFA-BLOCKS 11.5）。同一时刻只有一张：仲裁层一次只放行一张卡。 */
+    public static final String KEY_XINFA = "xinfa";
 
     public static final int PRI_CHECK = 40;
     public static final int PRI_ALARM = 35;
@@ -53,6 +55,8 @@ public final class BigOverlay {
     // 后台分神巡查提醒：比空档催促低（催促是「没事做」的主动拉人，巡查只是
     // 提醒一句），比致谢高；不抢守卫问询/检查页/盖屏这些必须先答的页
     public static final int PRI_PATROL = 15;
+    // 心法积木弹窗：与巡查提醒同级（设计 11.5）；以后带限制的积木另用盖屏那一档
+    public static final int PRI_XINFA = 15;
 
     public interface Content {
         /** 每次出窗时现建内容视图（壳负责装入通用内容盒并撑满）。 */
@@ -314,6 +318,33 @@ public final class BigOverlay {
 
     public static void dismissPatrol(Context c) {
         if (isWanted(KEY_PATROL)) dismiss(c, KEY_PATROL);
+    }
+
+    private static XinfaCardContent sXinfa;
+
+    /**
+     * 心法积木弹窗（BlockSurface 在主线程调）。壳自己排队：锁屏、本应用页面在前台、更高优先级的窗在显时
+     * 先等着，能出时由 poll 出窗。同一张卡（同一内容对象）重复请求不重建。
+     */
+    public static void requestXinfa(Context c, XinfaCardContent content) {
+        if (content == null) return;
+        if (sXinfa == content && isWanted(KEY_XINFA)) return;
+        sXinfa = content;
+        request(c, KEY_XINFA, PRI_XINFA, content);
+    }
+
+    /** 卡片状态变了（聊天来了新消息）：在显的就按新状态重建视图。 */
+    public static void requestXinfaRefresh(Context c, XinfaCardContent content) {
+        if (content == null || sXinfa != content) return;
+        request(c, KEY_XINFA, PRI_XINFA, content);
+    }
+
+    /** 收掉某个意图的那张卡；在显的不是它就不动。 */
+    public static void dismissXinfa(Context c, String intentId) {
+        if (sXinfa != null && sXinfa.intentId.equals(intentId) && isWanted(KEY_XINFA)) {
+            dismiss(c, KEY_XINFA);
+        }
+        if (sXinfa != null && sXinfa.intentId.equals(intentId)) sXinfa = null;
     }
 
     // ---------------- 每秒节拍（FloatService 调） ----------------

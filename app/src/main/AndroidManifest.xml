@@ -193,6 +193,15 @@
             android:windowSoftInputMode="adjustResize" />
 
         <!-- 全屏检查页：压锁屏显示、点亮屏幕、独立任务、不进最近任务 -->
+        <!-- 心法积木的通用弹窗：悬浮窗用不了时的降级页（XINFA-BLOCKS 11.5） -->
+        <activity
+            android:name=".XinfaCardActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
         <activity
             android:name=".CheckActivity"
             android:exported="false"
