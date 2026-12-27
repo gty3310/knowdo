@@ -264,6 +264,7 @@ public class TimerService extends Service {
                 TimerState.setPaused(this, remain);
                 saved = true;
                 TimerState.logEvent(this, "已暂停：" + TimerState.taskTitle(this) + "，剩余 " + (remain / 1000) + " 秒");
+                com.ti.tasktimer.engine.Engine.taskEvent(this, com.ti.tasktimer.engine.EngineEvents.TASK_PAUSE, TimerState.taskId(this), null);
             }
             if (saved && ACTION_PAUSE_REMIND.equals(action)) {
                 long delay = intent.getLongExtra(EXTRA_DELAY_MS, 0);
@@ -293,6 +294,9 @@ public class TimerService extends Service {
             return START_NOT_STICKY;
         }
         if (ACTION_STOP.equals(action)) {
+            if (TimerState.isRunning(this)) {
+                com.ti.tasktimer.engine.Engine.taskEvent(this, com.ti.tasktimer.engine.EngineEvents.TASK_STOP, TimerState.taskId(this), null);
+            }
             if (TimerState.isOpen(this)) OpenWatch.onTaskEnded(this, "stop");
             TimerState.logEvent(this, "计时已停止/完成");
             SessionLog.close(this);
@@ -331,6 +335,7 @@ public class TimerService extends Service {
                     OpenWatch.onTaskStarted(this, st0);
                     GuardGate.onTaskStarted(this, st0, "不定型开始");
                     TimerState.logEvent(this, "开始计时（不定型）：" + st0.title);
+                    com.ti.tasktimer.engine.Engine.taskEvent(this, com.ti.tasktimer.engine.EngineEvents.TASK_START, sid0, "open");
                     SbTimerSync.onLocalTimerChanged(this);
                 }
             } else if (st0 != null && ExtendLedger.remainingSec(this, st0) <= 0) {
@@ -410,6 +415,7 @@ public class TimerService extends Service {
                 OpenWatch.onTaskStarted(this, ot);
                 GuardGate.onTaskStarted(this, ot, "不定型继续");
                 TimerState.logEvent(this, "继续计时（不定型）：" + ptitle);
+                com.ti.tasktimer.engine.Engine.taskEvent(this, com.ti.tasktimer.engine.EngineEvents.TASK_RESUME, pid, "open");
                 SbTimerSync.onLocalTimerChanged(this);
                 openResumed = true;
             }
@@ -428,6 +434,8 @@ public class TimerService extends Service {
             TimerState.setSubSnapshot(this, rt != null ? rt.subtasks : null);
             GuardGate.onTaskStarted(this, rt, "继续");
             TimerState.logEvent(this, "继续计时：" + TimerState.taskTitle(this));
+            com.ti.tasktimer.engine.Engine.taskEvent(this, com.ti.tasktimer.engine.EngineEvents.TASK_RESUME,
+                    intent.getStringExtra(EXTRA_TASK_ID), "resume");
             SbTimerSync.onLocalTimerChanged(this);
             // 软件名单（v1.26.0）：继续的任务若还没有名单，借这次开始补发一次请求；
             // 免监测任务不需要名单，跳过省一次云端信箱往返（issue #27）
@@ -480,6 +488,7 @@ public class TimerService extends Service {
             } else {
                 TimerState.logEvent(this, "开始计时：" + TimerState.taskTitle(this) + "（" + total + " 秒）");
             }
+            com.ti.tasktimer.engine.Engine.taskEvent(this, com.ti.tasktimer.engine.EngineEvents.TASK_START, sid, deducted ? "deduct" : "start");
             SbTimerSync.onLocalTimerChanged(this);
             // 排超提醒（v1.93.0）：从另一个在跑任务直接切换过来、且今天已排超时，
             // 切换办妥后弹安排今日任务页（同任务重开、首次开始都不触发）
@@ -921,6 +930,7 @@ public class TimerService extends Service {
             if (t != null && !ExtendLedger.quota(c, t).hasLeft()) hard = true;
         }
         TimerState.markEndFired(c);
+        com.ti.tasktimer.engine.Engine.taskEvent(c, com.ti.tasktimer.engine.EngineEvents.TASK_DUE, TimerState.taskId(c), hard ? "hard" : "ask");
         if (hard) {
             SessionLog.closeAt(c, TimerState.endAt(c));
             TimerState.markHardStop(c);

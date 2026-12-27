@@ -41,6 +41,7 @@ public class FloatService extends Service {
     private final BroadcastReceiver userPresentReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             GuardDispatch.onUserPresent(c);
+            com.ti.tasktimer.engine.Engine.event(c, com.ti.tasktimer.engine.EngineEvents.UNLOCK, null, null);
         }
     };
 

@@ -19,7 +19,8 @@ public final class Ledger {
 
     public static final int KEEP_DAYS = 30;
     private static final String DB = "xinfa_engine.db";
-    private static final int VERSION = 1;
+    /** 1：events；2：加心法积木的表（BlockSchema，XINFA-BLOCKS 5.1），events 不动。 */
+    static final int VERSION = 2;
 
     private final Context app;
     private final Helper helper;
@@ -104,11 +105,26 @@ public final class Ledger {
                     + "data TEXT)");
             db.execSQL("CREATE INDEX idx_events_day_type ON events(day, type)");
             db.execSQL("CREATE INDEX idx_events_ts ON events(ts)");
+            createBlockTables(db);
         }
 
         @Override
         public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
-            // v1 起步；后续版本在此按版本号逐级加表（vars、notes、specs），不删旧数据
+            // 按版本号逐级加表，不删、不改旧数据（events 原样保留）
+            if (oldV < 2) createBlockTables(db);
+        }
+
+        /**
+         * 装了新版又退回旧版、再升回来时：库里已有的表和数据一概不动。
+         * 新表都是 IF NOT EXISTS，之后再走 onUpgrade 也不会出错。
+         */
+        @Override
+        public void onDowngrade(SQLiteDatabase db, int oldV, int newV) {
+            // 故意不做事：不删表、不丢数据
+        }
+
+        private static void createBlockTables(SQLiteDatabase db) {
+            for (String sql : com.ti.tasktimer.engine.block.BlockSchema.V2) db.execSQL(sql);
         }
     }
 }
