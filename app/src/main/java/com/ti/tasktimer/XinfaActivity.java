@@ -222,13 +222,13 @@ public class XinfaActivity extends Activity {
                             });
                     return;
                 }
-                if (bedtime && !checked && Xinfa.isOn(XinfaActivity.this, it)) {
-                    // 记下关掉那一刻的规则文字，再打开时比一比数字有没有变
-                    getSharedPreferences("xinfa_prefs", MODE_PRIVATE).edit()
-                            .putString(BED_SNAPSHOT, Xinfa.trigger(XinfaActivity.this, it)).apply();
+                if (bedtime && !checked) {
+                    // 记下关掉那一刻的规则文字，再打开时比一比数字有没有变（逃生口也走这里）
+                    BedtimeLock.switchOff(XinfaActivity.this);
+                } else {
+                    if (bedtime && checked) clearBedSnapshot();
+                    Xinfa.setOn(XinfaActivity.this, it, checked);
                 }
-                if (bedtime && checked) clearBedSnapshot();
-                Xinfa.setOn(XinfaActivity.this, it, checked);
                 if (checked && bedtime && !AppClass.autoDone(XinfaActivity.this)) {
                     // 第一次打开会盖住软件的心法：先自动分好类，用户随后可在分类页改
                     toast(Strings.appClassAutoRunning());
@@ -331,7 +331,7 @@ public class XinfaActivity extends Activity {
     // ---------------- 三条旧心法：旋钮、文字、试一下、过门（XINFA-BLOCKS 11.9–11.10） ----------------
 
     /** 到点睡觉关掉那一刻的「触发时机」文字（关着时改数字再打开要过门）。 */
-    private static final String BED_SNAPSHOT = "bed_gate_snapshot";
+    private static final String BED_SNAPSHOT = BedtimeLock.SNAPSHOT_KEY;
 
     private boolean bedNumbersChangedWhileOff(Xinfa.Item it) {
         String snap = getSharedPreferences("xinfa_prefs", MODE_PRIVATE).getString(BED_SNAPSHOT, null);
