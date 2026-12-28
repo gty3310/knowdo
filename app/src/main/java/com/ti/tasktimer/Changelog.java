@@ -36,6 +36,23 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e23110 = new Entry("v2.31.1", "2026-12-28");
+        e23110.add(new Group(s("修复", "Fixed"),
+                s("同步大幅省流量：以前每 30 秒把全部数据整份拉一遍，一天约 1.5GB，超了 Supabase 免费额度被限过一次；现在改动靠实时推送到达，推送连着时每 15 分钟补查一次、断开时每 3 分钟；任务只拉改过的、设置那一行没变就不重下，每天整份核对一次；写回云端不再整行回传，同步也不再反复重推同一批任务。合并规则不变",
+                  "Sync uses far less traffic: the app used to pull everything in full every 30 seconds (about 1.5GB a day, which once blew the Supabase free quota). Changes now arrive by realtime push, with a catch-up check every 15 minutes while connected and every 3 minutes while disconnected; only changed tasks are pulled, an unchanged settings row is not re-downloaded, a full check runs once a day, writes no longer send whole rows back, and the same batch is no longer re-pushed again and again. Merge rules are unchanged"),
+                s("心法积木五处修补：一次运行弹两张卡时第二张能排上；「持续多久」满点那刻会触发；弹过聊天框后放松类积木都要先审理由；晚间收束在 22:00 到 22:15 之间打开开关不再立刻补弹、卡上「明天」对得上；到点睡觉「先关、改数字、再打开」要先过门，锁没锁以点下去那一刻为准",
+                  "Five Xinfa block fixes: when one run pops two cards the second one queues properly; a duration-based block fires at the exact moment it fills up; after a chat card has popped, relaxation blocks must pass the reason review first; switching on Evening wrap-up between 22:00 and 22:15 no longer fires it immediately and the card's tomorrow matches; Bedtime's close-change-reopen path now passes the gate, and whether it is locked is judged at the moment of the tap")));
+        e23110.add(new Group(s("说明", "Notes"),
+                s("装上 2.30.0 或之后的版本后不要退回 v2.29 或更早版本",
+                  "After installing 2.30.0 or later, do not go back to v2.29 or earlier"),
+                s("常驻通知文字改为「Supabase 实时同步中：云端推送 + 定时对账」",
+                  "The persistent notification now reads: Supabase realtime sync - cloud push plus scheduled reconciliation")));
+        e23110.why = s("旧版同步太费流量、一天约 1.5GB 还被限过一次；心法积木的五处修补是设计复查时提出来的，赶在第 4 步之前补齐",
+                "The old sync burned about 1.5GB a day and was throttled once; the five Xinfa fixes came out of the design review and are landed before step 4");
+        e23110.tryIt = s("在手机上改一个任务（比如勾完成），看另一端或云端几秒内能不能看到；断网改两个任务，联网后 3 分钟内应都同步上云；今晚 22:00 到 22:15 之间去打开晚间收束开关，应不马上弹、卡上写「明天 22:00」；到点睡觉开着时先关掉、改「最多再推」、保存、再打开，应要先写理由。记住：装上 2.30.0 或之后的版本后不要退回 v2.29 或更早版本",
+                "Change a task on the phone (tick it done) and check the other end or the cloud sees it within seconds; edit two tasks offline and both should sync within 3 minutes of reconnecting. Between 22:00 and 22:15 tonight, switch on Evening wrap-up: it should not pop immediately and the card should say tomorrow 22:00. With Bedtime on, switch it off, change Max push, save and switch it back on: a reason should be required first. Remember: after installing 2.30.0 or later, do not go back to v2.29 or earlier");
+        out.add(e23110);
+
         Entry e23100 = new Entry("v2.31.0", "2026-12-28");
         e23100.add(new Group(s("新增", "Added"),
                 s("课前自勉和晚间收束真的会自己弹了：在心法页打开后，课前自勉会在日历里标题带「张老师」的课开始前 10 分钟弹出全屏大窗；晚间收束每天 22:00 弹聊天框，最多聊 3 个来回，还有「今晚不聊」可以收尾",
