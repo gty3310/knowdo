@@ -1,0 +1,13 @@
+{
+  "groups": [
+    {
+      "cat_zh": "修复",
+      "cat_en": "Fixed",
+      "items": [{ "zh": "到点提醒不再弹两次", "en": "The end-of-task reminder no longer pops twice" }]
+    }
+  ],
+  "why": { "zh": "提醒弹两次很打扰", "en": "A double reminder is disruptive" },
+  "try": { "zh": "建一个 1 分钟的任务，看到点是不是只弹一次", "en": "Create a 1 minute task and check the reminder pops once" },
+  "readme_feature": "- **Single end reminder (v2.31.2)** — the end-of-task reminder pops once.",
+  "update_note": "修复到点提醒弹两次"
+}
