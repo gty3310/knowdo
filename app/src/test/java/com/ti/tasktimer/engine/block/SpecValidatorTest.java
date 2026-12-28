@@ -393,5 +393,24 @@ public class SpecValidatorTest {
         SpecValidator.Result ok = v.validate(XinfaSpec.parse(head
                 + "{\"id\":\"a\",\"b\":\"ai.review_reason\"},{\"id\":\"g\",\"b\":\"act.grant\"}]}]}"));
         assertTrue(ok.issues.toString(), ok.ok());
+
+        // 放行不在「如果」里、也不看聊天结果：前面有聊天，照样要审理由（复查 c）
+        String flat = "{\"v\":1,\"id\":\"x\",\"name\":\"x\",\"mode\":\"live\","
+                + "\"triggers\":[{\"id\":\"t\",\"b\":\"trigger.daily\"}],\"steps\":["
+                + "{\"id\":\"r\",\"b\":\"ui.reason\"},{\"id\":\"c\",\"b\":\"ui.chat\"},";
+        assertTrue(v.validate(XinfaSpec.parse(flat + "{\"id\":\"g\",\"b\":\"act.grant\"}]}"))
+                .has(Code.CHAT_NOT_A_GATE));
+        assertTrue(v.validate(XinfaSpec.parse(flat + "{\"id\":\"i\",\"b\":\"flow.if\","
+                + "\"when\":{\"ref\":\"r.text\",\"op\":\"!=\",\"value\":\"\"},"
+                + "\"then\":[{\"id\":\"g\",\"b\":\"act.grant\"}]}]}")).has(Code.CHAT_NOT_A_GATE));
+        // 审过一次：后面的放行可以
+        SpecValidator.Result after = v.validate(XinfaSpec.parse(flat
+                + "{\"id\":\"a\",\"b\":\"ai.review_reason\"},{\"id\":\"g\",\"b\":\"act.grant\"}]}"));
+        assertTrue(after.issues.toString(), after.ok());
+        // 只在一个分支里审了：分支之后的放行仍不行
+        assertTrue(v.validate(XinfaSpec.parse(flat + "{\"id\":\"i\",\"b\":\"flow.if\","
+                + "\"when\":{\"ref\":\"r.text\",\"op\":\"!=\",\"value\":\"\"},"
+                + "\"then\":[{\"id\":\"a\",\"b\":\"ai.review_reason\"}]},"
+                + "{\"id\":\"g\",\"b\":\"act.grant\"}]}")).has(Code.CHAT_NOT_A_GATE));
     }
 }

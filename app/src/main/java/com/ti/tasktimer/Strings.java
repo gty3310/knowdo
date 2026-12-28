@@ -763,6 +763,7 @@ public final class Strings {
     public static String xinfaKnobRange(String lo, String hi) { return s("只能选 " + lo + " 到 " + hi, "Pick between " + lo + " and " + hi); }
     public static String xinfaBedNumbersGateHint() { return s("为什么要改这个时间", "Why change this time"); }
     public static String xinfaBedNumbersGateCancel() { return s("不改了", "Keep it"); }
+    public static String xinfaBedReopenGateTitle() { return s("关着时改了时间，现在打开？", "Times changed while off. Turn it on?"); }
     public static String xinfaNextPopTomorrow(String hhmm) { return s("明天 " + hhmm + " 会弹", "Pops tomorrow at " + hhmm); }
     public static String xinfaNoClassToday(String title) {
         return s("今天的日历里没有标题含「" + title + "」的课", "No class titled \"" + title + "\" in today's calendar");

@@ -206,6 +206,28 @@ public class XinfaActivity extends Activity {
                     showEscape(it);
                     return;
                 }
+                if (bedtime && checked && bedNumbersChangedWhileOff(it)) {
+                    // 关着时改了数字再打开＝绕过改数字那道门（复查）：先恢复关着，过了门才打开
+                    v.setChecked(false);
+                    BedtimeRules was = BedtimeRules.parse(getSharedPreferences("xinfa_prefs", MODE_PRIVATE)
+                            .getString(BED_SNAPSHOT, ""));
+                    BedtimeRules now = BedtimeRules.parse(Xinfa.trigger(XinfaActivity.this, it));
+                    XinfaGate.ask(XinfaActivity.this, it.id, Strings.xinfaBedReopenGateTitle(),
+                            Strings.xinfaBedNumbersGateAction(was.summary(), now.summary()),
+                            Strings.xinfaBedNumbersGateHint(), Strings.xinfaBedNumbersGateCancel(),
+                            (r, how) -> {
+                                clearBedSnapshot();
+                                Xinfa.setOn(XinfaActivity.this, it, true);
+                                showDetail(it);
+                            });
+                    return;
+                }
+                if (bedtime && !checked && Xinfa.isOn(XinfaActivity.this, it)) {
+                    // 记下关掉那一刻的规则文字，再打开时比一比数字有没有变
+                    getSharedPreferences("xinfa_prefs", MODE_PRIVATE).edit()
+                            .putString(BED_SNAPSHOT, Xinfa.trigger(XinfaActivity.this, it)).apply();
+                }
+                if (bedtime && checked) clearBedSnapshot();
                 Xinfa.setOn(XinfaActivity.this, it, checked);
                 if (checked && bedtime && !AppClass.autoDone(XinfaActivity.this)) {
                     // 第一次打开会盖住软件的心法：先自动分好类，用户随后可在分类页改
@@ -307,6 +329,21 @@ public class XinfaActivity extends Activity {
     }
 
     // ---------------- 三条旧心法：旋钮、文字、试一下、过门（XINFA-BLOCKS 11.9–11.10） ----------------
+
+    /** 到点睡觉关掉那一刻的「触发时机」文字（关着时改数字再打开要过门）。 */
+    private static final String BED_SNAPSHOT = "bed_gate_snapshot";
+
+    private boolean bedNumbersChangedWhileOff(Xinfa.Item it) {
+        String snap = getSharedPreferences("xinfa_prefs", MODE_PRIVATE).getString(BED_SNAPSHOT, null);
+        if (snap == null) return false; // 从来没开过，或开着时关的不是用户（第一次打开不过门）
+        BedtimeRules a = BedtimeRules.parse(snap);
+        BedtimeRules b = BedtimeRules.parse(Xinfa.trigger(this, it));
+        return a.askMin != b.askMin || a.maxDelayMin != b.maxDelayMin || a.unlockMin != b.unlockMin;
+    }
+
+    private void clearBedSnapshot() {
+        getSharedPreferences("xinfa_prefs", MODE_PRIVATE).edit().remove(BED_SNAPSHOT).apply();
+    }
 
     private static boolean isLegacy(String id) {
         return BedtimeLock.XINFA_ID.equals(id) || WechatVideoWatch.XINFA_ID.equals(id) || "distract".equals(id);
