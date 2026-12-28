@@ -2,7 +2,7 @@
 
 > 本教程由助理 Muse 编写，供接手知行开发的 AI（Claude / Gemini / Grok 等）照着做。
 > 仓库：github.com/gty3310/knowdo（安卓 App，包名 com.ti.tasktimer）。
-> 动手前必读：仓内 `AGENTS.md`（协作规矩与红线）、`docs/PITFALLS.md`（习惯性错误清单）、`CHANGELOG.md` 最新一版条目。本教程与 AGENTS.md 冲突时以 AGENTS.md 为准。
+> 动手前必读：仓内 `AGENTS.md`（协作规矩与红线）、`docs/PITFALLS.md`（习惯性错误清单）、最新一版更新日志（读法见 AGENTS.md）。本教程与 AGENTS.md 冲突时以 AGENTS.md 为准。
 
 ---
 
@@ -76,7 +76,7 @@ gh workflow run gemini-design.yml --repo gty3310/knowdo -f issues="30"
 ### 流水线（按顺序，一步不落）
 
 1. **合入 main**：feature 分支复核通过后 fast-forward 合入 main（合前亲自查全量 diff 对照 issue 要求与红线六文件零 diff）。
-2. **R 提交（Release）**：改版本号（`app/build.gradle` 的 versionName/versionCode）＋ `Changelog.java` 本版条目（改了什么＋怎么试＋为什么改，与 CHANGELOG.md 同源），单独提交。
+2. **R 提交（Release）**：改版本号（`app/build.gradle` 的 versionName/versionCode）＋ `Changelog.java` 本版条目（改了什么＋怎么试＋为什么改，与 `changelog.d/` 里的记录同源），单独提交。
 3. **构建**：
    ```bash
    cd <仓库> && ./build-gradle.sh   # Gradle 8.7 + JDK 17，必须 --no-daemon（脚本已处理）
@@ -88,7 +88,7 @@ gh workflow run gemini-design.yml --repo gty3310/knowdo -f issues="30"
    ~/workspace/knowdo-release/verify_apk.sh <apk路径> <期望提交短hash> <versionName> <versionCode>
    ```
    校验包内版本号、签名指纹、更新令牌（令牌缺失或不对直接 FAIL，禁止发布）。
-6. **D 提交（Docs）**：`CHANGELOG.md` 追加本版条目（标题带 ISO 日期、按 新增/改进/修复/移除 分类、记发布提交短 hash）＋ README 更新为最新版全文，单独提交。
+6. **D 提交（Docs）**：用 towncrier 把 `changelog.d/` 汇编进 `CHANGELOG.md`（命令见 `changelog.d/README.md`）＋ README 更新为最新版全文，单独提交。
 7. **打标签**：`git tag v<versionName>` 指向发布提交，推送 main 与 tag。
 8. **Drive 换版**：把 APK 上传到 Google Drive 固定文件（fileId `1QSowWzwI1tRZLhPYtpwqA2GPpknPDCUc`，同 id 换版不换链接），上传后**回读校验**大小与 md5 与本地包一致。
 9. **Gitee 发布**：

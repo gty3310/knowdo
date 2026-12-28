@@ -1,6 +1,6 @@
 # AGENTS.md — 给所有在本仓库写代码的 Coding Agent
 
-本文件是知行 KnowDo 安卓仓库的协作规矩。任何 agent（Grok、Claude、Manus、Replit、Claude Code 或其他）动手前必须先读完本文件、`CHANGELOG.md` 的最新一版条目与 `docs/PITFALLS.md`（本仓习惯性错误清单），再开始工作。规矩与你的默认习惯冲突时，以本文件为准；本文件没写清、又涉及口径取舍的，停下来问，不要自行决定。
+本文件是知行 KnowDo 安卓仓库的协作规矩。任何 agent（Grok、Claude、Manus、Replit、Claude Code 或其他）动手前必须先读完本文件、最新一版更新日志与 `docs/PITFALLS.md`（本仓习惯性错误清单），再开始工作。规矩与你的默认习惯冲突时，以本文件为准；本文件没写清、又涉及口径取舍的，停下来问，不要自行决定。
 
 ## 项目定位
 
@@ -12,12 +12,60 @@
 - 分层：TaskStore（数据）/ SbSync 等同步层 / TimerService（计时）/ UI。数据格式跨实现保持稳定，不要随意改字段名与形状。
 - 姊妹项目：Mac 版在 github.com/gty3310/knowdo-mac，两端共用同一账号、同一份任务与同一台逻辑计时器；改数据契约前先想 Mac 端会不会被打坏。
 
+## 按需阅读（用到才读）
+
+| 什么时候 | 读什么 |
+|---|---|
+| 改界面、用户可见文字，或出设计稿 | `docs/UI-RULES.md` |
+| 打包、发版、签收 | `docs/PACKAGING-FOR-AGENTS.md` |
+| 立 issue、走设计先行 | `docs/AI-AGENT-HOWTO.md` |
+| 改心法积木 | `docs/XINFA-BLOCKS.zh.md`（很长，只读相关节） |
+
+**更新日志很大（约 640KB），不要整份读**。只读最新一版：`awk '/^## \[/{n++} n==2{exit} n' CHANGELOG.md`；还没发版的改动在 `changelog.d/`。
+
+## 代码地图
+
+路径相对 `app/src/main/java/com/ti/tasktimer/`。大文件（`MainActivity`、`ZhiPage` 约 4 千行）先 grep 再读片段；每个类头部有中文说明。
+
+| 功能 | 主要文件 |
+|---|---|
+| 主界面、任务表（行页） | `MainActivity`、`TaskEditSheet`、`ActDoc`、`Subtask*` |
+| 任务数据 | `TaskItem`、`TaskStore` |
+| 今天页、今日安排 | `TodayPage`、`TodayScope`、`TodayPlanActivity`、`DayAvail`、`DayAccount` |
+| 日历、自动排程 | `CalendarPanel`、`LocalAutoScheduler`、`AiReschedule` |
+| 知页、日记、双链、照片 | `ZhiPage`、`Diary*`、`Wiki*`、`ZhiPhoto*`、`Photo*` |
+| 合一页、习惯、走势 | `ZhixingPage`、`ZhixingCalc`、`Habit*`、`Weekly*`、`TrendActivity`、`ScoreDaily` |
+| 晨间页 | `Morning*` |
+| 聊天 | `ChatPanel`、`ChatClient`、`ChatStore`、`ChatSessions`、`BottomChatBar`、`dynui/`、云端函数 `supabase/functions/task-agent` |
+| 离线意图 | `Intent*`、`*IntentEngine`、`LlamaNative`、`app/src/main/cpp/` |
+| 计时、到点提醒、闹钟 | `TimerService`、`TimerState`、`AlertHelper`、`CheckActivity`、`CheckOverlay`、`TaskAlarm*`、`StartRemind*` |
+| 暂停、叫回、加时 | `Pause*`、`Resume*`、`Extend*`、`MotiveGate*`、`End*` |
+| 空档催促、下一个任务 | `Idle*`、`NextTaskActivity`、`FindNext*` |
+| 悬浮窗、大窗 | `FloatingWindow`、`Float*`、`BigOverlay`、`*Overlay` |
+| 屏幕守卫、分神处置 | `Guard*`、`*Analyzer`、`SemanticJudge`、`VerdictEngine`、`KnowDoAccessibilityService`、`Block*`、`BgPatrol*`、`Accountability*` |
+| 心法与心法积木 | `Xinfa*`、`Bedtime*`、`WechatVideoWatch`、`OneVideoRules`、`engine/`（引擎）、`engine/block/`（积木） |
+| 云同步 | `SbSync`、`SbTimerSync`、`SbMapper`、`Supa*`、`Sync*`、`UserStateCache` |
+| 健康、睡眠 | `Health*`、`SleepRetry`、`HealthConnectBridge.kt`（唯一的 Kotlin 文件） |
+| 设置、权限、模型下载 | `SettingsActivity`、`PermActivity`、`Model*` |
+| 应用内更新、更新日志弹框 | `AppUpdate`、`UpdateDownloadService`、`WhatsNew`、`Changelog`（只加条目，不必通读） |
+| 文案、主题 | `Strings`、`Ui` |
+
+单测在 `app/src/test/java/com/ti/tasktimer/`。
+
+## 提交前验证
+
+`bash tools/verify.sh`（编译＋单测，和 CI 同一条命令；需要 JDK 17、Gradle 8.7、Android SDK 34，Gradle 不在 PATH 时用 `GRADLE=/路径/gradle`）。跑不了本地就开 PR 看 CI `Android Build Check`（改到 `app/` 或 Gradle 配置时自动跑），交付里写明「本地未跑」。
+
 ## 多 Agent 协作规矩
 
-- 本仓库由多个外部 coding agent 协作开发（Grok、Claude、Manus、Replit 等都可能来提交），Jarvis 是统一的发版与终审角色，用户是最终裁决者。
-- 动手前：先读完本文件与 `CHANGELOG.md` 最新版条目，确认你要做的事没有和已发布版本冲突、没有重复造轮子。
-- 你只做 feature 提交：提交信息用英文，前缀 `feat:` / `fix:` / `docs:`（范围可加括号，如 `feat(today): ...`）。**不升版本号、不打标签、不发布**——发版（升版、构建、校验、Gitee 分片、Drive 换版、更新信号）由 Jarvis 统一做。
-- 不碰红线文件与口径（见下一节）。有疑问时停下来，把问题写清在提交说明或仓库 issue 里，等 Jarvis / 用户裁决，不要自行改口径、不要绕过去。
+- 本仓库由多个外部 coding agent 协作开发（Grok、Claude、Manus、Replit 等都可能来提交），用户是最终裁决者。现行分工：
+  - Claude（Claude Duet / Claude Code）：写代码、做设计与设计复查。
+  - Jarvis（即 Muse）：默认打包人（合并、发版）和默认签收人。这两个角色用户定了 Muse、Claude Duet、Claude Code 都可担任，清单见 Agent Guild 仓 `docs/knowdo/release-roles-and-signoff.md`，每次派活写清谁担哪角。
+  - **合并进 main 前要用户点头**。
+- 动手前：先读完本文件与最新版更新日志，确认你要做的事没有和已发布版本冲突、没有重复造轮子。
+- 你只做 feature 提交：提交信息用英文，前缀 `feat:` / `fix:` / `docs:`（范围可加括号，如 `feat(today): ...`）。**不升版本号、不打标签、不发布**——发版（升版、构建、校验、Gitee 分片、Drive 换版、更新信号）由打包人做。
+- 给用户看得到的改动，在 `changelog.d/` 加一个小文件（`<PR 号>.fixed.md` 之类，见该目录 README），不要改 `CHANGELOG.md`。
+- 不碰红线文件与口径（见下一节）。有疑问时停下来，把问题写清在提交说明或仓库 issue 里，等签收人 / 用户裁决，不要自行改口径、不要绕过去。
 - 每个提交的说明里写清四件事：改了什么、为什么改、验过什么（怎么验的）、没验什么。没有验证就如实写「未验」，不要用「应该没问题」代替。
 - 提交只按文件名纳入（`git add <file> ...`），**禁止 `git add -A`**；绝不提交密钥、令牌、真实数据（见隐私红线）。
 - 同一时间只允许一个 agent 改同一个文件 / 页面；彼此耦合的改动排队顺序做，不要并行硬改同一区域。开始改一个大文件前，先看最近提交，确认没人在同一区域工作。
@@ -54,23 +102,6 @@
 - `resources_token.txt`（自更新 / 模型下载共用的 Gitee 只读令牌）与 `supabase_public_key.txt` 都是本地未跟踪的构建期文件：可以读取用于构建，绝不提交、绝不在日志或报告里回显其内容。
 - service_role 密钥、部署令牌只存在于作者侧的安全存储，永不进 App、永不进仓库；App 内只允许 Supabase publishable key。
 - 软件 UI 与用户可见文案里不得出现「Muse」字样（内置 AI 对外只称「AI」或作者个人的 AI 助手）；代码标识符不受此限。
-
-## UI 规矩
-
-- 风格：东方极简、宁静——大量留白、元素极少、字大而疏、低饱和、至多一个点缀色；不是西方现代产品式极简。
-- 三基色：米白 `#F7F3EC`（底）、墨青黑 `#1F2F2A`（主）、朱砂红 `#D94B3A`（唯一点缀）。Logo 是未闭合的墨笔圆环＋缺口处朱砂红点，不要另画。
-- 文案精简、少字数，**不用句号收尾**（说明性长文案与用户逐字指定的文案除外）；守卫类页面文字尤其极简，不解释功能。
-- 新控件尺寸跟同页表单里的既有按钮一致，不做又大又抢眼的异形控件。
-- 文案集中在 `Strings.java`（中英两套），不要把用户可见字符串散写进各个 Activity。
-- 底部五签顺序固定：今天 / 行 / 知 / 合一 / 聊聊；引用页签一律用命名常量（TAB_TODAY 等），不要写死索引数字。
-
-## 发版规矩（了解即可，实际发版由 Jarvis 执行）
-
-- 每个主要 feature 单独一个版本，不攒大版；版本号语义化，versionCode 递增。
-- 每版必备：`CHANGELOG.md` 条目（标题带 ISO 日期，条目按 新增／改进／修复／移除 分类，记发布提交短 hash 与 compare 链接）＋ README 只保留最近 3 版全文＋标注标签（tag ＝版本号，指向发布提交）。
-- App 内更新日志弹框：新版首次打开弹出，含改了什么、试用路径、为什么改；设置 / 帮助里留常设入口。
-- 构建前跑 `verify_apk.sh`（在发版工具目录 `~/workspace/knowdo-release/`），其中更新令牌硬检查不通过禁止发布。
-- 修 bug 的版本必须在 Android 模拟器里实际装上跑一遍验证（能先复现原 bug 更好）；模拟器跑不起来时，在交付报告里如实标注「未实跑」，不许拿代码推理冒充验证。普通功能版走代码 / diff 复核＋编译与包身份校验＋四通道回读。
 
 ## 工作方式
 

@@ -40,7 +40,7 @@
 以下以 versionName=X.Y.Z、versionCode=N 为例。
 
 1. **合入 main**：feature 分支经复核（diff 对照 issue 要求、红线六文件零 diff）后 fast-forward 合入 main 并推送。
-2. **R 提交（Release）**：改 `app/build.gradle` 的 versionName/versionCode；`Changelog.java` 加本版条目（改了什么＋怎么试＋为什么改，与 CHANGELOG.md 同源）。单独提交，信息如 `release: vX.Y.Z`。
+2. **R 提交（Release）**：改 `app/build.gradle` 的 versionName/versionCode；`Changelog.java` 加本版条目（改了什么＋怎么试＋为什么改，与 `changelog.d/` 里的记录同源）。单独提交，信息如 `release: vX.Y.Z`。
 3. **构建＋验包**（一条龙脚本）：
    ```bash
    tools/release/build_verify.sh <R提交hash> <versionName> <versionCode>
@@ -48,8 +48,8 @@
    它会切到该提交构建、把 APK 存到发版目录、输出 badging/大小/md5/dex 短 hash 命中。构建失败看脚本打印的日志尾巴。
    或手动：`./build-gradle.sh` 后跑 `tools/release/verify_apk.sh <apk> <提交短hash> <versionName> <versionCode>`，必须输出 `VERIFY=PASS`。其中更新令牌硬检查（check_update_token.py）不过 = 禁止发布。
 4. **跑单测**：全量单测须全过（发版机跑法：编译产物＋JUnitCore 直跑，org.json 的 jar 排在 android.jar 前）。
-5. **D 提交（Docs）**：`CHANGELOG.md` 追加本版条目（标题带 ISO 日期、按 新增/改进/修复/移除 分类、记发布提交短 hash 与 compare 链接）；README 只保留最近 3 版全文、本版在最前。单独提交。
-6. **打标签**：`git tag vX.Y.Z` 指向 D 提交（发布提交），推送 main 与 tag，`git ls-remote` 回读核对。
+5. **D 提交（Docs）**：用 towncrier 把 `changelog.d/` 汇编进 `CHANGELOG.md`（三步命令见 `changelog.d/README.md`「打包人」一节，不要手写）；README 只保留最近 3 版全文、本版在最前。单独提交。
+6. **打标签**：`git tag vX.Y.Z` 指向 **R 提交**（APK 的构建提交，沿既往惯例），推送 main 与 tag，`git ls-remote` 回读核对。
 7. **Drive 换版**：APK 上传到固定 fileId `1QSowWzwI1tRZLhPYtpwqA2GPpknPDCUc`（同 id 换版不换链接，App 与用户都用这个链接）；上传后回读文件大小与 md5，必须与本地包一致。
 8. **Gitee 发布**：
    ```bash
@@ -85,3 +85,11 @@
 - 修 bug 的版本必须在 Android 模拟器里实际装上跑一遍验证；跑不起来在报告里如实标注「未实跑」，不许拿代码推理冒充验证。普通功能版走代码/diff 复核＋编译与包身份校验＋四通道回读。
 - Supabase 报 402（egress 超限）时：第 9、10 步写不进去，如实记为「待补」并在 issue/报告中列明，解除后第一时间补办＋回读；不许假装发版完整。
 - 中间不留空档：开始发版就一口气推完四通道，不要「代码已合、明天再发」。
+
+## 6. 发版规矩
+
+- 每个主要 feature 单独一个版本，不攒大版。
+- 每版必备：`CHANGELOG.md` 条目（由 towncrier 生成：标题带 ISO 日期与 versionCode，按 新增／改进／修复／移除 分类，记发布提交短 hash 与 compare 链接）＋ README 只保留最近 3 版全文＋标注标签。
+- App 内更新日志弹框：新版首次打开弹出，含改了什么、试用路径、为什么改；设置 / 帮助里留常设入口。
+- 构建前跑 `verify_apk.sh`（在发版工具目录 `~/workspace/knowdo-release/`），其中更新令牌硬检查不通过禁止发布。
+- 修 bug 的版本必须在 Android 模拟器里实际装上跑一遍验证（能先复现原 bug 更好）；模拟器跑不起来时，在交付报告里如实标注「未实跑」，不许拿代码推理冒充验证。普通功能版走代码 / diff 复核＋编译与包身份校验＋四通道回读。

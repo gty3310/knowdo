@@ -1,0 +1,48 @@
+# 更新日志由 towncrier 汇编（配置说明见 changelog.d/README.md）
+[tool.towncrier]
+name = "KnowDo"
+directory = "changelog.d"
+filename = "CHANGELOG.md"
+template = "changelog.d/template.md.jinja"
+start_string = "<!-- towncrier release notes start -->\n"
+underlines = ["", "", ""]
+title_format = "## [{version}] - {project_date}"
+issue_format = "PR #{issue}"
+ignore = ["template.md.jinja"]
+
+# 下面的顺序就是汇编后的顺序
+[[tool.towncrier.type]]
+directory = "summary"
+name = "摘要"
+
+[[tool.towncrier.type]]
+directory = "why"
+name = "为什么"
+
+[[tool.towncrier.type]]
+directory = "release"
+name = "发布提交"
+
+[[tool.towncrier.type]]
+directory = "added"
+name = "新增"
+
+[[tool.towncrier.type]]
+directory = "changed"
+name = "改进"
+
+[[tool.towncrier.type]]
+directory = "fixed"
+name = "修复"
+
+[[tool.towncrier.type]]
+directory = "removed"
+name = "移除"
+
+[[tool.towncrier.type]]
+directory = "note"
+name = "说明"
+
+[[tool.towncrier.type]]
+directory = "try"
+name = "试用"

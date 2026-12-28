@@ -38,7 +38,7 @@ jobs:
           cat > BRIEF.md <<'EOF'
           你是一名资深 Android 工程师，为这个仓库（知行 KnowDo，原生 Android Java/Views）做实现设计。只做设计，不改任何代码，最后把设计稿全文写入当前目录的 design.md 文件。
 
-          先读三样：仓库根目录的 AGENTS.md（红线与口径都在里面）、docs/PITFALLS.md（本仓的习惯性错误清单，设计时必须逐条对照自查）、ISSUES.md（本次 issue 全文）。然后实际查代码：issue 涉及的入口先 grep 全部调用点，不要凭 issue 文本臆测现状；凡引用现状，必须给出文件:行号作为证据。
+          先读三样：仓库根目录的 AGENTS.md（红线与口径都在里面；出界面相关设计再读 docs/UI-RULES.md）、docs/PITFALLS.md（本仓的习惯性错误清单，设计时必须逐条对照自查）、ISSUES.md（本次 issue 全文）。然后实际查代码：issue 涉及的入口先 grep 全部调用点，不要凭 issue 文本臆测现状；凡引用现状，必须给出文件:行号作为证据。
 
           你的角色是设计与挑错，不是写代码：设计稿要让实现者照着就能动手，同时必须把这个设计里可能埋的坑先挑出来。设计稿结构：
 

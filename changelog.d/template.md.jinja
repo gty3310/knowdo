@@ -1,0 +1,18 @@
+{% for section, _ in sections.items() %}
+{% for category, val in definitions.items() if category in sections[section] %}
+{% if category in ["summary", "why", "release", "try"] %}
+{% for text, issues in sections[section][category].items() %}
+{% if category == "why" %}为什么：{% elif category == "release" %}发布提交：{% elif category == "try" %}试用：{% endif %}{{ text }}
+
+{% endfor %}
+{% else %}
+### {{ val["name"] }}
+
+{% for text, issues in sections[section][category].items() %}
+- {{ text }}{% if issues %} ({{ issues | join(", ") }}){% endif %}
+
+{% endfor %}
+
+{% endif %}
+{% endfor %}
+{% endfor %}
