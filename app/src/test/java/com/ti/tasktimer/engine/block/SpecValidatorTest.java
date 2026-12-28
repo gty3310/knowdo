@@ -313,6 +313,40 @@ public class SpecValidatorTest {
         assertTrue(check(o).has(Code.MISSING_INPUT));
     }
 
+    @Test public void aiLineNeedsFallbackAndSelfAskNeedsThreeAnswers() throws Exception {
+        String head = "{\"v\":1,\"id\":\"x\",\"name\":\"x\",\"mode\":\"live\","
+                + "\"triggers\":[{\"id\":\"t\",\"b\":\"trigger.daily\"}],\"steps\":[";
+        SpecValidator.Result ok = check(head + "{\"id\":\"l\",\"b\":\"ui.ai_line\"}]}");
+        assertTrue(ok.issues.toString(), ok.ok());
+        assertTrue(check(head + "{\"id\":\"l\",\"b\":\"ui.ai_line\",\"t\":{\"fallback\":\"  \"}}]}")
+                .has(Code.BLOCK_RULE));
+        SpecValidator.Result ask = check(head + "{\"id\":\"q\",\"b\":\"ui.self_ask\"}]}");
+        assertTrue(ask.issues.toString(), ask.ok());
+        assertTrue(check(head + "{\"id\":\"q\",\"b\":\"ui.self_ask\",\"t\":{\"a2\":\"\"}}]}")
+                .has(Code.BLOCK_RULE));
+    }
+
+    @Test public void aiLineIsUntrustedOnlyWhenItsPromptQuotesUntrustedContent() throws Exception {
+        BlockRegistry r = new BlockRegistry();
+        r.add(BlockDef.trigger("trigger.daily").name("每天", "Daily").build());
+        r.add(BlockDef.action("net.search", BlockDef.Category.NET).name("查", "Search")
+                .output(Output.text("text", "内容", "text")).untrusted().build());
+        com.ti.tasktimer.engine.block.blocks.UiBlocks.register(r);
+        r.add(BlockDef.flow("flow.if").name("如果", "If").build());
+        r.add(BlockDef.action("act.cover", BlockDef.Category.APPS).name("盖住", "Cover")
+                .effect(BlockDef.Effect.RESTRICT).build());
+        SpecValidator v = new SpecValidator(r, APP);
+        String head = "{\"v\":1,\"id\":\"x\",\"name\":\"x\",\"mode\":\"live\","
+                + "\"triggers\":[{\"id\":\"t\",\"b\":\"trigger.daily\"}],\"steps\":["
+                + "{\"id\":\"n\",\"b\":\"net.search\"},";
+        String tail = "{\"id\":\"b\",\"b\":\"flow.if\",\"when\":{\"ref\":\"l.line\",\"op\":\"==\",\"value\":\"x\"},"
+                + "\"then\":[{\"id\":\"c\",\"b\":\"act.cover\"}]}]}";
+        String quoted = head + "{\"id\":\"l\",\"b\":\"ui.ai_line\",\"prompt\":\"看看这个：{n.text}\"}," + tail;
+        assertTrue(v.validate(XinfaSpec.parse(quoted)).has(Code.UNTRUSTED_DRIVES_ACTION));
+        String plain = head + "{\"id\":\"l\",\"b\":\"ui.ai_line\",\"prompt\":\"提醒我一句\"}," + tail;
+        assertFalse(v.validate(XinfaSpec.parse(plain)).has(Code.UNTRUSTED_DRIVES_ACTION));
+    }
+
     @Test public void optionsNeedTextForEachButton() throws Exception {
         String head = "{\"v\":1,\"id\":\"x\",\"name\":\"x\",\"mode\":\"live\","
                 + "\"triggers\":[{\"id\":\"t\",\"b\":\"trigger.daily\"}],\"steps\":[";

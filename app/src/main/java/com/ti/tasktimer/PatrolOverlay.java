@@ -59,7 +59,7 @@ public final class PatrolOverlay implements BigOverlay.Content {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         TextView body = new TextView(c);
-        body.setText(message.isEmpty() ? Strings.patrolFallback() : message);
+        body.setText(message.isEmpty() ? XinfaTexts.get(c, XinfaTexts.DI_FALLBACK) : message);
         body.setTextSize(26);
         body.setLineSpacing(0, 1.3f);
         body.setTextColor(Color.rgb(31, 47, 42));
@@ -75,7 +75,7 @@ public final class PatrolOverlay implements BigOverlay.Content {
         }
 
         Button right = new Button(c);
-        right.setText(Strings.patrolDoingRight());
+        right.setText(XinfaTexts.get(c, XinfaTexts.DI_RIGHT));
         right.setTextSize(18);
         right.setTextColor(Color.WHITE);
         right.setBackgroundColor(Color.rgb(90, 90, 90));
@@ -88,7 +88,7 @@ public final class PatrolOverlay implements BigOverlay.Content {
         root.addView(right);
 
         Button got = new Button(c);
-        got.setText(Strings.patrolGotIt());
+        got.setText(XinfaTexts.get(c, XinfaTexts.DI_GOT));
         got.setTextSize(18);
         got.setTextColor(Color.WHITE);
         got.setBackgroundColor(Color.rgb(217, 75, 58));

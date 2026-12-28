@@ -1,6 +1,7 @@
 package com.ti.tasktimer;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 
 import java.lang.ref.WeakReference;
@@ -32,6 +33,30 @@ public class XinfaCardActivity extends Activity {
         content.onShown(this);
     }
 
+    /**
+     * 这个页面是 singleInstance：已经开着时再拉起（比如试的卡还开着、正式的卡到了）会走这里。
+     * 换成新卡的内容和 intentId，旧内容先摘掉，正式的那张一定显示出来（11.10）。
+     */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String id = intent == null ? null : intent.getStringExtra(EXTRA_INTENT);
+        XinfaCardContent next = BlockSurface.content(id);
+        if (next == null) {
+            if (content == null) finish();
+            return;
+        }
+        if (next == content) return;
+        if (content != null) content.attachHost(null);
+        intentId = id;
+        content = next;
+        current = new java.lang.ref.WeakReference<>(this);
+        content.attachHost(this);
+        setContentView(content.createView(this));
+        content.onShown(this);
+    }
+
     @Override
     protected void onDestroy() {
         if (content != null) content.attachHost(null);
@@ -41,7 +66,14 @@ public class XinfaCardActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // 跟大窗一样不能划掉：用卡上的按钮结束
+        // 跟大窗一样不能划掉：用卡上的按钮结束。「试一下」的卡按返回就关
+        if (content != null && content.isTrial()) content.close();
+    }
+
+    /** 正在显示的是「试一下」的卡就关掉（正式的弹窗走悬浮窗或通知时用）。 */
+    static void finishTrial() {
+        XinfaCardActivity a = current == null ? null : current.get();
+        if (a != null && a.content != null && a.content.isTrial()) a.finish();
     }
 
     /** 卡片收掉时把降级页也关掉。 */
