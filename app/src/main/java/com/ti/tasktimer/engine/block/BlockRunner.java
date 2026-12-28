@@ -366,6 +366,11 @@ public final class BlockRunner {
                         putBool(r, s.id(), "ok", false);
                         putOutputs(r, s.id(), res.outputs);
                         r.pc++;
+                    } else if (d.role == BlockDef.Role.ACTION) {
+                        // 动作没做成（如熄屏不许震）只是这一步没做，原因已经由 onStep 记下，接着往下走；
+                        // 只有条件、冷却这类才会让整条停下（设计 4.3，#41 复查）
+                        putOutputs(r, s.id(), res.outputs);
+                        r.pc++;
                     } else {
                         end(r, State.STOPPED, s.id(), res.reason);
                         return;

@@ -86,6 +86,36 @@ public class BlockRunnerTest {
         assertEquals("not_using", r.reason());
     }
 
+    /** 动作回 NO（如熄屏不许震）只跳过这一步，后面照跑，整条照常结束（设计 4.3）。 */
+    @Test public void actionNoSkipsOnlyThatStep() throws Exception {
+        Fake f = new Fake();
+        String json = "{\"v\":1,\"id\":\"x\",\"name\":\"x\",\"mode\":\"live\","
+                + "\"triggers\":[{\"id\":\"t\",\"b\":\"trigger.daily\"}],"
+                + "\"steps\":[{\"id\":\"v\",\"b\":\"phone.vibrate\"},{\"id\":\"n\",\"b\":\"write.ledger\"}]}";
+        f.results.put("v", Result.no("screen_off_quiet"));
+        Run r = runner(f).start(spec(json), "r1", null);
+        assertEquals(State.DONE, r.state());
+        assertEquals("[v, n]", f.ran.toString());
+    }
+
+    /** 条件和冷却回 NO 仍然整条停下。 */
+    @Test public void checkOrCooldownNoStillStops() throws Exception {
+        String json = "{\"v\":1,\"id\":\"x\",\"name\":\"x\",\"mode\":\"live\","
+                + "\"triggers\":[{\"id\":\"t\",\"b\":\"trigger.daily\"}],"
+                + "\"steps\":[{\"id\":\"c\",\"b\":\"flow.cooldown\"},{\"id\":\"n\",\"b\":\"write.ledger\"}]}";
+        Fake f = new Fake();
+        f.results.put("c", Result.no("cooling"));
+        Run r = runner(f).start(spec(json), "r1", null);
+        assertEquals(State.STOPPED, r.state());
+        assertEquals("c", r.endStep());
+        assertFalse(f.ran.contains("n"));
+        String cond = json.replace("flow.cooldown", "cond.timer_running");
+        Fake g = new Fake();
+        g.results.put("c", Result.no("no_timer"));
+        Run r2 = runner(g).start(spec(cond), "r2", null);
+        assertEquals(State.STOPPED, r2.state());
+    }
+
     /** 被「如果」引用的条件不成立也不停，交给「如果」分路（设计 4.1 补充）。 */
     @Test public void checkFeedingIfDoesNotStop() throws Exception {
         Fake f = new Fake();
