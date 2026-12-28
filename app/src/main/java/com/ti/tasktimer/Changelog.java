@@ -36,6 +36,33 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e23100 = new Entry("v2.31.0", "2026-12-28");
+        e23100.add(new Group(s("新增", "Added"),
+                s("课前自勉和晚间收束真的会自己弹了：在心法页打开后，课前自勉会在日历里标题带「张老师」的课开始前 10 分钟弹出全屏大窗；晚间收束每天 22:00 弹聊天框，最多聊 3 个来回，还有「今晚不聊」可以收尾",
+                  "Pre-class encouragement and the evening wrap-up now really fire on their own once switched on in Xinfa: pre-class pops a full-screen card 10 minutes before a calendar class whose title contains Zhang Laoshi, and the evening wrap-up opens a chat at 22:00 for up to 3 exchanges, with a Not tonight option"),
+                s("三条老心法（到点睡觉、一次只看一个、分神提醒）都能调了：详情页有数字旋钮，拨一下那段话里的数字跟着变；卡片上显示的字也能改、跟着正文一起保存；每条心法都有「试一下」，拿眼前的草稿真弹一次，不保存、也不算今天的次数",
+                  "The three legacy rules (Bedtime, One video at a time, Distraction reminder) are now adjustable: number knobs in the detail page change the matching number inside the rule text, the words shown on cards can be edited and saved with the text, and every rule has a Try it button that fires the current draft once without saving or counting"),
+                s("多了两块新积木：一块让 AI 现场说一句，一块是自问三档；这一版还没有接进任何一条心法，先备着",
+                  "Two new building blocks arrive: one lets the AI say a line on the spot, one is a three-level self-question. Neither is wired into any rule yet in this version")));
+        e23100.add(new Group(s("改进", "Improved"),
+                s("到点睡觉的三个数（几点问、几点解除、最多再推）改动时要先过一道门：写一句为什么要改，AI 看过才保存，免得困了随手把锁松掉",
+                  "Changing any of Bedtime's three numbers (ask time, release time, max push) now passes a gate first: write one line on why, and the AI reviews it before saving, so the lock is not loosened on a sleepy impulse"),
+                s("分神提醒在后台并排跑了一个新版，只记账、不弹窗，拿来和旧版比比谁判得准；旧版的行为一点没变",
+                  "A new version of the distraction reminder now runs side by side in the background, logging only and never popping up, to compare its judgement with the old one — whose behaviour is unchanged"),
+                s("心法卡片上能直接改数字，不用再点进详情页翻那段话",
+                  "Numbers can now be changed right on the Xinfa list cards, without opening the detail page to hunt through the rule text")));
+        e23100.add(new Group(s("修复", "Fixed"),
+                s("凌晨 0 点到 4 点的换日缝修好了：以前半夜日历已经是新一天，今天列表会把新一天日程里的任务算进今天，页头的时间也对不上；现在今天列表、自动排程和页头三处都按凌晨 4 点换日，0 到 4 点新一天的任务留在明天组、这段时间不往新一天自动排、「今天还剩」记 0；页头「全部还剩」也改名叫「任务还剩」，前两个数只算今天组里的任务",
+                  "The 0:00-4:00 day-boundary gap is fixed: after midnight the calendar had already rolled to the new day, so the Today list pulled the new day's scheduled tasks into today and the header numbers disagreed. Now the Today list, auto-scheduling and the header all roll the day at 04:00 — between 0 and 4 the new day's tasks stay in Tomorrow, nothing is auto-scheduled into the new day, and time left today reads 0. The header's All remaining is renamed Tasks remaining, and the first two numbers now count only the Today group")));
+        e23100.add(new Group(s("说明", "Notes"),
+                s("重要：装上这一版后，不要退回 v2.30.0 或更早的版本。这一版的心法开始真的自己跑、还存了新的运行记录，旧版本读不了，退回去可能出问题",
+                  "Important: after installing this version, do not go back to v2.30.0 or earlier. This version's rules really run on their own and keep new run records that older versions cannot read")));
+        e23100.why = s("心法积木前两步是打地基，这一版让课前自勉和晚间收束真的动起来、三条老心法也能自己调；顺手把凌晨换日的缝补上，免得半夜看今天列表越看越糊涂",
+                "The first Xinfa block steps laid the foundation; this version makes pre-class encouragement and the evening wrap-up actually run, lets the three legacy rules be tuned by hand, and seals the after-midnight day-boundary gap");
+        e23100.tryIt = s("先在日历里加一节 10 分钟后、标题带「张老师」的课，再去心法页打开课前自勉，等它自己弹出来；今晚 22:00 留意晚间收束弹不弹，点「今晚不聊」应能收尾、当天不再弹；再去到点睡觉详情页拨一下「最多再推」，看那段话里的数字跟着变、保存时要先写一句理由；最后挑一条心法点「试一下」，不保存也能真弹一次，关掉后今天的次数不变。记住：装上后不要退回 v2.30.0 或更早版本",
+                "Add a calendar class 10 minutes from now with Zhang Laoshi in the title, switch on Pre-class encouragement in Xinfa, and wait for it to pop by itself. Watch for the evening wrap-up at 22:00 — Not tonight should end it for the day. In Bedtime's detail page, turn the Max push knob and check the number in the rule text follows, and that saving asks for a reason first. Finally tap Try it on any rule: the draft should really pop once without saving, and today's count stays unchanged. Remember: do not downgrade to v2.30.0 or earlier after installing");
+        out.add(e23100);
+
         Entry e23000 = new Entry("v2.30.0", "2026-12-27");
         e23000.add(new Group(s("修复", "Fixed"),
                 s("今天组只放今天的事：截止日在明天的任务不再被排进今天、也不再混进今天组；今天必做只放今天要做的，逾期的单独成一行可以展开，今天不做的进「未来」",
