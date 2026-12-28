@@ -6,6 +6,23 @@
 
 ---
 
+## 一键发版（优先用这个）
+
+```bash
+git pull   # 先拿到最新脚本
+KNOWDO_TOKEN_DOC_ID=<部署文档ID> tools/release/release_all.sh --version X.Y.Z --code N \
+    --notes notes.json --testplans testplans.json
+```
+
+- 第 3 节的步骤它全做（签收除外）。过程日志写进 `~/workspace/knowdo-release/logs/`，屏幕只出一张结果单（不超过 15 行）。
+- **打包前要备好**：本版的 `changelog.d/` 记录已合进 main；两个输入文件照 `tools/release/examples/` 写（通常由写代码的一方备好交给打包人）；发版机装过 `towncrier`。
+- 想先试：加 `--dry-run`，只做自检、本地提交、构建、单测、验包，不推任何通道。
+- 失败：结果单写明第几步和原因。修好后**原样重跑**就从那步续跑，发完的版本重跑什么都不做。main 被别人推进过导致推送被拒，加 `--restart`。
+- Drive 换版（第 5 步）的上传命令还没在发版机上跑过。失败时按平时的办法把结果单里的那个包换进固定文件，再原样重跑，回读一致就过。
+- 其他参数：`--comment-on 42,44`（发版后回帖）、`--allow-redline Rollover`（只在用户亲自批准改过红线文件时）、`--no-prune`（不清理 Gitee 旧版）、`--date`。
+
+下面各节是它做的事的说明，手工发版或排错时看。
+
 ## 0. 发版的构成
 
 一版发布 = 四个通道全部落地并逐个回读核对，缺一不可：
@@ -69,6 +86,7 @@
 
 | 脚本 | 用途 | 用法 |
 |---|---|---|
+| `release_all.sh`（`release_all.py`） | 一键发版总控 | 见上面「一键发版」 |
 | `build_verify.sh` | 切提交→构建→存包→验包一条龙 | `build_verify.sh <commit> <vn> <vc>` |
 | `verify_apk.sh` | 验包：badging、大小、md5、dex 内提交短 hash、更新令牌硬检查 | `verify_apk.sh <apk> <expected_short> <vn> <vc>` |
 | `check_update_token.py` | 被 verify_apk.sh 调用：查包内是否带更新令牌 | 一般不单独跑 |

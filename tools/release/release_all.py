@@ -185,13 +185,15 @@ def preflight(c):
         need(os.environ.get("KNOWDO_TOKEN_DOC_ID"), "缺环境变量 KNOWDO_TOKEN_DOC_ID")
         need(shutil.which(DRIVE_CLI), f"找不到 {DRIVE_CLI}")
     c.git("fetch", "--tags", "origin", "main", cwd=SOURCE)
-    if c.st.get("R"):
-        return fp
+    ver = lambda v: tuple(int(x) for x in v.split("."))
     tags = c.git("tag", "--list", "v*", "--merged", "origin/main", "--sort=-v:refname", cwd=SOURCE).split()
     tags = [t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
+    if c.st.get("R"):
+        # 续跑旧版会把 update.json 和更新信号改回旧版号
+        need(not tags or ver(tags[0][1:]) <= ver(c.vn), f"main 上已有更新的版本 {tags[0] if tags else ''}，不能再续跑 v{c.vn}")
+        return fp
     need(tags, "origin/main 上找不到版本标签")
     prev = tags[0]
-    ver = lambda v: tuple(int(x) for x in v.split("."))
     need(ver(c.vn) > ver(prev[1:]), f"版本 {c.vn} 不比 {prev} 新")
     need(not c.git("tag", "--list", "v" + c.vn, cwd=SOURCE), f"标签 v{c.vn} 已存在")
     gradle = c.git("show", "origin/main:app/build.gradle", cwd=SOURCE)
@@ -503,6 +505,10 @@ def main(argv=None):
     c.log = open(os.path.join(c.logdir, "release.log"), "w", encoding="utf-8")
     results, done = [], False
     try:
+        if c.st.get("done"):
+            print(f"知行 v{c.vn} 已经发完版，什么都没做（进度文件 {c.state_path}）")
+            done = True
+            return 0
         if a.restart and c.st:
             need(not c.st.get("pushed"), "已经推到 GitHub，不能 --restart")
             if c.git("tag", "--list", "v" + c.vn, cwd=SOURCE):
@@ -538,6 +544,8 @@ def main(argv=None):
             results.append("回帖 " + notice(c))
         results.append("模拟器/真机：未跑")
         done = True
+        c.st["done"] = True
+        c.save()
         print(sheet(c, "DRY-RUN 通过" if c.dry else "发版完成", started, results))
         return 0
     except (Exception, SystemExit) as e:  # 任何失败都只打结果单

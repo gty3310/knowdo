@@ -14,6 +14,8 @@
 
 ## 打包人
 
+用 `tools/release/release_all.sh` 发版（见 `docs/PACKAGING-FOR-AGENTS.md`），它会自动做下面三步。手工发版才需要照做。
+
 需要先装一次 towncrier（`pip install towncrier`）。R 提交之后、写 D 提交时：
 
 1. 新建 `changelog.d/+release.release.md`，一行：`` `<R 短号>`（本版 APK 的构建提交，应用内版本行短号与之一致）· [v<上版>...v<本版> 比较](https://github.com/gty3310/knowdo/compare/v<上版>...v<本版>) ``
