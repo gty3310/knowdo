@@ -43,7 +43,6 @@ public class SpecDiffTest {
     @Test public void displayOnlyChangesNeedNoGate() throws Exception {
         assertEquals(Verdict.OK, diff.check(LIVE, edit(LIVE, e -> e.setField("name", "早点睡")), false));
         assertEquals(Verdict.OK, diff.check(LIVE, edit(LIVE, e -> e.setText("s5", "text", "去吧")), false));
-        assertEquals(Verdict.OK, diff.check(LIVE, edit(LIVE, e -> e.setField("body", "新的正文")), false));
         String rev = XinfaSpec.parse(LIVE).with("rev", 99);
         assertEquals(Verdict.OK, diff.check(LIVE, rev, false));
     }
@@ -51,6 +50,22 @@ public class SpecDiffTest {
     @Test public void bodyQuotedByAPromptCounts() throws Exception {
         String live = edit(LIVE, e -> e.setPrompt("s3", "按他的话判：{body}"));
         assertEquals(Verdict.GATE, diff.check(live, edit(live, e -> e.setField("body", "随便")), false));
+    }
+
+    @Test public void bodyCountsWhenReviewReasonSendsIt() throws Exception {
+        // Fixtures.BEDTIME 有「审一审理由」：它总把正文发给 AI，改正文要过门（#41 复查）
+        assertEquals(Verdict.GATE, diff.check(LIVE, edit(LIVE, e -> e.setField("body", "什么理由都算急事")), false));
+        String noReview = edit(LIVE, e -> {
+            e.remove("s3");
+            e.setWhen("s4", new JSONObject().put("ref", "s2.chars").put("op", ">").put("value", 3));
+        });
+        assertEquals(Verdict.OK, diff.check(noReview, edit(noReview, e -> e.setField("body", "随便")), false));
+    }
+
+    @Test public void nameCountsWhenAPromptQuotesIt() throws Exception {
+        String live = edit(LIVE, e -> e.setPrompt("s3", "这条心法叫{name}，急事才算"));
+        assertEquals(Verdict.GATE, diff.check(live, edit(live, e -> e.setField("name", "随便看")), false));
+        assertEquals(Verdict.OK, diff.check(LIVE, edit(LIVE, e -> e.setField("name", "随便看")), false));
     }
 
     @Test public void textOfAReferencedBlockCounts() throws Exception {

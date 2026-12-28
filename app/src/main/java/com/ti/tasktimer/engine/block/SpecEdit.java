@@ -385,12 +385,15 @@ public final class SpecEdit {
     }
 
     private static final String ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
+    private static final String LETTERS = "abcdefghijkmnpqrstuvwxyz";
 
-    /** 随机短串 id（前缀 + 5 位），这次编辑里出现过的不再发。 */
+    /** 随机短串 id（前缀 + 5 位，头一位是字母），这次编辑里出现过的不再发。 */
     String newId(String prefix) {
         while (true) {
             StringBuilder b = new StringBuilder(prefix);
-            for (int i = 0; i < 5; i++) b.append(ALPHABET.charAt(rnd.nextInt(ALPHABET.length())));
+            // 头一位只用字母：免得随机出「s23456」这种，和旧的「s1」「s2」编号长得一样
+            b.append(LETTERS.charAt(rnd.nextInt(LETTERS.length())));
+            for (int i = 0; i < 4; i++) b.append(ALPHABET.charAt(rnd.nextInt(ALPHABET.length())));
             String id = b.toString();
             if (usedIds.add(id)) return id;
         }

@@ -94,7 +94,7 @@ public final class SpecDiff {
             JSONObject o = new JSONObject(s.toJson());
             o.remove("rev");
             o.remove("mode");
-            o.remove("name");
+            if (!promptsUse(s, "{name}")) o.remove("name");
             o.remove(BuiltinSpecs.FIELD_TRIGGER_NOTE);
             Set<String> referenced = referencedSteps(s);
             if (!bodyInPrompt(s)) o.remove("body");
@@ -146,10 +146,22 @@ public final class SpecDiff {
         return out;
     }
 
+    /**
+     * 正文影响执行：提示词里引用了 {body}，或用了「审一审理由」——它总把正文发给 AI 判理由
+     * （XinfaBlocks.review），不看提示词里写没写 {body}（#41 复查）。
+     */
     private static boolean bodyInPrompt(XinfaSpec s) {
+        if (promptsUse(s, "{body}")) return true;
+        for (SpecStep st : s.allSteps()) {
+            if ("ai.review_reason".equals(st.block())) return true;
+        }
+        return false;
+    }
+
+    private static boolean promptsUse(XinfaSpec s, String var) {
         for (SpecStep st : s.allSteps()) {
             String pr = st.prompt();
-            if (pr != null && pr.contains("{body}")) return true;
+            if (pr != null && pr.contains(var)) return true;
         }
         return false;
     }

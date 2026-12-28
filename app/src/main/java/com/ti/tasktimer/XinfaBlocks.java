@@ -230,7 +230,11 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
     static SpecDiff.Verdict verdict(Context c, String id, String next) {
         Engine e = Engine.get(c);
         BlockStore st = e.blockStore();
-        SpecDiff d = new SpecDiff(BlockRegistry.standard(), st::spec);
+        // 「接着跑」的目标按它最后一次生效的那版看：先把目标转成草稿改松，也降不了这条的级（#41 复查）
+        SpecDiff d = new SpecDiff(BlockRegistry.standard(), x -> {
+            String live = st.liveSpec(x);
+            return live != null ? live : st.spec(x);
+        });
         return d.check(st.liveSpec(id), next, lockedNow(st.spec(id)));
     }
 
@@ -1099,7 +1103,8 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 // ---- 手机 ----
                 case "phone.vibrate":
                     if (shadow) return would(run, step);
-                    vibrate(Param.asInt(d.value(step, "sec")) * 1000L);
+                    // 熄屏且用户的熄屏设置不许震：这一步没做，回 NO 并写原因，不记成做过（第 10 节）
+                    if (!vibrate(Param.asInt(d.value(step, "sec")) * 1000L)) return Result.no("screen_off_quiet");
                     markActed(run.xinfa);
                     return Result.ok();
                 case "phone.notify":
@@ -1166,11 +1171,12 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         return null;
     }
 
-    private void vibrate(long ms) {
-        // 熄屏时按用户的熄屏设置决定震不震（第 10 节，11.13）
-        if (!ScreenOffPolicy.forNow(app, false).vibrate) return;
+    /** 震一下；熄屏且用户的熄屏设置不许震时不震，返回 false（第 10 节，11.13）。 */
+    private boolean vibrate(long ms) {
+        if (!ScreenOffPolicy.forNow(app, false).vibrate) return false;
         Vibrator v = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
         if (v != null) v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
+        return true;
     }
 
     /** 任务事件数据里的这个键为 true：是积木造成的（4e 的任务积木发事件时带上）。 */
