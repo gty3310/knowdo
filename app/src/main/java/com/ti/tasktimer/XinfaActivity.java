@@ -200,7 +200,8 @@ public class XinfaActivity extends Activity {
             final Switch onSw = new Switch(this);
             onSw.setChecked(Xinfa.isOn(this, it));
             onSw.setOnCheckedChangeListener((v, checked) -> {
-                if (frozen && !checked) {
+                // 锁没锁以点下去这一刻为准：页面可能在到点前就开着（页面置灰仍用打开时的值）
+                if (bedtime && !checked && BedtimeLock.lockedNow(XinfaActivity.this)) {
                     // 锁定中关闭＝逃生口：先恢复开着，过 XinfaGate 那道门（跟 AI 说理由）才能关
                     v.setChecked(true);
                     showEscape(it);
@@ -496,6 +497,7 @@ public class XinfaActivity extends Activity {
 
     /** 保存：正文、触发文字、锁开关、文字草稿一起存。到点睡觉开着时三个数有任何一个变了，先过 XinfaGate（11.9）。 */
     private void saveDetail(final Xinfa.Item it, final String body, final String trigger, final boolean lock) {
+        if (lockedForEdit(it)) return;
         if (BedtimeLock.XINFA_ID.equals(it.id) && Xinfa.isOn(this, it)) {
             BedtimeRules a = BedtimeRules.parse(Xinfa.trigger(this, it));
             BedtimeRules b = BedtimeRules.parse(trigger);
@@ -503,11 +505,22 @@ public class XinfaActivity extends Activity {
                 XinfaGate.ask(this, it.id, Strings.xinfaBedNumbersGateTitle(),
                         Strings.xinfaBedNumbersGateAction(a.summary(), b.summary()),
                         Strings.xinfaBedNumbersGateHint(), Strings.xinfaBedNumbersGateCancel(),
-                        (r, how) -> doSave(it, body, trigger, lock));
+                        (r, how) -> {
+                            // 写理由的工夫可能跨过到点：存之前再查一次
+                            if (!lockedForEdit(it)) doSave(it, body, trigger, lock);
+                        });
                 return;
             }
         }
         doSave(it, body, trigger, lock);
+    }
+
+    /** 到点睡觉正锁着：一律不存，提示一句并重画详情页（编辑框随之置灰）。 */
+    private boolean lockedForEdit(Xinfa.Item it) {
+        if (!BedtimeLock.XINFA_ID.equals(it.id) || !BedtimeLock.lockedNow(this)) return false;
+        toast(Strings.bedtimeFrozenNote());
+        showDetail(it);
+        return true;
     }
 
     private void doSave(Xinfa.Item it, String body, String trigger, boolean lock) {
@@ -809,7 +822,8 @@ public class XinfaActivity extends Activity {
         if (!AppClass.WECHAT.equals(cls)) {
             row.setOnClickListener(v -> {
                 final String to = AppClass.ALLOW.equals(cls) ? AppClass.NORMAL : AppClass.ALLOW;
-                if (locked && AppClass.ALLOW.equals(to)) {
+                // 锁没锁以点下去这一刻为准（页面可能在到点前就开着）
+                if (AppClass.ALLOW.equals(to) && BedtimeLock.lockedNow(XinfaActivity.this)) {
                     // 锁定中把软件放出来＝松开约束：过 XinfaGate 那道门
                     XinfaGate.ask(XinfaActivity.this, it.id, Strings.appClassGateTitle(app.label),
                             Strings.gateActionAllow(app.label), (r, how) -> {

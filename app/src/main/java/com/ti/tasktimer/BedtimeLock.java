@@ -247,10 +247,6 @@ public final class BedtimeLock {
         if (c != null) log(c, "bedtime_fail", null, kv("where", where, "error", String.valueOf(t)));
     }
 
-    /**
-     * 锁定中的逃生口（XinfaActivity 关开关、过了 XinfaGate 那道门后调；how＝ai/override/offline）：
-     * 关掉心法、收卡、停巡查，记账本 bedtime_escape。
-     */
     /** 到点睡觉关掉那一刻的「触发时机」文字：关着时改了数字再打开要过门。存在 xinfa_prefs。 */
     static final String SNAPSHOT_KEY = "bed_gate_snapshot";
 
@@ -268,6 +264,10 @@ public final class BedtimeLock {
         Xinfa.setOn(c, it, false);
     }
 
+    /**
+     * 锁定中的逃生口（XinfaActivity 关开关、过了 XinfaGate 那道门后调；how＝ai/override/offline）：
+     * 关掉心法、收卡、停巡查，记账本 bedtime_escape。
+     */
     static void escape(Context c, String reason, String how) {
         switchOff(c);
         log(c, "bedtime_escape", null, kv("reason", reason, "how", how));
