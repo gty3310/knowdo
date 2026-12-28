@@ -21,10 +21,19 @@ import java.util.Map;
 public final class BlockRegistry {
 
     /**
-     * 任何锁定、盖住的最长时限（设计 6.1）。待定：设计推荐 12 小时，等用户拍板。
+     * 任何锁定、盖住的最长时限（设计 6.1）：12 小时（Ti 2026-12-27 定）。
      * 管住软件类积木的时长旋钮上限都取这个值。
      */
     public static final int MAX_LOCK_MIN = 12 * 60;
+
+    /**
+     * 连续锁满 MAX_LOCK_MIN 之后，多久之内不许再锁（4f 用，11.16）。设计默认 60 分钟，Ti 还没确认（2026-12-28），
+     * 要改只改这一处。
+     */
+    public static final int RELOCK_PAUSE_MIN = 60;
+
+    /** 用户自建的心法最多几条（4b 用，11.14）。设计默认 30，Ti 还没确认（2026-12-28），要改只改这一处。 */
+    public static final int MAX_USER_SPECS = 30;
 
     private static volatile BlockRegistry standard;
 

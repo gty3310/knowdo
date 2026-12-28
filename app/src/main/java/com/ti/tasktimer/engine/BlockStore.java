@@ -83,12 +83,129 @@ public final class BlockStore {
             v.put("rev", rev);
             v.put("updated_at", now);
             v.put("deleted", 0);
+            v.putNull("deleted_at");
             v.put("synced", 0);
             d.insertWithOnConflict("specs", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+            // 生效时每次保存都更新「最后一次生效的那版」；关掉、草稿、只记录不动它（11.15）
+            if (isLive(json)) putLive(d, xinfa, json, now);
             d.setTransactionSuccessful();
         } finally {
             d.endTransaction();
         }
+    }
+
+    /** 这份 JSON 是不是「生效」。 */
+    public static boolean isLive(String json) {
+        try {
+            return com.ti.tasktimer.engine.block.XinfaSpec.MODE_LIVE.equals(
+                    com.ti.tasktimer.engine.block.XinfaSpec.parse(json).mode());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // ---------------- spec_live：最后一次生效的那版（11.15） ----------------
+
+    /** 这条心法最后一次生效时的 JSON；从没生效过回 null。删掉、关掉都不清。 */
+    public String liveSpec(String xinfa) {
+        try (Cursor c = db().rawQuery("SELECT json FROM spec_live WHERE xinfa=?", new String[] {xinfa})) {
+            return c.moveToFirst() ? c.getString(0) : null;
+        }
+    }
+
+    private static void putLive(SQLiteDatabase d, String xinfa, String json, long now) {
+        ContentValues v = new ContentValues();
+        v.put("xinfa", xinfa);
+        v.put("json", json);
+        v.put("saved_at", now);
+        d.insertWithOnConflict("spec_live", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    // ---------------- 删除与恢复（11.14：留 30 天，到期只清 JSON，墓碑留着） ----------------
+
+    public static final long KEEP_DELETED_MS = 30L * 24 * 60 * 60_000L;
+
+    /** 删掉：现版进 spec_revs，标删除和时刻。找不到或已删返回 false。 */
+    public boolean deleteSpec(String xinfa, String why) {
+        SQLiteDatabase d = db();
+        d.beginTransaction();
+        try {
+            String json = null;
+            int rev = 0;
+            try (Cursor c = d.rawQuery("SELECT json, rev FROM specs WHERE xinfa=? AND deleted=0",
+                    new String[] {xinfa})) {
+                if (c.moveToFirst()) {
+                    json = c.getString(0);
+                    rev = c.getInt(1);
+                }
+            }
+            if (json == null) return false;
+            long now = System.currentTimeMillis();
+            ContentValues h = new ContentValues();
+            h.put("xinfa", xinfa);
+            h.put("rev", rev);
+            h.put("json", json);
+            h.put("saved_at", now);
+            h.put("why", why);
+            d.insert("spec_revs", null, h);
+            d.execSQL("DELETE FROM spec_revs WHERE xinfa=? AND id NOT IN "
+                    + "(SELECT id FROM spec_revs WHERE xinfa=? ORDER BY id DESC LIMIT " + KEEP_REVS + ")",
+                    new Object[] {xinfa, xinfa});
+            ContentValues v = new ContentValues();
+            v.put("deleted", 1);
+            v.put("deleted_at", now);
+            v.put("updated_at", now);
+            v.put("synced", 0);
+            d.update("specs", v, "xinfa=?", new String[] {xinfa});
+            d.setTransactionSuccessful();
+            return true;
+        } finally {
+            d.endTransaction();
+        }
+    }
+
+    /** 最近删除：还能恢复的（30 天内、JSON 还在），新删的在前。每项 {xinfa, json, deleted_at}。 */
+    public List<String[]> recentlyDeleted() {
+        List<String[]> out = new ArrayList<>();
+        long cutoff = System.currentTimeMillis() - KEEP_DELETED_MS;
+        try (Cursor c = db().rawQuery("SELECT xinfa, json, deleted_at FROM specs "
+                + "WHERE deleted=1 AND json<>'' AND deleted_at>? ORDER BY deleted_at DESC",
+                new String[] {String.valueOf(cutoff)})) {
+            while (c.moveToNext()) out.add(new String[] {c.getString(0), c.getString(1), String.valueOf(c.getLong(2))});
+        }
+        return out;
+    }
+
+    /** 恢复出来是关着的，rev 加一。restoredJson 由调用方改好 mode 再传进来。 */
+    public boolean restoreSpec(String xinfa, String restoredJson, int rev) {
+        try (Cursor c = db().rawQuery("SELECT 1 FROM specs WHERE xinfa=? AND deleted=1 AND json<>''",
+                new String[] {xinfa})) {
+            if (!c.moveToFirst()) return false;
+        }
+        putSpec(xinfa, restoredJson, rev, "restore");
+        return true;
+    }
+
+    /** 删掉超过 30 天的：只清 JSON，墓碑（deleted=1 那一行）留着，免得从云端活回来。返回清了几条。 */
+    public int purgeDeleted() {
+        long cutoff = System.currentTimeMillis() - KEEP_DELETED_MS;
+        ContentValues v = new ContentValues();
+        v.put("json", "");
+        return db().update("specs", v, "deleted=1 AND json<>'' AND deleted_at<=?",
+                new String[] {String.valueOf(cutoff)});
+    }
+
+    /** 历史：最近 20 版，新的在前。每项 {rev, json, saved_at, why}。 */
+    public List<String[]> revs(String xinfa) {
+        List<String[]> out = new ArrayList<>();
+        try (Cursor c = db().rawQuery("SELECT rev, json, saved_at, why FROM spec_revs WHERE xinfa=? "
+                + "ORDER BY id DESC LIMIT " + KEEP_REVS, new String[] {xinfa})) {
+            while (c.moveToNext()) {
+                out.add(new String[] {String.valueOf(c.getInt(0)), c.getString(1),
+                        String.valueOf(c.getLong(2)), c.getString(3)});
+            }
+        }
+        return out;
     }
 
     // ---------------- runs ----------------

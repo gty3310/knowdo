@@ -20,6 +20,7 @@ import com.ti.tasktimer.engine.block.CalendarMatch;
 import com.ti.tasktimer.engine.block.Param;
 import com.ti.tasktimer.engine.block.Program;
 import com.ti.tasktimer.engine.block.Schedule;
+import com.ti.tasktimer.engine.block.SpecDiff;
 import com.ti.tasktimer.engine.block.SpecException;
 import com.ti.tasktimer.engine.block.SpecReadback;
 import com.ti.tasktimer.engine.block.SpecStep;
@@ -120,6 +121,11 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
     private void install() {
         seed(app, engine);
         cleanupMarks();
+        try {
+            store.purgeDeleted(); // 删掉满 30 天的只清 JSON，墓碑留着
+        } catch (Exception e) {
+            fail("purge", e);
+        }
         for (XinfaSpec s : active()) scheduleAll(s, true);
         for (Run r : store.runs()) {
             try {
@@ -186,10 +192,27 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
      * 这两条没有限制类积木，按 6.2 直接存。返回 null＝存好了。
      */
     static String saveSpec(Context c, String id, String json, String why) {
+        return saveSpec(c, id, json, why, false);
+    }
+
+    /** 存不了的原因：锁着（只能走逃生口）。 */
+    static final String ERR_LOCKED = "locked";
+    /** 存不了的原因：要先过 XinfaGate（调用方过了门再带 gatePassed=true 来存）。 */
+    static final String ERR_GATE = "gate_required";
+
+    /**
+     * 存一条心法。写库这一刻再判一次过门（11.15：锁没锁在点下去和写库时各查一次）：
+     * 锁着一律不存；要过门而没过的不存。
+     * @return null＝存好了；否则是原因（ERR_LOCKED / ERR_GATE / 校验问题）
+     */
+    static String saveSpec(Context c, String id, String json, String why, boolean gatePassed) {
         try {
             XinfaSpec s = XinfaSpec.parse(json);
             SpecValidator.Result r = new SpecValidator(BlockRegistry.standard(), Integer.MAX_VALUE).validate(s);
             if (!r.ok()) return r.issues.toString();
+            SpecDiff.Verdict v = verdict(c, id, json);
+            if (v == SpecDiff.Verdict.BLOCKED) return ERR_LOCKED;
+            if (v == SpecDiff.Verdict.GATE && !gatePassed) return ERR_GATE;
             Engine e = Engine.get(c);
             e.blockStore().putSpec(id, json, s.rev(), why);
             e.log("spec_saved", null, id, new JSONObject().put("rev", s.rev()).put("why", why).put("mode", s.mode()));
@@ -198,6 +221,81 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         } catch (Exception ex) {
             return String.valueOf(ex);
         }
+    }
+
+    /**
+     * 这次保存（next＝null 表示删除）要不要过门（11.15）：和 spec_live 里最后一次生效的那版比。
+     * 编辑器在点下去时调一次决定要不要先问理由；saveSpec / deleteSpec 写库时再调一次。
+     */
+    static SpecDiff.Verdict verdict(Context c, String id, String next) {
+        Engine e = Engine.get(c);
+        BlockStore st = e.blockStore();
+        SpecDiff d = new SpecDiff(BlockRegistry.standard(), st::spec);
+        return d.check(st.liveSpec(id), next, lockedNow(st.spec(id)));
+    }
+
+    /**
+     * 这条心法现在锁着改不了：生效中、写了 lock_while=window、正处在它的时段触发里。
+     * （「锁定到」这类积木在 4f 才有，到时也算在这里。）
+     */
+    static boolean lockedNow(String json) {
+        if (json == null) return false;
+        try {
+            XinfaSpec s = XinfaSpec.parse(json);
+            if (!XinfaSpec.MODE_LIVE.equals(s.mode()) || !XinfaSpec.LOCK_WINDOW.equals(s.lockWhile())) return false;
+            long now = System.currentTimeMillis();
+            BlockRegistry reg = BlockRegistry.standard();
+            for (SpecStep t : s.triggers()) {
+                if (!"trigger.window".equals(t.block())) continue;
+                BlockDef d = reg.get(t.block());
+                if (Schedule.inWindow((String) d.value(t, "from"), (String) d.value(t, "to"), now, tz())) return true;
+            }
+        } catch (Exception ignored) {
+            // 读不出来就不算锁着；校验不过的心法本来也不跑
+        }
+        return false;
+    }
+
+    /** 自带的两条（课前自勉、晚间收束）只能「恢复成自带的样子」，不能删（11.14）。 */
+    static boolean deletable(String id) {
+        return !BuiltinSpecs.PRECLASS.equals(id) && !BuiltinSpecs.NIGHT.equals(id)
+                && !BuiltinSpecs.DISTRACT_SHADOW.equals(id);
+    }
+
+    /** 删掉一条自建心法（留 30 天能恢复）。同样在写库时判过门。 */
+    static String deleteSpec(Context c, String id, boolean gatePassed) {
+        if (!deletable(id)) return "builtin";
+        SpecDiff.Verdict v = verdict(c, id, null);
+        if (v == SpecDiff.Verdict.BLOCKED) return ERR_LOCKED;
+        if (v == SpecDiff.Verdict.GATE && !gatePassed) return ERR_GATE;
+        Engine e = Engine.get(c);
+        if (!e.blockStore().deleteSpec(id, "user_delete")) return "not_found";
+        try {
+            e.log("spec_deleted", null, id, new JSONObject());
+        } catch (Exception ignored) {
+            // 记账失败不影响删除
+        }
+        reschedule(c, id);
+        return null;
+    }
+
+    /** 从「最近删除」恢复：恢复出来是关着的（11.14）。 */
+    static String restoreSpec(Context c, String id) {
+        Engine e = Engine.get(c);
+        for (String[] row : e.blockStore().recentlyDeleted()) {
+            if (!row[0].equals(id)) continue;
+            try {
+                XinfaSpec s = XinfaSpec.parse(row[1]);
+                String off = XinfaSpec.parse(s.with("mode", XinfaSpec.MODE_OFF)).toJson();
+                e.blockStore().restoreSpec(id, off, s.rev() + 1);
+                e.log("spec_restored", null, id, new JSONObject());
+                reschedule(c, id);
+                return null;
+            } catch (Exception ex) {
+                return String.valueOf(ex);
+            }
+        }
+        return "not_found";
     }
 
     /** active() 的缓存：换软件这类事件很频繁，不每次都读库、校验。心法一改（reschedule）就清掉。 */
@@ -490,6 +588,9 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
 
     @Override
     public void onEvent(String type, String pkg, JSONObject data) {
+        if (EngineEvents.SCREEN_ON.equals(type)) screenOnAt = System.currentTimeMillis();
+        // 积木自己造成的任务事件不触发任何心法：否则「任务开始 → 开始计时」会停不下来（11.13）
+        if (data != null && data.optBoolean(BY_XINFA, false)) return;
         if (EngineEvents.TASK_DUE.equals(type)) {
             for (XinfaSpec s : active()) {
                 if (s.hasDrivenBy()) continue;
@@ -566,10 +667,19 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
             String k = "win:" + s.id() + ":" + t.id() + ":" + Schedule.windowStart(from, to, now, tz());
             SharedPreferences p = app.getSharedPreferences(PREF, Context.MODE_PRIVATE);
             boolean was = p.getBoolean(k, false);
+            // 门槛＝最前面一串条件里没被「如果」引用的那些。被引用的不成立也该往下走，
+            // 否则「否则」那条路永远走不到（11.13）；一块门槛都不剩时，只在时段开始那一刻跑一次
             List<SpecStep> gates = new ArrayList<>();
+            java.util.Set<String> feedsIf = new java.util.HashSet<>();
+            Program prog = Program.compile(s);
+            for (int i = 0; i < prog.size(); i++) {
+                Program.Ins ins = prog.at(i);
+                if (ins.step != null && ins.feedsIf) feedsIf.add(ins.step.id());
+            }
             for (SpecStep x : s.steps()) {
                 BlockDef xd = registry.get(x.block());
                 if (xd == null || xd.role != BlockDef.Role.CHECK) break;
+                if (feedsIf.contains(x.id())) continue;
                 gates.add(x);
             }
             if (gates.isEmpty() && !atStart) return;
@@ -595,7 +705,8 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
      * 同一条心法同一个触发只留一个（键相同就覆盖）。
      */
     private void scheduleLasted(XinfaSpec s, SpecStep t, SpecStep g) {
-        long since = engine.foreground().changedAt();
+        if (!screenOn()) return; // 熄屏时不排；亮屏事件会重看
+        long since = lastedSince();
         if (since <= 0) return;
         Integer min = Param.asInt(registry.get(g.block()).value(g, "minutes"));
         if (min == null) return;
@@ -932,12 +1043,14 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                             ? Result.ok() : Result.no("hours");
                 }
                 case "cond.using_class": {
+                    if (!screenOn()) return Result.no("screen_off"); // 熄屏时不算在用（11.13）
                     String fg = engine.foreground().pkg();
                     if (fg == null) return Result.no("no_app");
                     return d.value(step, "class").equals(AppClass.of(app, fg)) ? Result.ok() : Result.no("other_class");
                 }
                 case "cond.lasted": {
-                    long since = engine.foreground().changedAt();
+                    if (!screenOn()) return Result.no("screen_off");
+                    long since = lastedSince();
                     if (since <= 0) return Result.no("no_app");
                     return System.currentTimeMillis() - since >= Param.asInt(d.value(step, "minutes")) * 60_000L
                             ? Result.ok() : Result.no("not_long");
@@ -1054,8 +1167,31 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
     }
 
     private void vibrate(long ms) {
+        // 熄屏时按用户的熄屏设置决定震不震（第 10 节，11.13）
+        if (!ScreenOffPolicy.forNow(app, false).vibrate) return;
         Vibrator v = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
         if (v != null) v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
+    }
+
+    /** 任务事件数据里的这个键为 true：是积木造成的（4e 的任务积木发事件时带上）。 */
+    public static final String BY_XINFA = "by_xinfa";
+
+    /** 最近一次亮屏的时刻；没收到过亮屏事件时为 0（按进程启动以来一直亮着算）。 */
+    private volatile long screenOnAt;
+
+    private boolean screenOn() {
+        android.os.PowerManager pm = (android.os.PowerManager) app.getSystemService(Context.POWER_SERVICE);
+        return pm == null || pm.isInteractive();
+    }
+
+    /**
+     * 「已持续」从哪一刻算：换到这个软件的时刻和最近一次亮屏取晚的。刷着视频锁屏放下，
+     * 再亮屏时重新从亮屏算起，免得对着黑屏弹卡或一亮屏就弹（11.13）。
+     */
+    private long lastedSince() {
+        long since = engine.foreground().changedAt();
+        if (since <= 0) return since;
+        return Math.max(since, screenOnAt);
     }
 
     /** 审一审理由：审离它最近的那条「写一句理由」（设计 10 节末）。断网退回写理由加等 30 秒。 */
