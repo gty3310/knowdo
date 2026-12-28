@@ -204,6 +204,7 @@ public final class SpecValidator {
         Map<String, SpecStep> byId = new HashMap<>();
         for (SpecStep s : spec.allSteps()) byId.put(s.id(), s);
         walk(spec.steps(), 0, new HashSet<String>(), byId, out);
+        chatGate(spec.steps(), false, out);
 
         checkUntrusted(spec, byId, out);
         return new Result(out);
@@ -240,7 +241,6 @@ public final class SpecValidator {
             if (isIf) {
                 if (depth >= 1) out.add(new Issue(Code.IF_TOO_DEEP, s.id(), null));
                 checkWhen(s, avail, byId, out);
-                checkChatGate(s, byId, out);
                 walk(s.thenSteps(), depth + 1, new HashSet<>(avail), byId, out);
                 walk(s.elseSteps(), depth + 1, new HashSet<>(avail), byId, out);
             }
@@ -339,24 +339,28 @@ public final class SpecValidator {
         }
     }
 
-    private void checkChatGate(SpecStep iff, Map<String, SpecStep> byId, List<Issue> out) {
-        JSONObject w = iff.when();
-        if (w == null) return;
-        Matcher m = REF_WHOLE.matcher(w.optString("ref", ""));
-        if (!m.matches()) return;
-        SpecStep target = byId.get(m.group(1));
-        if (target == null || !"ui.chat".equals(target.block())) return;
-        for (List<SpecStep> branch : java.util.Arrays.asList(iff.thenSteps(), iff.elseSteps())) {
-            boolean reviewed = false;
-            for (SpecStep b : branch) {
-                BlockDef bd = registry.get(b.block());
-                if (bd == null) continue;
-                if ("ai.review_reason".equals(bd.id)) reviewed = true;
-                if (bd.effect == BlockDef.Effect.RELAX && !reviewed) {
-                    out.add(new Issue(Code.CHAT_NOT_A_GATE, b.id(), "after " + target.id()));
-                }
+    /**
+     * 聊天不能直接当放行的关口（11.8，复查 c）：放松类积木前面只要跑过「弹出聊天框」，
+     * 中间就必须有「审一审理由」，不管放松积木在不在「如果」的分支里。
+     * 分支各自从进来时的状态走；分支走完，任一条路上还欠着审理由，就算还欠着（保守）。
+     * @return 走完这一串后是否还欠着审理由
+     */
+    private boolean chatGate(List<SpecStep> steps, boolean pending, List<Issue> out) {
+        for (SpecStep st : steps) {
+            BlockDef bd = registry.get(st.block());
+            if (bd == null) continue;
+            if ("ui.chat".equals(bd.id)) pending = true;
+            else if ("ai.review_reason".equals(bd.id)) pending = false;
+            else if (bd.effect == BlockDef.Effect.RELAX && pending) {
+                out.add(new Issue(Code.CHAT_NOT_A_GATE, st.id(), "after ui.chat"));
+            }
+            if (FlowBlocks.IF.equals(bd.id)) {
+                boolean a = chatGate(st.thenSteps(), pending, out);
+                boolean b = chatGate(st.elseSteps(), pending, out);
+                pending = a || b;
             }
         }
+        return pending;
     }
 
     private void checkTextRefs(SpecStep s, Set<String> avail, Map<String, SpecStep> byId, List<Issue> out) {

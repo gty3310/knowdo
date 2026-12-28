@@ -120,7 +120,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
     private void install() {
         seed(app, engine);
         cleanupMarks();
-        for (XinfaSpec s : active()) scheduleAll(s);
+        for (XinfaSpec s : active()) scheduleAll(s, true);
         for (Run r : store.runs()) {
             try {
                 runner.resume(r);
@@ -270,7 +270,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 // 坏的 JSON 本来就排不上
             }
             XinfaSpec s = x.activeSpec(xinfaId);
-            if (s != null) x.scheduleAll(s);
+            if (s != null) x.scheduleAll(s, false); // 打开开关、改时间：不补弹刚过的那次（复查 d）
             else {
                 Run r = x.store.runOf(xinfaId);
                 if (r != null) {
@@ -281,11 +281,12 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         });
     }
 
-    private void scheduleAll(XinfaSpec s) {
+    /** @param catchUp 只有进程重启后的安装才补弹「刚过点没跑过」的那次。 */
+    private void scheduleAll(XinfaSpec s, boolean catchUp) {
         if (s.hasDrivenBy()) return; // 由别处带着跑（distract_shadow 跟着 BgPatrol）
         for (SpecStep t : s.triggers()) {
             try {
-                scheduleTrigger(s, t);
+                scheduleTrigger(s, t, catchUp);
             } catch (Throwable e) {
                 fail("schedule:" + s.id(), e);
             }
@@ -293,6 +294,10 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
     }
 
     private void scheduleTrigger(XinfaSpec s, SpecStep t) throws Exception {
+        scheduleTrigger(s, t, false);
+    }
+
+    private void scheduleTrigger(XinfaSpec s, SpecStep t, boolean catchUp) throws Exception {
         BlockDef d = registry.get(t.block());
         long now = System.currentTimeMillis();
         long at;
@@ -302,7 +307,16 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 at = Schedule.nextDaily((String) d.value(t, "at"), now, tz());
                 // 系统闹钟把进程拉起来时，引擎重装、重排会落在「下一天」：刚过点没跑过的先补上
                 long prev = at - 24 * 60 * 60_000L;
-                if (now - prev < CATCHUP_MS && !firedPlanned(s, t, prev)) at = now + 1000;
+                if (now - prev < CATCHUP_MS && !firedPlanned(s, t, prev)) {
+                    if (catchUp) {
+                        at = now + 1000;
+                    } else {
+                        // 打开开关、改时间时刚过点：这次不补，记成已过，卡上写的「明天」才对；
+                        // 之后进程重启也不会再补弹（复查 d）
+                        app.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+                                .putLong("planned:" + key(s, t), prev).apply();
+                    }
+                }
                 data.put("planned", at > now + 1000 ? at : prev);
                 break;
             }
@@ -565,6 +579,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 Result r = new Exec().run(g, registry.get(g.block()), probe);
                 if (r.kind != Result.Kind.OK) {
                     ok = false;
+                    if ("cond.lasted".equals(g.block())) scheduleLasted(s, t, g);
                     break;
                 }
             }
@@ -573,6 +588,29 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         } catch (Throwable e) {
             fail("window:" + s.id(), e);
         }
+    }
+
+    /**
+     * 「持续多久」在时段触发里：满 N 分钟那一刻没有事件来叫醒（复查 b），按「还差多久」排一次重看。
+     * 同一条心法同一个触发只留一个（键相同就覆盖）。
+     */
+    private void scheduleLasted(XinfaSpec s, SpecStep t, SpecStep g) {
+        long since = engine.foreground().changedAt();
+        if (since <= 0) return;
+        Integer min = Param.asInt(registry.get(g.block()).value(g, "minutes"));
+        if (min == null) return;
+        long at = since + min * 60_000L + 1000;
+        long now = System.currentTimeMillis();
+        if (at <= now) return;
+        final String id = s.id();
+        final String tid = t.id();
+        engine.schedule("xbl:" + id + ":" + tid, at, () -> {
+            XinfaSpec cur = activeSpec(id);
+            if (cur == null) return;
+            for (SpecStep x : cur.triggers()) {
+                if (x.id().equals(tid) && "trigger.window".equals(x.block())) probeWindow(cur, x, false);
+            }
+        });
     }
 
     /** BgPatrol 每轮到点时同刻跑一次分神提醒的新版，只记录（11.3）。 */
@@ -649,6 +687,9 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         x.engine.post("xblocks_answer", () -> {
             Run r = x.store.runOf(xinfa);
             if (r == null || !r.runId.equals(runId)) return;
+            // 答完这一步就把这一步的卡交还仲裁层（复查 a）：不然它一直占着，同一次运行的下一张卡排不上
+            String cardId = "xb:" + runId + ":" + stepId;
+            if (CARDS.remove(cardId) != null) x.engine.dismiss(cardId);
             x.runner.answer(r, stepId, outputs);
             x.after(r, false);
         });

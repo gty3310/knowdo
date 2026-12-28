@@ -200,13 +200,36 @@ public class XinfaActivity extends Activity {
             final Switch onSw = new Switch(this);
             onSw.setChecked(Xinfa.isOn(this, it));
             onSw.setOnCheckedChangeListener((v, checked) -> {
-                if (frozen && !checked) {
+                // 锁没锁以点下去这一刻为准：页面可能在到点前就开着（页面置灰仍用打开时的值）
+                if (bedtime && !checked && BedtimeLock.lockedNow(XinfaActivity.this)) {
                     // 锁定中关闭＝逃生口：先恢复开着，过 XinfaGate 那道门（跟 AI 说理由）才能关
                     v.setChecked(true);
                     showEscape(it);
                     return;
                 }
-                Xinfa.setOn(XinfaActivity.this, it, checked);
+                if (bedtime && checked && bedNumbersChangedWhileOff(it)) {
+                    // 关着时改了数字再打开＝绕过改数字那道门（复查）：先恢复关着，过了门才打开
+                    v.setChecked(false);
+                    BedtimeRules was = BedtimeRules.parse(getSharedPreferences("xinfa_prefs", MODE_PRIVATE)
+                            .getString(BED_SNAPSHOT, ""));
+                    BedtimeRules now = BedtimeRules.parse(Xinfa.trigger(XinfaActivity.this, it));
+                    XinfaGate.ask(XinfaActivity.this, it.id, Strings.xinfaBedReopenGateTitle(),
+                            Strings.xinfaBedNumbersGateAction(was.summary(), now.summary()),
+                            Strings.xinfaBedNumbersGateHint(), Strings.xinfaBedNumbersGateCancel(),
+                            (r, how) -> {
+                                clearBedSnapshot();
+                                Xinfa.setOn(XinfaActivity.this, it, true);
+                                showDetail(it);
+                            });
+                    return;
+                }
+                if (bedtime && !checked) {
+                    // 记下关掉那一刻的规则文字，再打开时比一比数字有没有变（逃生口也走这里）
+                    BedtimeLock.switchOff(XinfaActivity.this);
+                } else {
+                    if (bedtime && checked) clearBedSnapshot();
+                    Xinfa.setOn(XinfaActivity.this, it, checked);
+                }
                 if (checked && bedtime && !AppClass.autoDone(XinfaActivity.this)) {
                     // 第一次打开会盖住软件的心法：先自动分好类，用户随后可在分类页改
                     toast(Strings.appClassAutoRunning());
@@ -307,6 +330,21 @@ public class XinfaActivity extends Activity {
     }
 
     // ---------------- 三条旧心法：旋钮、文字、试一下、过门（XINFA-BLOCKS 11.9–11.10） ----------------
+
+    /** 到点睡觉关掉那一刻的「触发时机」文字（关着时改数字再打开要过门）。 */
+    private static final String BED_SNAPSHOT = BedtimeLock.SNAPSHOT_KEY;
+
+    private boolean bedNumbersChangedWhileOff(Xinfa.Item it) {
+        String snap = getSharedPreferences("xinfa_prefs", MODE_PRIVATE).getString(BED_SNAPSHOT, null);
+        if (snap == null) return false; // 从来没开过，或开着时关的不是用户（第一次打开不过门）
+        BedtimeRules a = BedtimeRules.parse(snap);
+        BedtimeRules b = BedtimeRules.parse(Xinfa.trigger(this, it));
+        return a.askMin != b.askMin || a.maxDelayMin != b.maxDelayMin || a.unlockMin != b.unlockMin;
+    }
+
+    private void clearBedSnapshot() {
+        getSharedPreferences("xinfa_prefs", MODE_PRIVATE).edit().remove(BED_SNAPSHOT).apply();
+    }
 
     private static boolean isLegacy(String id) {
         return BedtimeLock.XINFA_ID.equals(id) || WechatVideoWatch.XINFA_ID.equals(id) || "distract".equals(id);
@@ -459,6 +497,7 @@ public class XinfaActivity extends Activity {
 
     /** 保存：正文、触发文字、锁开关、文字草稿一起存。到点睡觉开着时三个数有任何一个变了，先过 XinfaGate（11.9）。 */
     private void saveDetail(final Xinfa.Item it, final String body, final String trigger, final boolean lock) {
+        if (lockedForEdit(it)) return;
         if (BedtimeLock.XINFA_ID.equals(it.id) && Xinfa.isOn(this, it)) {
             BedtimeRules a = BedtimeRules.parse(Xinfa.trigger(this, it));
             BedtimeRules b = BedtimeRules.parse(trigger);
@@ -466,11 +505,22 @@ public class XinfaActivity extends Activity {
                 XinfaGate.ask(this, it.id, Strings.xinfaBedNumbersGateTitle(),
                         Strings.xinfaBedNumbersGateAction(a.summary(), b.summary()),
                         Strings.xinfaBedNumbersGateHint(), Strings.xinfaBedNumbersGateCancel(),
-                        (r, how) -> doSave(it, body, trigger, lock));
+                        (r, how) -> {
+                            // 写理由的工夫可能跨过到点：存之前再查一次
+                            if (!lockedForEdit(it)) doSave(it, body, trigger, lock);
+                        });
                 return;
             }
         }
         doSave(it, body, trigger, lock);
+    }
+
+    /** 到点睡觉正锁着：一律不存，提示一句并重画详情页（编辑框随之置灰）。 */
+    private boolean lockedForEdit(Xinfa.Item it) {
+        if (!BedtimeLock.XINFA_ID.equals(it.id) || !BedtimeLock.lockedNow(this)) return false;
+        toast(Strings.bedtimeFrozenNote());
+        showDetail(it);
+        return true;
     }
 
     private void doSave(Xinfa.Item it, String body, String trigger, boolean lock) {
@@ -772,7 +822,8 @@ public class XinfaActivity extends Activity {
         if (!AppClass.WECHAT.equals(cls)) {
             row.setOnClickListener(v -> {
                 final String to = AppClass.ALLOW.equals(cls) ? AppClass.NORMAL : AppClass.ALLOW;
-                if (locked && AppClass.ALLOW.equals(to)) {
+                // 锁没锁以点下去这一刻为准（页面可能在到点前就开着）
+                if (AppClass.ALLOW.equals(to) && BedtimeLock.lockedNow(XinfaActivity.this)) {
                     // 锁定中把软件放出来＝松开约束：过 XinfaGate 那道门
                     XinfaGate.ask(XinfaActivity.this, it.id, Strings.appClassGateTitle(app.label),
                             Strings.gateActionAllow(app.label), (r, how) -> {
