@@ -273,6 +273,12 @@ public final class BlockRunner {
         if (due) timeout(r); // 「等一会儿」刚过点：条件还成立才接着走
     }
 
+    /** 给执行端用：出卡前（如 AI 说一句生成完）把前面过了的条件重查一遍；不成立就结束运行并回 false。 */
+    public boolean recheckGates(Run r) {
+        if (r == null || r.state != State.WAITING) return false;
+        return recheck(r);
+    }
+
     /** 把之前过了的条件重查一遍；有一个不成立就结束运行并回 false。 */
     private boolean recheck(Run r) {
         Program p = program(r);

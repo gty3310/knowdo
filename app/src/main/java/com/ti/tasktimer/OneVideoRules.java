@@ -51,12 +51,12 @@ public final class OneVideoRules {
     }
 
     private static final String NUM = "([0-9]+|[一二两三四五六七八九十]+)";
-    private static final Pattern P_REASK = Pattern.compile(NUM + "\\s*秒\\s*没问");
-    private static final Pattern P_JUSTLOOK = Pattern.compile("连续\\s*" + NUM + "\\s*次\\s*[「“\"]?\\s*只是想看看");
-    private static final Pattern P_FAST = Pattern.compile("连着\\s*" + NUM + "\\s*个[^，。,;；]{0,6}?不到\\s*" + NUM + "\\s*秒");
-    private static final Pattern P_WAIT = Pattern.compile("等\\s*" + NUM + "\\s*秒");
-    private static final Pattern P_HEAVY = Pattern.compile("满\\s*" + NUM + "\\s*分钟");
-    private static final Pattern P_BREATH = Pattern.compile("呼吸\\s*" + NUM + "\\s*秒");
+    static final Pattern P_REASK = Pattern.compile(NUM + "\\s*秒\\s*没问");
+    static final Pattern P_JUSTLOOK = Pattern.compile("连续\\s*" + NUM + "\\s*次\\s*[「“\"]?\\s*只是想看看");
+    static final Pattern P_FAST = Pattern.compile("连着\\s*" + NUM + "\\s*个[^，。,;；]{0,6}?不到\\s*" + NUM + "\\s*秒");
+    static final Pattern P_WAIT = Pattern.compile("等\\s*" + NUM + "\\s*秒");
+    static final Pattern P_HEAVY = Pattern.compile("满\\s*" + NUM + "\\s*分钟");
+    static final Pattern P_BREATH = Pattern.compile("呼吸\\s*" + NUM + "\\s*秒");
 
     private static String cachedText;
     private static OneVideoRules cached = DEFAULT;

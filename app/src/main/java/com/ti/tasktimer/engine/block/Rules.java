@@ -28,4 +28,17 @@ public final class Rules {
             return null;
         };
     }
+
+    /** 这几段文字都不能空（如 AI 说一句的兜底句：AI 不通时就靠它）。 */
+    public static BlockDef.Rule textsFilled(final String... keys) {
+        return (s, d) -> {
+            for (String k : keys) {
+                for (boolean en : new boolean[] {false, true}) {
+                    String t = d.textValue(s, k, en);
+                    if (t == null || t.trim().isEmpty()) return k + " empty";
+                }
+            }
+            return null;
+        };
+    }
 }

@@ -36,14 +36,20 @@ public final class XinfaGate {
      * @param action  要做的事，一句话，给 AI 看（如「锁定中关掉到点睡觉」）
      */
     public static void ask(final Activity a, final String xinfaId, String title, final String action, final Pass pass) {
+        ask(a, xinfaId, title, action, Strings.bedtimeEscapeHint(), Strings.bedtimeEscapeCancel(), pass);
+    }
+
+    /** 同上，理由框提示和「算了」按钮的字由入口给（改数字的入口不该写「为什么现在要关」）。 */
+    public static void ask(final Activity a, final String xinfaId, String title, final String action,
+                           String hint, final String cancel, final Pass pass) {
         final EditText reason = new EditText(a);
-        reason.setHint(Strings.bedtimeEscapeHint());
+        reason.setHint(hint);
         reason.setMinLines(2);
         final AlertDialog d = new AlertDialog.Builder(a)
                 .setTitle(title)
                 .setMessage(XinfaPrefs.isStrict(a) ? Strings.gateMsgStrict() : Strings.gateMsgLenient())
                 .setView(reason)
-                .setNegativeButton(Strings.bedtimeEscapeCancel(), null)
+                .setNegativeButton(cancel, null)
                 .setPositiveButton(Strings.gateSend(), null)
                 .create();
         d.setOnShowListener(x -> {
@@ -60,7 +66,7 @@ public final class XinfaGate {
                 judge(a, xinfaId, action, r, (verdict, reply) -> {
                     if (!d.isShowing()) return;
                     d.dismiss();
-                    if (verdict == null) offline(a, xinfaId, r, pass);
+                    if (verdict == null) offline(a, xinfaId, r, cancel, pass);
                     else if (verdict) {
                         log(a, "gate_pass", xinfaId, r, reply);
                         pass.on(r, "ai");
@@ -94,11 +100,12 @@ public final class XinfaGate {
     }
 
     /** AI 不通：写好的理由沿用，等 30 秒再确认。 */
-    private static void offline(final Activity a, final String xinfaId, final String r, final Pass pass) {
+    private static void offline(final Activity a, final String xinfaId, final String r, String cancel,
+                                final Pass pass) {
         final AlertDialog d = new AlertDialog.Builder(a)
                 .setTitle(Strings.gateOfflineTitle())
                 .setMessage(Strings.gateOfflineMsg())
-                .setNegativeButton(Strings.bedtimeEscapeCancel(), null)
+                .setNegativeButton(cancel, null)
                 .setPositiveButton(Strings.bedtimeEscapeWait(WAIT_S), null)
                 .create();
         d.setOnShowListener(x -> {

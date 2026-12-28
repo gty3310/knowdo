@@ -31,6 +31,8 @@ public class XinfaActivity extends Activity {
     /** 详情页还没保存的正文：动开关、数字时页面会重画，靠它不丢字（复查第 8 条）。 */
     private String draftBody;
     private String draftId;
+    /** 三条旧心法的文字草稿（11.9）：槽位 → 新文字；值为 null＝恢复默认。跟正文一起保存。 */
+    private final java.util.Map<String, String> textDraft = new java.util.HashMap<>();
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
     private static String s(String zh, String en) { return Strings.en() ? en : zh; }
@@ -84,6 +86,7 @@ public class XinfaActivity extends Activity {
     private void showList() {
         draftBody = null;
         draftId = null;
+        textDraft.clear();
         col.removeAllViews();
         TextView back = tv("‹ " + s("返回", "Back"), 15, Ui.sub(this));
         back.setPadding(0, 0, 0, dp(8));
@@ -257,6 +260,7 @@ public class XinfaActivity extends Activity {
                 diag.setTextIsSelectable(true);
                 col.addView(diag);
             }
+            addLegacyControls(col, it, trigIn, frozen);
         }
 
         LinearLayout lockRow = new LinearLayout(this);
@@ -290,25 +294,219 @@ public class XinfaActivity extends Activity {
             trigIn.setEnabled(false);
             save.setEnabled(false);
         }
-        save.setOnClickListener(v -> {
-            Xinfa.save(XinfaActivity.this, it,
-                    bodyIn.getText().toString(), trigIn.getText().toString(),
-                    lockSw.isChecked());
-            toast(Strings.xinfaSaved());
-            showList();
-        });
+        save.setOnClickListener(v -> saveDetail(it, bodyIn.getText().toString(),
+                trigIn.getText().toString(), lockSw.isChecked()));
         btnRow.addView(save);
         Button demo = new Button(this);
-        demo.setText(Strings.xinfaDemo());
+        demo.setText(Strings.xinfaTry());
         demo.setEnabled(!frozen);
-        demo.setOnClickListener(v -> {
-            Xinfa.save(XinfaActivity.this, it,
-                    bodyIn.getText().toString(), trigIn.getText().toString(),
-                    lockSw.isChecked());
-            showDemo(it);
-        });
+        // 「试一下」用眼前的草稿真弹一次，不用先保存（11.10）
+        demo.setOnClickListener(v -> tryNow(it, bodyIn.getText().toString(), trigIn.getText().toString()));
         btnRow.addView(demo);
         col.addView(btnRow);
+    }
+
+    // ---------------- 三条旧心法：旋钮、文字、试一下、过门（XINFA-BLOCKS 11.9–11.10） ----------------
+
+    private static boolean isLegacy(String id) {
+        return BedtimeLock.XINFA_ID.equals(id) || WechatVideoWatch.XINFA_ID.equals(id) || "distract".equals(id);
+    }
+
+    /** 旋钮（改的是「触发时机」那段草稿里的数字）＋开放的文字。锁定时段里都不能动。 */
+    private void addLegacyControls(final LinearLayout parent, final Xinfa.Item it, final EditText trigIn,
+                                   final boolean frozen) {
+        final LinearLayout knobBox = new LinearLayout(this);
+        knobBox.setOrientation(LinearLayout.VERTICAL);
+        knobBox.setPadding(0, dp(12), 0, 0);
+        parent.addView(knobBox);
+        renderKnobs(knobBox, it, trigIn, frozen);
+        if (!"distract".equals(it.id)) {
+            trigIn.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence q, int a, int b, int c) { }
+                @Override public void onTextChanged(CharSequence q, int a, int b, int c) { }
+                @Override public void afterTextChanged(android.text.Editable q) {
+                    renderKnobs(knobBox, it, trigIn, frozen);
+                }
+            });
+        }
+
+        TextView tl = tv(Strings.xinfaTextsLabel(), 13, Ui.accent(this));
+        tl.setPadding(0, dp(16), 0, dp(4));
+        parent.addView(tl);
+        for (final XinfaTexts.Slot slot : XinfaTexts.of(it.id)) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(0, dp(6), 0, dp(6));
+            TextView l = tv(slot.label(), 12, Ui.sub(this));
+            row.addView(l);
+            String now = textDraft.containsKey(slot.id)
+                    ? (textDraft.get(slot.id) == null ? slot.def() : textDraft.get(slot.id))
+                    : XinfaTexts.get(this, slot.id);
+            final TextView val = tv(now, 15, Ui.text(this));
+            row.addView(val);
+            if (!frozen) {
+                row.setOnClickListener(v -> editText(slot, val));
+            }
+            parent.addView(row);
+        }
+    }
+
+    private void editText(final XinfaTexts.Slot slot, final TextView val) {
+        final EditText in = new EditText(this);
+        in.setText(val.getText());
+        if (slot.multiline) {
+            in.setMinLines(4);
+            in.setGravity(Gravity.TOP);
+        } else {
+            in.setSingleLine(false);
+        }
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+                .setTitle(slot.label())
+                .setMessage(Strings.xinfaTextMax(slot.maxLen))
+                .setView(in)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(Strings.xinfaTextDefault(), (d, w) -> {
+                    textDraft.put(slot.id, null);
+                    val.setText(slot.def());
+                })
+                .setPositiveButton(android.R.string.ok, null)
+                .create();
+        dlg.setOnShowListener(x -> dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String t = in.getText().toString();
+            if (t.length() > slot.maxLen) {
+                // 超了不让存：一次只看一个的卡不能滚动，字太长按钮会被挤出屏幕（11.9）
+                toast(Strings.xinfaTextTooLong(slot.maxLen, t.length()));
+                return;
+            }
+            textDraft.put(slot.id, t.trim().isEmpty() ? null : t);
+            val.setText(t.trim().isEmpty() ? slot.def() : t);
+            dlg.dismiss();
+        }));
+        dlg.show();
+    }
+
+    private void renderKnobs(final LinearLayout box, final Xinfa.Item it, final EditText trigIn, final boolean frozen) {
+        box.removeAllViews();
+        if ("distract".equals(it.id)) {
+            // 分神提醒的数字不开放，只显示：要和新版并排对比，中途改了对比就作废（11.9）
+            TextView t = tv(Strings.xinfaDistractNumbers(), 12, Ui.sub(this));
+            box.addView(t);
+            return;
+        }
+        final String text = trigIn.getText().toString();
+        final boolean bed = BedtimeLock.XINFA_ID.equals(it.id);
+        final String zh = bed ? TriggerKnobs.BEDTIME_ZH : TriggerKnobs.ONE_VIDEO_ZH;
+        TextView l = tv(Strings.xinfaKnobsLabel(), 13, Ui.accent(this));
+        l.setPadding(0, 0, 0, dp(4));
+        box.addView(l);
+        for (final String knob : bed ? TriggerKnobs.BEDTIME : TriggerKnobs.ONE_VIDEO) {
+            final int cur = TriggerKnobs.get(text, knob);
+            final int[] rg = TriggerKnobs.range(knob);
+            final boolean time = TriggerKnobs.ASK.equals(knob) || TriggerKnobs.UNLOCK.equals(knob);
+            final Knob apply = v -> {
+                int nv = v instanceof Number ? ((Number) v).intValue()
+                        : com.ti.tasktimer.engine.block.Schedule.minuteOfDay(String.valueOf(v));
+                if (nv < rg[0] || nv > rg[1]) {
+                    // 说清能选几点到几点，别叫人去改那段话（那样也会读错，11.9）
+                    toast(time ? Strings.xinfaKnobRange(BedtimeRules.hhmm(rg[0]), BedtimeRules.hhmm(rg[1]))
+                            : Strings.xinfaKnobRange(String.valueOf(rg[0]), String.valueOf(rg[1])));
+                    renderKnobs(box, it, trigIn, frozen);
+                    return;
+                }
+                String out = TriggerKnobs.set(trigIn.getText().toString(), zh, knob, nv);
+                if (out == null) {
+                    toast(Strings.xinfaKnobFailed());
+                    renderKnobs(box, it, trigIn, frozen); // 开关拨回原位
+                } else {
+                    trigIn.setText(out);
+                }
+            };
+            if (TriggerKnobs.isSwitch(knob)) {
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                TextView n = tv(Strings.xinfaKnobName(knob), 14, Ui.text(this));
+                n.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                row.addView(n);
+                Switch sw = new Switch(this);
+                sw.setChecked(cur == 1);
+                sw.setEnabled(!frozen);
+                sw.setOnCheckedChangeListener((v, on) -> apply.set(on ? 1 : 0));
+                row.addView(sw);
+                box.addView(row);
+            } else if (time) {
+                if (frozen) {
+                    box.addView(tv(Strings.xinfaKnobName(knob) + "  " + BedtimeRules.hhmm(cur), 14, Ui.text(this)));
+                } else {
+                    addTimeKnob(box, Strings.xinfaKnobName(knob), BedtimeRules.hhmm(cur), apply);
+                }
+            } else if (frozen) {
+                box.addView(tv(Strings.xinfaKnobName(knob) + "  " + cur, 14, Ui.text(this)));
+            } else {
+                addStepper(box, Strings.xinfaKnobName(knob), cur, rg[0], rg[1], knobStep(knob), apply);
+            }
+        }
+    }
+
+    private static int knobStep(String knob) {
+        switch (knob) {
+            case TriggerKnobs.DELAY: return 15;
+            case TriggerKnobs.REASK: return 30;
+            case TriggerKnobs.BREATH: return 5;
+            default: return 1;
+        }
+    }
+
+    /** 保存：正文、触发文字、锁开关、文字草稿一起存。到点睡觉开着时三个数有任何一个变了，先过 XinfaGate（11.9）。 */
+    private void saveDetail(final Xinfa.Item it, final String body, final String trigger, final boolean lock) {
+        if (BedtimeLock.XINFA_ID.equals(it.id) && Xinfa.isOn(this, it)) {
+            BedtimeRules a = BedtimeRules.parse(Xinfa.trigger(this, it));
+            BedtimeRules b = BedtimeRules.parse(trigger);
+            if (a.askMin != b.askMin || a.maxDelayMin != b.maxDelayMin || a.unlockMin != b.unlockMin) {
+                XinfaGate.ask(this, it.id, Strings.xinfaBedNumbersGateTitle(),
+                        Strings.xinfaBedNumbersGateAction(a.summary(), b.summary()),
+                        Strings.xinfaBedNumbersGateHint(), Strings.xinfaBedNumbersGateCancel(),
+                        (r, how) -> doSave(it, body, trigger, lock));
+                return;
+            }
+        }
+        doSave(it, body, trigger, lock);
+    }
+
+    private void doSave(Xinfa.Item it, String body, String trigger, boolean lock) {
+        Xinfa.save(this, it, body, trigger, lock);
+        if (isLegacy(it.id)) {
+            for (java.util.Map.Entry<String, String> e : textDraft.entrySet()) {
+                XinfaTexts.Slot slot = XinfaTexts.slot(e.getKey());
+                if (slot == null || !slot.xinfaId.equals(it.id)) continue;
+                if (e.getValue() == null) XinfaTexts.reset(this, e.getKey());
+                else XinfaTexts.set(this, e.getKey(), e.getValue());
+            }
+        }
+        toast(Strings.xinfaSaved());
+        showList();
+    }
+
+    /** 「试一下」：用眼前的草稿真弹一次（11.10）。 */
+    private void tryNow(Xinfa.Item it, String body, String trigger) {
+        org.json.JSONObject card;
+        if (isLegacy(it.id)) {
+            card = XinfaTry.legacyCard(this, it, body, trigger, textDraft);
+        } else if (XinfaBlocks.isBlockXinfa(it.id)) {
+            com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(this, it.id);
+            card = null;
+            if (sp != null) {
+                try {
+                    card = XinfaBlocks.tryCardFor(com.ti.tasktimer.engine.block.XinfaSpec.parse(sp.with("body", body)));
+                } catch (com.ti.tasktimer.engine.block.SpecException e) {
+                    card = null;
+                }
+            }
+        } else {
+            showDemo(it);
+            return;
+        }
+        if (!XinfaTry.show(this, it.id, card)) toast(Strings.xinfaTryNoCard());
     }
 
     // ---------------- 积木心法：开关、数字、下一次（XINFA-BLOCKS 第 2 步） ----------------

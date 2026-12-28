@@ -48,6 +48,8 @@ public final class XinfaCardContent implements BigOverlay.Content {
     private final String runId;
     private final String stepId;
     private final String block;
+    /** 「试一下」的卡（11.10）：不报回答、不震动、不算次数，随时能关。 */
+    private final boolean trial;
 
     /** 降级页里显示时由页面设；悬浮窗里为 null。 */
     private Activity host;
@@ -76,12 +78,26 @@ public final class XinfaCardContent implements BigOverlay.Content {
         this.runId = this.card.optString("run", "");
         this.stepId = this.card.optString("step", "");
         this.block = this.card.optString("block", "");
+        this.trial = this.card.optBoolean("try", false);
     }
 
     String title() {
         String t = text("title");
         if (t.isEmpty()) t = text("opening");
         return t.isEmpty() ? card.optString("name", "") : t;
+    }
+
+    boolean isTrial() {
+        return trial;
+    }
+
+    /** 试的卡：关掉（返回键、正式的卡到了）。 */
+    void close() {
+        finish(new JSONObject());
+    }
+
+    private void touch() {
+        if (!trial) XinfaBlocks.touched(xinfa, runId, stepId);
     }
 
     void attachHost(Activity a) {
@@ -109,7 +125,7 @@ public final class XinfaCardContent implements BigOverlay.Content {
         root.setPadding(pad, dp(c, 48), pad, pad);
 
         TextView name = new TextView(c);
-        name.setText(card.optString("name", ""));
+        name.setText(trial ? Strings.xinfaTryTag(card.optString("name", "")) : card.optString("name", ""));
         name.setTextSize(13);
         name.setTextColor(SUB);
         root.addView(name);
@@ -123,6 +139,39 @@ public final class XinfaCardContent implements BigOverlay.Content {
         root.addView(title);
 
         switch (block) {
+            case "try.bedtime":
+                buildTryBedtime(c, root);
+                break;
+            case "try.one_video":
+                buildTryOneVideo(c, root);
+                break;
+            case "try.distract":
+                buildTryDistract(c, root);
+                break;
+            case "ui.ai_line": {
+                String line = text("line");
+                if (line.isEmpty()) line = text("fallback");
+                addBody(c, root, line);
+                final String said = line;
+                String bt = text("button");
+                root.addView(primary(c, bt.isEmpty() ? Strings.xinfaOk() : bt, v -> finish(json("line", said))));
+                break;
+            }
+            case "ui.self_ask":
+                for (int i = 1; i <= 3; i++) {
+                    final int choice = i;
+                    final String label = text("a" + i);
+                    Button ab = i == 1 ? primary(c, label, null) : secondary(c, label, null);
+                    ab.setOnClickListener(v -> {
+                        try {
+                            finish(new JSONObject().put("choice", choice).put("answer", label));
+                        } catch (Exception e) {
+                            finish(json("choice", choice));
+                        }
+                    });
+                    root.addView(ab);
+                }
+                break;
             case "ui.chat":
                 buildChat(c, root);
                 break;
@@ -149,6 +198,12 @@ public final class XinfaCardContent implements BigOverlay.Content {
                 break;
         }
 
+        if (trial) {
+            String notes = card.optString("try_notes", "");
+            if (!notes.isEmpty()) addSmall(c, root, notes);
+            root.addView(secondary(c, Strings.xinfaTryClose(), v -> finish(new JSONObject())));
+        }
+
         ScrollView sv = new ScrollView(c);
         sv.setBackgroundColor(BG);
         sv.setFillViewport(true);
@@ -162,16 +217,23 @@ public final class XinfaCardContent implements BigOverlay.Content {
 
     @Override
     public void onShown(Context c) {
+        if (trial) {
+            // 试一下：不震动、不计时限，聊天和 AI 话照常真调
+            if ("ui.chat".equals(block) && history.isEmpty() && !aiBusy) askAi(null);
+            if ("try.distract".equals(block) && !aiBusy && distractLine == null) askDistract();
+            return;
+        }
         Vibrator vib = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
         if (vib != null) vib.vibrate(VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE));
         // 等用户回应的时限从真正显示出来算起（11.5）
-        XinfaBlocks.touched(xinfa, runId, stepId);
+        touch();
         if ("ui.chat".equals(block) && history.isEmpty() && !aiBusy) askAi(null);
     }
 
     @Override
     public boolean tick(Context c) {
         // 运行结束（过期、心法被关）时卡片从 CARDS 里拿掉，壳随之收回
+        if (trial) return !answered && XinfaTry.CARDS.containsKey(intentId);
         return !answered && XinfaBlocks.CARDS.containsKey(intentId);
     }
 
@@ -342,7 +404,7 @@ public final class XinfaCardContent implements BigOverlay.Content {
         long now = System.currentTimeMillis();
         if (now - lastTouch < TOUCH_EVERY_MS) return;
         lastTouch = now;
-        XinfaBlocks.touched(xinfa, runId, stepId);
+        touch();
     }
 
     private String lastAi() {
@@ -361,7 +423,7 @@ public final class XinfaCardContent implements BigOverlay.Content {
         if (c == null) return;
         aiBusy = true;
         aiFailed = false;
-        XinfaBlocks.touched(xinfa, runId, stepId);
+        touch();
         String system = card.optString("prompt", "") + "\n\n" + card.optString("fixed", "");
         JSONArray msgs;
         try {
@@ -382,7 +444,7 @@ public final class XinfaCardContent implements BigOverlay.Content {
                 String t = fullText == null ? "" : fullText.trim();
                 if (t.isEmpty()) aiFailed = true;
                 else history.add(new ChatStore.Msg("assistant", t));
-                XinfaBlocks.touched(xinfa, runId, stepId);
+                touch();
                 rebuild();
             }
             @Override public void onError(String friendlyMsg) {
@@ -438,12 +500,145 @@ public final class XinfaCardContent implements BigOverlay.Content {
         if (chatScroll != null) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
     }
 
+    // ---------------- 「试一下」：三条旧心法只看样子 ----------------
+
+    private String distractLine;
+    private static final long TRY_AI_TIMEOUT_MS = 20_000L;
+
+    private void addSmall(Context c, LinearLayout root, String s) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(13);
+        t.setTextColor(SUB);
+        t.setPadding(0, dp(c, 14), 0, dp(c, 4));
+        root.addView(t);
+    }
+
+    private void addHead(Context c, LinearLayout root, String s) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(20);
+        t.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        t.setTextColor(INK);
+        root.addView(t);
+    }
+
+    /** 试的卡上按钮只看样子，不起作用。 */
+    private Button inert(Context c, String label, boolean main) {
+        Button b = main ? primary(c, label, null) : secondary(c, label, null);
+        b.setOnClickListener(v -> android.widget.Toast.makeText(c, Strings.xinfaTryInert(), android.widget.Toast.LENGTH_SHORT).show());
+        return b;
+    }
+
+    private void buildTryBedtime(Context c, LinearLayout root) {
+        String time = card.optString("p_time", "23:00");
+        String n = String.valueOf(card.optInt("p_delay", 120));
+        addBody(c, root, text("body"));
+        addSmall(c, root, Strings.xinfaTryBedAsk());
+        addHead(c, root, text(XinfaTexts.BED_ASK_HEAD));
+        root.addView(inert(c, text(XinfaTexts.BED_ASK_OK), true));
+        addSmall(c, root, Strings.xinfaTryBedConfirm());
+        addHead(c, root, XinfaTexts.fill(text(XinfaTexts.BED_CONFIRM_HEAD), "time", time));
+        root.addView(inert(c, text(XinfaTexts.BED_SLEEP_NOW), true));
+        root.addView(inert(c, XinfaTexts.fill(text(XinfaTexts.BED_CHANGE_ONCE), "n", n), false));
+        root.addView(inert(c, text(XinfaTexts.BED_CHANGE_OK), false));
+        addSmall(c, root, Strings.xinfaTryBedLock());
+        addHead(c, root, XinfaTexts.fill(text(XinfaTexts.BED_LOCK_HEAD), "time", time));
+        addSmall(c, root, Strings.bedtimeAllowNote());
+        root.addView(inert(c, text(XinfaTexts.BED_LOCK_SCREEN), true));
+        root.addView(inert(c, text(XinfaTexts.BED_OPEN_WECHAT), false));
+    }
+
+    private void buildTryOneVideo(Context c, LinearLayout root) {
+        addBody(c, root, text("body"));
+        addSmall(c, root, Strings.xinfaTryVideoAsk());
+        addHead(c, root, text(XinfaTexts.OV_HEAD_ENTRY));
+        addHead(c, root, XinfaTexts.fill(text(XinfaTexts.OV_HEAD_FINDER), "n", "1"));
+        addBody(c, root, text(XinfaTexts.OV_ASK) + "\n" + text(XinfaTexts.OV_ASK_ARTICLE));
+        root.addView(inert(c, text(XinfaTexts.OV_IMPORTANT), true));
+        root.addView(inert(c, text(XinfaTexts.OV_JUST_LOOK), false));
+        root.addView(inert(c, text(XinfaTexts.OV_BACK), false));
+        addSmall(c, root, Strings.xinfaTryVideoMid());
+        addHead(c, root, text(XinfaTexts.OV_HEAD_MID));
+        addSmall(c, root, Strings.xinfaTryVideoHeavy());
+        addHead(c, root, text(XinfaTexts.OV_HEAD_HEAVY));
+        addBody(c, root, text(XinfaTexts.OV_BREATH_DONE));
+        EditText in = input(c, text(XinfaTexts.OV_REASON_HINT));
+        root.addView(in);
+        root.addView(inert(c, text(XinfaTexts.OV_REASON_GO), true));
+        addSmall(c, root, text(XinfaTexts.OV_HEAD_ARTICLE));
+    }
+
+    private void buildTryDistract(Context c, LinearLayout root) {
+        if (distractLine == null) {
+            addSmall(c, root, Strings.xinfaChatThinking());
+        } else {
+            addBody(c, root, distractLine);
+        }
+        root.addView(inert(c, text(XinfaTexts.DI_RIGHT), false));
+        root.addView(inert(c, text(XinfaTexts.DI_GOT), true));
+    }
+
+    /** 分神提醒试卡：真调 AI，提示词和正式的一样（说明＋固定那一句）；20 秒没回或报错用兜底句。 */
+    private void askDistract() {
+        final Context c = ctx;
+        if (c == null) return;
+        aiBusy = true;
+        final boolean[] done = {false};
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        h.postDelayed(() -> {
+            if (done[0]) return;
+            done[0] = true;
+            aiBusy = false;
+            distractLine = text(XinfaTexts.DI_FALLBACK);
+            rebuild();
+        }, TRY_AI_TIMEOUT_MS);
+        String system = card.optString("prompt", "") + card.optString("fixed", "");
+        String task = TimerState.isRunning(c) ? TimerState.taskTitle(c) : "";
+        String user = BgPatrol.userMessage(c, text("body"), task, Strings.xinfaTryPatrolDetail());
+        JSONArray msgs;
+        try {
+            msgs = ChatClient.toMessagesJson(system, new ArrayList<ChatStore.Msg>(), user);
+        } catch (Exception e) {
+            done[0] = true;
+            aiBusy = false;
+            distractLine = text(XinfaTexts.DI_FALLBACK);
+            rebuild();
+            return;
+        }
+        ChatClient.sendRouted(c, msgs, new ChatClient.Callback() {
+            @Override public void onModel(String modelId) { }
+            @Override public void onDelta(String fullText) { }
+            @Override public void onDone(String fullText) {
+                h.post(() -> {
+                    if (done[0]) return;
+                    done[0] = true;
+                    aiBusy = false;
+                    String t = fullText == null ? "" : fullText.trim();
+                    if (t.length() > 200) t = t.substring(0, 200);
+                    distractLine = t.isEmpty() ? text(XinfaTexts.DI_FALLBACK) : t;
+                    rebuild();
+                });
+            }
+            @Override public void onError(String friendlyMsg) {
+                h.post(() -> {
+                    if (done[0]) return;
+                    done[0] = true;
+                    aiBusy = false;
+                    distractLine = text(XinfaTexts.DI_FALLBACK);
+                    rebuild();
+                });
+            }
+        }, false);
+    }
+
     // ---------------- 结束 ----------------
 
     private void finish(JSONObject outputs) {
         if (answered) return;
         answered = true;
-        XinfaBlocks.answer(xinfa, runId, stepId, outputs);
+        if (trial) XinfaTry.done(intentId);
+        else XinfaBlocks.answer(xinfa, runId, stepId, outputs);
         Context c = ctx;
         if (host != null) {
             host.finish();

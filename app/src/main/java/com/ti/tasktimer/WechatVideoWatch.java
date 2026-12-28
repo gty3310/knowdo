@@ -383,6 +383,7 @@ public final class WechatVideoWatch {
         if (it == null) return;
         final WindowManager wm = (WindowManager) svc.getSystemService(Context.WINDOW_SERVICE);
         if (wm == null) return;
+        XinfaTry.closeAll(); // 正式的弹窗优先（11.10）
 
         final boolean finder = mode == FINDER;
         boolean running = false;
@@ -407,11 +408,11 @@ public final class WechatVideoWatch {
         box.setPadding(pad, pad, pad, pad);
 
         String headText;
-        if (!finder) headText = Strings.oneVideoHeadArticle();
-        else if (tier == HEAVY) headText = Strings.oneVideoHeadHeavy();
-        else if (tier == MID) headText = Strings.oneVideoHeadMid();
-        else if (entry) headText = Strings.oneVideoHeadEntry();
-        else headText = Strings.oneVideoHeadFinder(videoCount);
+        if (!finder) headText = XinfaTexts.get(svc, XinfaTexts.OV_HEAD_ARTICLE);
+        else if (tier == HEAVY) headText = XinfaTexts.get(svc, XinfaTexts.OV_HEAD_HEAVY);
+        else if (tier == MID) headText = XinfaTexts.get(svc, XinfaTexts.OV_HEAD_MID);
+        else if (entry) headText = XinfaTexts.get(svc, XinfaTexts.OV_HEAD_ENTRY);
+        else headText = XinfaTexts.get(svc, XinfaTexts.OV_HEAD_FINDER, "n", String.valueOf(videoCount));
         box.addView(text(svc, headText, 14, Ui.accent(svc), 0));
 
         if (finder && tier != LIGHT) {
@@ -422,7 +423,7 @@ public final class WechatVideoWatch {
 
         box.addView(text(svc, Xinfa.body(svc, it), 20, Ui.text(svc), dp(svc, 12)));
 
-        final Button back = button(svc, Strings.oneVideoBack());
+        final Button back = button(svc, XinfaTexts.get(svc, XinfaTexts.OV_BACK));
         back.setOnClickListener(v -> {
             hideCard(svc);
             leave(svc);
@@ -435,13 +436,13 @@ public final class WechatVideoWatch {
             final TextView breath = text(svc, Strings.oneVideoBreath(r.breathS), 16, Ui.text(svc), dp(svc, 16));
             box.addView(breath);
             final EditText reason = new EditText(svc);
-            reason.setHint(Strings.oneVideoReasonHint());
+            reason.setHint(XinfaTexts.get(svc, XinfaTexts.OV_REASON_HINT));
             reason.setTextSize(16);
             reason.setTextColor(Ui.text(svc));
             reason.setHintTextColor(Ui.sub(svc));
             reason.setVisibility(View.GONE);
             box.addView(reason);
-            final Button go = button(svc, Strings.oneVideoReasonGo());
+            final Button go = button(svc, XinfaTexts.get(svc, XinfaTexts.OV_REASON_GO));
             go.setEnabled(false);
             go.setVisibility(View.GONE);
             go.setOnClickListener(v -> chose(svc, true, reason.getText().toString().trim()));
@@ -464,18 +465,18 @@ public final class WechatVideoWatch {
                         breath.setText(Strings.oneVideoBreath(left[0]));
                         main().postDelayed(this, 1000);
                     } else {
-                        breath.setText(Strings.oneVideoBreathDone());
+                        breath.setText(XinfaTexts.get(svc, XinfaTexts.OV_BREATH_DONE));
                         reason.setVisibility(View.VISIBLE);
                         go.setVisibility(View.VISIBLE);
                     }
                 }
             }, 1000);
         } else {
-            box.addView(text(svc, finder ? Strings.oneVideoAsk() : Strings.oneVideoAskArticle(),
+            box.addView(text(svc, finder ? XinfaTexts.get(svc, XinfaTexts.OV_ASK) : XinfaTexts.get(svc, XinfaTexts.OV_ASK_ARTICLE),
                     15, Ui.sub(svc), 0));
-            final Button important = button(svc, Strings.oneVideoImportant());
+            final Button important = button(svc, XinfaTexts.get(svc, XinfaTexts.OV_IMPORTANT));
             important.setOnClickListener(v -> chose(svc, true, null));
-            final Button justLook = button(svc, Strings.oneVideoJustLook());
+            final Button justLook = button(svc, XinfaTexts.get(svc, XinfaTexts.OV_JUST_LOOK));
             justLook.setOnClickListener(v -> chose(svc, false, null));
             box.addView(important);
             box.addView(justLook);
@@ -485,19 +486,19 @@ public final class WechatVideoWatch {
                 justLook.setEnabled(false);
                 final View self = root;
                 final int[] left = {r.midWaitS};
-                important.setText(Strings.oneVideoImportant() + "  " + left[0]);
-                justLook.setText(Strings.oneVideoJustLook() + "  " + left[0]);
+                important.setText(XinfaTexts.get(svc, XinfaTexts.OV_IMPORTANT) + "  " + left[0]);
+                justLook.setText(XinfaTexts.get(svc, XinfaTexts.OV_JUST_LOOK) + "  " + left[0]);
                 main().postDelayed(new Runnable() {
                     @Override public void run() {
                         if (card != self) return;
                         left[0]--;
                         if (left[0] > 0) {
-                            important.setText(Strings.oneVideoImportant() + "  " + left[0]);
-                            justLook.setText(Strings.oneVideoJustLook() + "  " + left[0]);
+                            important.setText(XinfaTexts.get(svc, XinfaTexts.OV_IMPORTANT) + "  " + left[0]);
+                            justLook.setText(XinfaTexts.get(svc, XinfaTexts.OV_JUST_LOOK) + "  " + left[0]);
                             main().postDelayed(this, 1000);
                         } else {
-                            important.setText(Strings.oneVideoImportant());
-                            justLook.setText(Strings.oneVideoJustLook());
+                            important.setText(XinfaTexts.get(svc, XinfaTexts.OV_IMPORTANT));
+                            justLook.setText(XinfaTexts.get(svc, XinfaTexts.OV_JUST_LOOK));
                             important.setEnabled(true);
                             justLook.setEnabled(true);
                         }

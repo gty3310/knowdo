@@ -40,6 +40,36 @@ public final class UiBlocks {
                 .offline(BlockDef.Offline.FAIL)
                 .permission("overlay")
                 .stage("B2").build());
+        // AI 说一句（11.11）：必须有兜底句；AI 报错、回空或超过 20 秒就用兜底句；生成完重查前面的条件，
+        // 任务已经停了或换了就不弹；最多 200 字。产出按提示词有没有引用外来内容标外来（校验器按引用传染）
+        r.add(BlockDef.waiting("ui.ai_line", BlockDef.Category.UI)
+                .name("AI 说一句", "AI says a line")
+                .say("让 AI 说一句「{t.title}」", "Let AI say a line \"{t.title}\"")
+                .text("title", "提醒一句", "A reminder", 20)
+                .text("fallback", "回到正事上来", "Back to what matters", 200)
+                .text("button", "好", "OK", 8)
+                .prompt("温和地提醒他回到正事上来，一两句", 800)
+                .output(Output.text("line", "那一句", "the line"))
+                .rule(Rules.textsFilled("fallback"))
+                .effect(BlockDef.Effect.SHOW)
+                .offline(BlockDef.Offline.TEMPLATE)
+                .permission("overlay")
+                .stage("B3").build());
+        // 自问三档（11.11）：三档回答由用户写，点哪个都算答了。回答只记进心法自己的账本，
+        // 不走知页的「动机至善」统计和每日评分
+        r.add(BlockDef.waiting("ui.self_ask", BlockDef.Category.UI)
+                .name("自问三档", "Ask myself, three answers")
+                .say("问自己「{t.title}」", "Ask myself \"{t.title}\"")
+                .text("title", "这件事对我重要吗", "Does this matter to me", 40)
+                .text("a1", "重要", "It matters", 12)
+                .text("a2", "说不清", "Not sure", 12)
+                .text("a3", "只是想", "Just want to", 12)
+                .output(Output.number("choice", "点了第几档", "answer chosen"))
+                .output(Output.text("answer", "那一档的字", "answer text"))
+                .rule(Rules.textsFilled("a1", "a2", "a3"))
+                .effect(BlockDef.Effect.SHOW)
+                .permission("overlay")
+                .stage("B3").build());
         r.add(BlockDef.waiting("ui.options", BlockDef.Category.UI)
                 .name("选项按钮", "Option buttons")
                 .say("弹出选项「{t.title}」", "Ask \"{t.title}\" with options")

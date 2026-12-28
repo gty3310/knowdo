@@ -486,6 +486,7 @@ public final class BedtimeLock {
 
     /** 真正把卡加到屏幕上（主线程，仲裁层回调里调）。 */
     private static void render(final AccessibilityService svc, int ui, Night nt) {
+        XinfaTry.closeAll(); // 正式的弹窗优先（11.10）
         if (card != null && cardUi == ui) return;
         removeCard(svc);
         WindowManager wm = (WindowManager) svc.getSystemService(Context.WINDOW_SERVICE);
@@ -501,9 +502,9 @@ public final class BedtimeLock {
         root.setClickable(true);
 
         String head;
-        if (ui == UI_ASK) head = Strings.bedtimeAskHead();
-        else if (ui == UI_CONFIRM) head = Strings.bedtimeConfirmHead(BedtimeRules.hhmm(nt.bedMin));
-        else head = Strings.bedtimeLockHead(BedtimeRules.hhmm(nt.bedMin));
+        if (ui == UI_ASK) head = XinfaTexts.get(svc, XinfaTexts.BED_ASK_HEAD);
+        else if (ui == UI_CONFIRM) head = XinfaTexts.get(svc, XinfaTexts.BED_CONFIRM_HEAD, "time", BedtimeRules.hhmm(nt.bedMin));
+        else head = XinfaTexts.get(svc, XinfaTexts.BED_LOCK_HEAD, "time", BedtimeRules.hhmm(nt.bedMin));
         root.addView(text(svc, head, 30, Color.rgb(31, 47, 42), 0));
         if (it != null) root.addView(text(svc, Xinfa.body(svc, it), 18, Color.rgb(31, 47, 42), dp(svc, 16)));
 
@@ -511,7 +512,7 @@ public final class BedtimeLock {
             pickMin = nt.bedMin;
             changing = false;
             addPicker(svc, root, Integer.MIN_VALUE, Integer.MAX_VALUE);
-            root.addView(button(svc, Strings.bedtimeAskOk(), true, v -> {
+            root.addView(button(svc, XinfaTexts.get(svc, XinfaTexts.BED_ASK_OK), true, v -> {
                 int m = ((pickMin % 1440) + 1440) % 1440;
                 sp(svc).edit().putInt("bed_min", m).putInt("stage", ST_SET).apply();
                 if (!testActive(svc)) {
@@ -530,7 +531,7 @@ public final class BedtimeLock {
             changeBox.setVisibility(View.GONE);
             pickMin = base;
             addPicker(svc, changeBox, base, base + maxDelay);
-            changeBox.addView(button(svc, Strings.bedtimeChangeOk(), true, v -> {
+            changeBox.addView(button(svc, XinfaTexts.get(svc, XinfaTexts.BED_CHANGE_OK), true, v -> {
                 int m = ((pickMin % 1440) + 1440) % 1440;
                 sp(svc).edit().putInt("bed_min", m).putInt("stage", ST_CHANGED).apply();
                 if (!testActive(svc)) {
@@ -541,8 +542,8 @@ public final class BedtimeLock {
                 hide(svc);
                 evaluate(svc);
             }));
-            final Button sleepNow = button(svc, Strings.bedtimeSleepNow(), true, v -> lockNow(svc));
-            final Button change = button(svc, Strings.bedtimeChangeOnce(maxDelay), false, null);
+            final Button sleepNow = button(svc, XinfaTexts.get(svc, XinfaTexts.BED_SLEEP_NOW), true, v -> lockNow(svc));
+            final Button change = button(svc, XinfaTexts.get(svc, XinfaTexts.BED_CHANGE_ONCE, "n", String.valueOf(maxDelay)), false, null);
             change.setOnClickListener(v -> {
                 change.setVisibility(View.GONE);
                 changeBox.setVisibility(View.VISIBLE);
@@ -553,11 +554,11 @@ public final class BedtimeLock {
             root.addView(text(svc, Strings.bedtimeAllowNote(), 13, Color.rgb(117, 117, 117), dp(svc, 16)));
         } else {
             root.addView(text(svc, Strings.bedtimeAllowNote(), 14, Color.rgb(117, 117, 117), dp(svc, 12)));
-            root.addView(button(svc, Strings.bedtimeLockScreen(), true, v -> {
+            root.addView(button(svc, XinfaTexts.get(svc, XinfaTexts.BED_LOCK_SCREEN), true, v -> {
                 if (Build.VERSION.SDK_INT >= 28) svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN);
                 else svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
             }));
-            root.addView(button(svc, Strings.bedtimeOpenWechat(), false, v -> {
+            root.addView(button(svc, XinfaTexts.get(svc, XinfaTexts.BED_OPEN_WECHAT), false, v -> {
                 try {
                     Intent li = svc.getPackageManager().getLaunchIntentForPackage(BedtimeRules.WECHAT);
                     if (li != null) {
