@@ -67,6 +67,21 @@ public final class BlockSchema {
             "CREATE INDEX IF NOT EXISTS idx_notes_xinfa ON notes(xinfa, ts)",
     };
 
+    /**
+     * 库版本 3（4a，XINFA-BLOCKS 11.15）：spec_live 存每条心法最后一次生效的那版，改动过门拿它比。
+     * 不从 spec_revs 找：那里只留 20 版，改几次草稿就挤掉了。
+     * specs 另加 deleted_at 列（删除后留 30 天能恢复），由 Ledger 先查有没有再加（退回旧版再升回来时已经有了）。
+     */
+    public static final String[] V3 = {
+            "CREATE TABLE IF NOT EXISTS spec_live ("
+                    + "xinfa TEXT PRIMARY KEY,"
+                    + "json TEXT NOT NULL,"
+                    + "saved_at INTEGER NOT NULL)",
+    };
+
+    /** 第 3 版加到 specs 上的列。 */
+    public static final String V3_SPECS_DELETED_AT = "ALTER TABLE specs ADD COLUMN deleted_at INTEGER";
+
     /** 第 2 版新加的表名，给诊断和测试核对用。 */
     public static final String[] TABLES = {"specs", "spec_revs", "runs", "vars", "var_history", "notes"};
 }

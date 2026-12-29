@@ -20,7 +20,7 @@ public final class Ledger {
     public static final int KEEP_DAYS = 30;
     private static final String DB = "xinfa_engine.db";
     /** 1：events；2：加心法积木的表（BlockSchema，XINFA-BLOCKS 5.1），events 不动。 */
-    static final int VERSION = 2;
+    static final int VERSION = 3;
 
     private final Context app;
     private final Helper helper;
@@ -120,12 +120,45 @@ public final class Ledger {
             db.execSQL("CREATE INDEX idx_events_day_type ON events(day, type)");
             db.execSQL("CREATE INDEX idx_events_ts ON events(ts)");
             createBlockTables(db);
+            upgradeTo3(db);
         }
 
         @Override
         public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
             // 按版本号逐级加表，不删、不改旧数据（events 原样保留）
             if (oldV < 2) createBlockTables(db);
+            if (oldV < 3) upgradeTo3(db);
+        }
+
+        /**
+         * 版本 3（XINFA-BLOCKS 11.15）：建 spec_live，把当时生效的几条原样放进去；specs 加 deleted_at。
+         * 每一步都能重复执行（退回旧版再升回来时，表和列已经在了）。
+         */
+        private static void upgradeTo3(SQLiteDatabase db) {
+            for (String sql : com.ti.tasktimer.engine.block.BlockSchema.V3) db.execSQL(sql);
+            if (!hasColumn(db, "specs", "deleted_at")) {
+                db.execSQL(com.ti.tasktimer.engine.block.BlockSchema.V3_SPECS_DELETED_AT);
+            }
+            long now = System.currentTimeMillis();
+            try (android.database.Cursor c = db.rawQuery("SELECT xinfa, json FROM specs WHERE deleted=0", null)) {
+                while (c.moveToNext()) {
+                    String json = c.getString(1);
+                    if (!BlockStore.isLive(json)) continue;
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put("xinfa", c.getString(0));
+                    v.put("json", json);
+                    v.put("saved_at", now);
+                    db.insertWithOnConflict("spec_live", null, v, SQLiteDatabase.CONFLICT_IGNORE);
+                }
+            }
+        }
+
+        private static boolean hasColumn(SQLiteDatabase db, String table, String col) {
+            try (android.database.Cursor c = db.rawQuery("PRAGMA table_info(" + table + ")", null)) {
+                int name = c.getColumnIndex("name");
+                while (c.moveToNext()) if (col.equals(c.getString(name))) return true;
+            }
+            return false;
         }
 
         /**

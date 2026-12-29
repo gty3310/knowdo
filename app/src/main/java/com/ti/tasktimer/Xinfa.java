@@ -107,6 +107,25 @@ public final class Xinfa {
         return null;
     }
 
+    /**
+     * 任何一条心法的名字：预装的按界面语言；用户自建的从 specs 取（11.13，Xinfa.byId 认不出它们）。
+     * 都找不到回 null。
+     */
+    public static String nameOf(Context c, String id) {
+        Item it = byId(id);
+        if (it != null) return Strings.en() ? it.nameEn : it.nameZh;
+        com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(c, id);
+        return sp == null || sp.name().isEmpty() ? null : sp.name();
+    }
+
+    /** 任何一条心法的正文（给 AI 看、给卡片用）；用户自建的从 specs 取。找不到回空串。 */
+    public static String bodyOf(Context c, String id) {
+        Item it = byId(id);
+        if (it != null) return body(c, it);
+        com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(c, id);
+        return sp == null ? "" : sp.body();
+    }
+
     /** 当前正文：用户改过的用改过的，没改过用预装原文。 */
     public static String body(Context c, Item it) {
         if (XinfaBlocks.isBlockXinfa(it.id)) {

@@ -1,0 +1,412 @@
+package com.ti.tasktimer.engine.block;
+
+import com.ti.tasktimer.engine.block.blocks.FlowBlocks;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.security.SecureRandom;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * 编辑一条心法的草稿副本（XINFA-BLOCKS 11.14，4a 的底子）：增、删、复制、上下移、进出分叉、改旋钮和文字。
+ * 拖动（4c）和上下移都走 {@link #move}，不写两套。
+ *
+ * - 直接改原 JSON，不认识的字段原样留着
+ * - 新步骤的 id 用随机短串，不用「最大号加一」：删掉再加时撞上旧 id，后面的引用会悄悄接到错的积木上。
+ *   这次编辑里出现过的 id（包括删掉的）都不再发
+ * - 每次改动前存一份，最多退 {@link #MAX_UNDO} 步
+ * - 只改结构，不判对错（那是 SpecValidator 的事）；不加 rev（保存时才加）
+ *
+ * 纯 Java。
+ */
+public final class SpecEdit {
+
+    public static final int MAX_UNDO = 20;
+    public static final String THEN = "then";
+    public static final String ELSE = "else";
+
+    /** 位置：上层哪一串（triggers / steps），或某个「如果」的哪一段（then / else），第几个。 */
+    public static final class Pos {
+        public final String ifId;   // null＝顶层
+        public final String list;   // 顶层时 "triggers" 或 "steps"；分叉里 "then" 或 "else"
+        public final int index;
+
+        public Pos(String ifId, String list, int index) {
+            this.ifId = ifId;
+            this.list = list;
+            this.index = index;
+        }
+
+        public static Pos top(String list, int index) {
+            return new Pos(null, list, index);
+        }
+
+        public static Pos branch(String ifId, String which, int index) {
+            return new Pos(ifId, which, index);
+        }
+    }
+
+    private JSONObject doc;
+    private final Deque<String> undo = new ArrayDeque<>();
+    private final Set<String> usedIds = new HashSet<>();
+    private final SecureRandom rnd = new SecureRandom();
+
+    public SpecEdit(String json) throws SpecException {
+        try {
+            doc = new JSONObject(json);
+        } catch (JSONException e) {
+            throw new SpecException("not json: " + e.getMessage());
+        }
+        collectIds(doc.optJSONArray("triggers"));
+        collectIds(doc.optJSONArray("steps"));
+    }
+
+    public String json() {
+        return doc.toString();
+    }
+
+    public boolean canUndo() {
+        return !undo.isEmpty();
+    }
+
+    public int undoDepth() {
+        return undo.size();
+    }
+
+    /** 退一步；没得退返回 false。 */
+    public boolean undo() {
+        if (undo.isEmpty()) return false;
+        try {
+            doc = new JSONObject(undo.pop());
+            return true;
+        } catch (JSONException e) {
+            return false;
+        }
+    }
+
+    private void remember() {
+        undo.push(doc.toString());
+        while (undo.size() > MAX_UNDO) undo.removeLast();
+    }
+
+    // ---------------- 顶层字段 ----------------
+
+    public void setField(String key, Object value) throws SpecException {
+        remember();
+        try {
+            if (value == null) doc.remove(key);
+            else doc.put(key, value);
+        } catch (JSONException e) {
+            undo.pop();
+            throw new SpecException(e.getMessage());
+        }
+    }
+
+    // ---------------- 增删移 ----------------
+
+    /** 在 at 加一块积木，返回新步骤的 id。 */
+    public String add(Pos at, String block) throws SpecException {
+        JSONArray list = listAt(at);
+        if (list == null) throw new SpecException("no list at " + at.ifId + "/" + at.list);
+        String id = newId(at.list.equals("triggers") ? "t" : "s");
+        JSONObject o = new JSONObject();
+        try {
+            o.put("id", id).put("b", block);
+        } catch (JSONException e) {
+            throw new SpecException(e.getMessage());
+        }
+        remember();
+        insert(list, clampIndex(at.index, list.length()), o);
+        return id;
+    }
+
+    /** 删掉一块（「如果」连同它的两段一起删）。找不到返回 false。 */
+    public boolean remove(String id) {
+        Loc l = locate(id);
+        if (l == null) return false;
+        remember();
+        l.list.remove(l.index);
+        return true;
+    }
+
+    /** 复制一块放在它后面，返回新 id；里面的分叉步骤也换新 id。 */
+    public String duplicate(String id) throws SpecException {
+        Loc l = locate(id);
+        if (l == null) throw new SpecException("no step " + id);
+        try {
+            JSONObject copy = new JSONObject(l.list.getJSONObject(l.index).toString());
+            String prefix = "triggers".equals(l.listName) ? "t" : "s";
+            reId(copy, prefix);
+            remember();
+            insert(l.list, l.index + 1, copy);
+            return copy.getString("id");
+        } catch (JSONException e) {
+            throw new SpecException(e.getMessage());
+        }
+    }
+
+    /**
+     * 把 id 移到 to（拖动用；上下移也走这里）。「如果」不能进别的「如果」，触发和步骤不能互换。
+     * to.index 按「先拿出来、再放进去」后的列表算。成功返回 true。
+     */
+    public boolean move(String id, Pos to) {
+        Loc l = locate(id);
+        if (l == null) return false;
+        JSONObject o = l.list.optJSONObject(l.index);
+        boolean isIf = FlowBlocks.IF.equals(o.optString("b"));
+        boolean isTrigger = "triggers".equals(l.listName);
+        boolean toTriggers = to.ifId == null && "triggers".equals(to.list);
+        if (isTrigger != toTriggers) return false;
+        if (isIf && to.ifId != null) return false; // 只许一层
+        if (id.equals(to.ifId)) return false;
+        remember();
+        l.list.remove(l.index);
+        JSONArray dest = listAt(to);
+        if (dest == null) {
+            undoLast();
+            return false;
+        }
+        insert(dest, clampIndex(to.index, dest.length()), o);
+        return true;
+    }
+
+    /**
+     * 上移一格。到边界时跨进或跨出分叉：顶层上面是「如果」就进它「否则」段的末尾；
+     * 在「否则」段顶上再上移进「如果」段末尾；在「如果」段顶上再上移就出来，放在「如果」前面。
+     */
+    public boolean moveUp(String id) {
+        Loc l = locate(id);
+        if (l == null) return false;
+        boolean isIf = FlowBlocks.IF.equals(l.list.optJSONObject(l.index).optString("b"));
+        if (l.ifId == null) {
+            if (l.index == 0) return false;
+            JSONObject prev = l.list.optJSONObject(l.index - 1);
+            if (!isIf && "steps".equals(l.listName) && FlowBlocks.IF.equals(prev.optString("b"))) {
+                String pid = prev.optString("id");
+                return move(id, Pos.branch(pid, ELSE, branchLen(prev, ELSE)));
+            }
+            return move(id, Pos.top(l.listName, l.index - 1));
+        }
+        if (l.index > 0) return move(id, Pos.branch(l.ifId, l.listName, l.index - 1));
+        if (ELSE.equals(l.listName)) {
+            Loc ifLoc = locate(l.ifId);
+            JSONObject iff = ifLoc.list.optJSONObject(ifLoc.index);
+            return move(id, Pos.branch(l.ifId, THEN, branchLen(iff, THEN)));
+        }
+        Loc ifLoc = locate(l.ifId);
+        return move(id, Pos.top("steps", ifLoc.index));
+    }
+
+    /** 下移一格，跨进跨出的规则和上移对称。 */
+    public boolean moveDown(String id) {
+        Loc l = locate(id);
+        if (l == null) return false;
+        boolean isIf = FlowBlocks.IF.equals(l.list.optJSONObject(l.index).optString("b"));
+        if (l.ifId == null) {
+            if (l.index >= l.list.length() - 1) return false;
+            JSONObject next = l.list.optJSONObject(l.index + 1);
+            if (!isIf && "steps".equals(l.listName) && FlowBlocks.IF.equals(next.optString("b"))) {
+                return move(id, Pos.branch(next.optString("id"), THEN, 0));
+            }
+            return move(id, Pos.top(l.listName, l.index + 1));
+        }
+        if (l.index < l.list.length() - 1) return move(id, Pos.branch(l.ifId, l.listName, l.index + 1));
+        if (THEN.equals(l.listName)) return move(id, Pos.branch(l.ifId, ELSE, 0));
+        Loc ifLoc = locate(l.ifId);
+        // 拿出来之后「如果」的位置不变，放在它后面
+        return move(id, Pos.top("steps", ifLoc.index + 1));
+    }
+
+    // ---------------- 改一块 ----------------
+
+    public void setParam(String id, String name, Object value) throws SpecException {
+        setIn(id, "p", name, value);
+    }
+
+    public void setText(String id, String key, Object value) throws SpecException {
+        setIn(id, "t", key, value);
+    }
+
+    public void setPrompt(String id, String prompt) throws SpecException {
+        JSONObject o = step(id);
+        remember();
+        try {
+            if (prompt == null) o.remove("prompt");
+            else o.put("prompt", prompt);
+        } catch (JSONException e) {
+            undoLast();
+            throw new SpecException(e.getMessage());
+        }
+    }
+
+    public void setWhen(String id, JSONObject when) throws SpecException {
+        JSONObject o = step(id);
+        remember();
+        try {
+            if (when == null) o.remove("when");
+            else o.put("when", new JSONObject(when.toString()));
+        } catch (JSONException e) {
+            undoLast();
+            throw new SpecException(e.getMessage());
+        }
+    }
+
+    private void setIn(String id, String bag, String name, Object value) throws SpecException {
+        JSONObject o = step(id);
+        remember();
+        try {
+            JSONObject b = o.optJSONObject(bag);
+            if (b == null) {
+                b = new JSONObject();
+                o.put(bag, b);
+            }
+            if (value == null) b.remove(name);
+            else b.put(name, value);
+        } catch (JSONException e) {
+            undoLast();
+            throw new SpecException(e.getMessage());
+        }
+    }
+
+    private JSONObject step(String id) throws SpecException {
+        Loc l = locate(id);
+        if (l == null) throw new SpecException("no step " + id);
+        return l.list.optJSONObject(l.index);
+    }
+
+    // ---------------- 内部 ----------------
+
+    private static final class Loc {
+        final JSONArray list;
+        final int index;
+        final String ifId;
+        final String listName;
+
+        Loc(JSONArray list, int index, String ifId, String listName) {
+            this.list = list;
+            this.index = index;
+            this.ifId = ifId;
+            this.listName = listName;
+        }
+    }
+
+    private Loc locate(String id) {
+        if (id == null) return null;
+        for (String top : new String[] {"triggers", "steps"}) {
+            JSONArray a = doc.optJSONArray(top);
+            if (a == null) continue;
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null) continue;
+                if (id.equals(o.optString("id"))) return new Loc(a, i, null, top);
+                for (String br : new String[] {THEN, ELSE}) {
+                    JSONArray b = o.optJSONArray(br);
+                    if (b == null) continue;
+                    for (int j = 0; j < b.length(); j++) {
+                        JSONObject x = b.optJSONObject(j);
+                        if (x != null && id.equals(x.optString("id"))) {
+                            return new Loc(b, j, o.optString("id"), br);
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private JSONArray listAt(Pos at) {
+        try {
+            if (at.ifId == null) {
+                JSONArray a = doc.optJSONArray(at.list);
+                if (a == null) {
+                    a = new JSONArray();
+                    doc.put(at.list, a);
+                }
+                return a;
+            }
+            Loc l = locate(at.ifId);
+            if (l == null) return null;
+            JSONObject iff = l.list.optJSONObject(l.index);
+            if (!FlowBlocks.IF.equals(iff.optString("b"))) return null;
+            if (!THEN.equals(at.list) && !ELSE.equals(at.list)) return null;
+            JSONArray a = iff.optJSONArray(at.list);
+            if (a == null) {
+                a = new JSONArray();
+                iff.put(at.list, a);
+            }
+            return a;
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    private static int branchLen(JSONObject iff, String which) {
+        JSONArray a = iff.optJSONArray(which);
+        return a == null ? 0 : a.length();
+    }
+
+    private static int clampIndex(int i, int len) {
+        return Math.max(0, Math.min(len, i));
+    }
+
+    private static void insert(JSONArray a, int at, JSONObject o) {
+        // JSONArray 没有 insert：从后往前挪一格
+        int n = a.length();
+        try {
+            a.put(n, (Object) null);
+            for (int i = n; i > at; i--) a.put(i, a.get(i - 1));
+            a.put(at, o);
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void undoLast() {
+        if (undo.isEmpty()) return;
+        try {
+            doc = new JSONObject(undo.pop());
+        } catch (JSONException ignored) {
+            // 存进去的就是合法 JSON
+        }
+    }
+
+    private void reId(JSONObject o, String prefix) throws JSONException {
+        o.put("id", newId(prefix));
+        for (String br : new String[] {THEN, ELSE}) {
+            JSONArray b = o.optJSONArray(br);
+            if (b == null) continue;
+            for (int i = 0; i < b.length(); i++) reId(b.getJSONObject(i), "s");
+        }
+    }
+
+    private static final String ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
+    private static final String LETTERS = "abcdefghijkmnpqrstuvwxyz";
+
+    /** 随机短串 id（前缀 + 5 位，头一位是字母），这次编辑里出现过的不再发。 */
+    String newId(String prefix) {
+        while (true) {
+            StringBuilder b = new StringBuilder(prefix);
+            // 头一位只用字母：免得随机出「s23456」这种，和旧的「s1」「s2」编号长得一样
+            b.append(LETTERS.charAt(rnd.nextInt(LETTERS.length())));
+            for (int i = 0; i < 4; i++) b.append(ALPHABET.charAt(rnd.nextInt(ALPHABET.length())));
+            String id = b.toString();
+            if (usedIds.add(id)) return id;
+        }
+    }
+
+    private void collectIds(JSONArray a) {
+        if (a == null) return;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null) continue;
+            usedIds.add(o.optString("id"));
+            collectIds(o.optJSONArray(THEN));
+            collectIds(o.optJSONArray(ELSE));
+        }
+    }
+}

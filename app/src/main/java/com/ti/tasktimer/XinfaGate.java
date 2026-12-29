@@ -144,8 +144,8 @@ public final class XinfaGate {
         h.postDelayed(() -> {
             if (!done[0]) { done[0] = true; cb.on(null, null); }
         }, AI_TIMEOUT_MS);
-        Xinfa.Item it = Xinfa.byId(xinfaId);
-        String body = it == null ? "" : Xinfa.body(a, it);
+        // 用户自建的心法 Xinfa.byId 认不出，要从 specs 取正文，不能给 AI 一段空的（11.13）
+        String body = Xinfa.bodyOf(a, xinfaId);
         JSONArray msgs = new JSONArray();
         try {
             msgs.put(new JSONObject().put("role", "system").put("content",

@@ -22,8 +22,8 @@ final class XinfaNotify {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, BASE_ID + (xinfaId.hashCode() & 0xff), open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Xinfa.Item it = Xinfa.byId(xinfaId);
-        String title = it == null ? Strings.xinfaTitle() : (Strings.en() ? it.nameEn : it.nameZh);
+        String name = Xinfa.nameOf(c, xinfaId);
+        String title = name == null ? Strings.xinfaTitle() : name;
         Notification n = new Notification.Builder(c, AlertHelper.CHANNEL_HABIT)
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
                 .setContentTitle(title)
