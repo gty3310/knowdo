@@ -29,6 +29,9 @@ final class XinfaPerms {
                 return KnowDoAccessibilityService.isEnabled(c);
             case "overlay":
                 return AlertHelper.canDrawOverlays(c);
+            case "float_window":
+                // 不是系统权限：解锁事件靠悬浮小窗的服务收（早上第一次解锁，4d）
+                return FloatingWindow.enabled(c);
             case "notification": {
                 NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
                 return nm == null || nm.areNotificationsEnabled();
@@ -62,6 +65,8 @@ final class XinfaPerms {
         Intent i;
         if ("accessibility".equals(perm)) {
             i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        } else if ("float_window".equals(perm)) {
+            i = new Intent(a, SettingsActivity.class);
         } else if ("overlay".equals(perm)) {
             i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.getPackageName()));
         } else {
