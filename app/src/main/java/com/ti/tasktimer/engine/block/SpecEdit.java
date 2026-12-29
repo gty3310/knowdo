@@ -194,15 +194,9 @@ public final class SpecEdit {
      * to.index 按「先拿出来、再放进去」后的列表算。成功返回 true。
      */
     public boolean move(String id, Pos to) {
+        if (!allowed(id, to.ifId, to.list)) return false;
         Loc l = locate(id);
-        if (l == null) return false;
         JSONObject o = l.list.optJSONObject(l.index);
-        boolean isIf = FlowBlocks.IF.equals(o.optString("b"));
-        boolean isTrigger = "triggers".equals(l.listName);
-        boolean toTriggers = to.ifId == null && "triggers".equals(to.list);
-        if (isTrigger != toTriggers) return false;
-        if (isIf && to.ifId != null) return false; // 只许一层
-        if (id.equals(to.ifId)) return false;
         remember();
         l.list.remove(l.index);
         JSONArray dest = listAt(to);
@@ -212,6 +206,54 @@ public final class SpecEdit {
         }
         insert(dest, clampIndex(to.index, dest.length()), o);
         return true;
+    }
+
+    /**
+     * id 能不能挪进 ifId 的 list 那一串（ifId＝null 是顶层）：「如果」不能进别的「如果」，触发和步骤不能互换，
+     * 不能进自己。拖动时用它分清「放不到这里」和「本来就在这儿」。
+     */
+    public boolean allowed(String id, String ifId, String list) {
+        Loc l = locate(id);
+        if (l == null) return false;
+        JSONObject o = l.list.optJSONObject(l.index);
+        boolean isIf = FlowBlocks.IF.equals(o.optString("b"));
+        boolean isTrigger = "triggers".equals(l.listName);
+        boolean toTriggers = ifId == null && "triggers".equals(list);
+        if (isTrigger != toTriggers) return false;
+        if (isIf && ifId != null) return false; // 只许一层
+        return !id.equals(ifId);
+    }
+
+    /** 放到 targetId 旁边算不算合规（不管是不是原地）。 */
+    public boolean allowedBeside(String id, String targetId) {
+        Loc t = locate(targetId);
+        return t != null && !targetId.equals(id) && allowed(id, t.ifId, t.listName);
+    }
+
+    /**
+     * 拖动放到另一块的前面或后面（4c）：算出落点再交给 {@link #move}，规则一样（「如果」不进分叉、
+     * 触发和步骤不互换）。放到自己身上、找不到返回 false。
+     */
+    public boolean moveBeside(String id, String targetId, boolean after) {
+        if (id == null || id.equals(targetId)) return false;
+        Loc l = locate(id);
+        Loc t = locate(targetId);
+        if (l == null || t == null) return false;
+        int at = t.index + (after ? 1 : 0);
+        // move 的下标按「先拿出来」后的列表算：同一串里从前往后拖，目标往前挪了一格
+        if (l.list == t.list && l.index < t.index) at--;
+        if (l.list == t.list && at == l.index) return false; // 没动
+        return move(id, new Pos(t.ifId, t.listName, at));
+    }
+
+    /** 拖到某一串的末尾（放在「加一块」上，4c）。 */
+    public boolean moveToEnd(String id, String ifId, String list) {
+        Loc l = locate(id);
+        if (l == null) return false;
+        boolean same = ifId == null ? l.ifId == null && list.equals(l.listName)
+                : ifId.equals(l.ifId) && list.equals(l.listName);
+        if (same && l.index == l.list.length() - 1) return false; // 已经在最后
+        return move(id, new Pos(ifId, list, Integer.MAX_VALUE));
     }
 
     /**

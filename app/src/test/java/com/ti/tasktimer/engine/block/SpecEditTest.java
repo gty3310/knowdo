@@ -119,6 +119,12 @@ public class SpecEditTest {
         assertFalse(e.move("s1", SpecEdit.Pos.branch("nope", SpecEdit.THEN, 0)));
         assertEquals(before, e.json());
         assertFalse(e.canUndo());
+        assertFalse(e.allowedBeside("s4", "s5"));
+        assertFalse(e.allowedBeside("t1", "s1"));
+        assertTrue(e.allowedBeside("s1", "s2")); // 原地也算合规，只是不动
+        assertTrue(e.allowedBeside("s1", "s6"));
+        assertTrue(e.allowed("s1", "s4", SpecEdit.ELSE));
+        assertFalse(e.allowed("s4", "s4", SpecEdit.THEN));
     }
 
     @Test public void duplicatedIfPointsAtItsOwnSteps() throws Exception {
@@ -171,5 +177,54 @@ public class SpecEditTest {
         assertTrue(e.undo());
         assertTrue(e.undo());
         assertEquals(before, e.json());
+    }
+
+    // ---------------- 拖动（4c）：和上下移走同一个 move ----------------
+
+    @Test public void dragBesideAnotherBlock() throws Exception {
+        // s1 s2 s3 s4(if: then s5, else s6)
+        SpecEdit e = new SpecEdit(Fixtures.BEDTIME);
+        assertTrue(e.moveBeside("s1", "s3", true)); // 往后拖：放在 s3 后面
+        assertEquals(java.util.Arrays.asList("s2", "s3", "s1", "s4"), ids(e.json(), "steps"));
+        assertTrue(e.moveBeside("s1", "s2", false)); // 往前拖：放在 s2 前面
+        assertEquals(java.util.Arrays.asList("s1", "s2", "s3", "s4"), ids(e.json(), "steps"));
+        assertFalse(e.moveBeside("s1", "s2", false)); // 已经在那儿：不动、不占撤销
+        assertFalse(e.moveBeside("s1", "s1", true));
+        assertTrue(e.moveBeside("s2", "s6", false)); // 拖进「否则」段
+        assertEquals(java.util.Arrays.asList("s2", "s6"), branch(e.json(), "s4", SpecEdit.ELSE));
+        assertTrue(e.moveBeside("s5", "s1", false)); // 从分叉拖出来
+        assertEquals(java.util.Arrays.asList("s5", "s1", "s3", "s4"), ids(e.json(), "steps"));
+        assertEquals(4, e.undoDepth());
+    }
+
+    @Test public void dragKeepsTheSameRulesAsMove() throws Exception {
+        SpecEdit e = new SpecEdit(Fixtures.BEDTIME);
+        String before = e.json();
+        assertFalse(e.moveBeside("s4", "s5", true)); // 「如果」不进分叉
+        assertFalse(e.moveBeside("t1", "s1", true)); // 触发和步骤不互换
+        assertFalse(e.moveBeside("s1", "t1", false));
+        assertFalse(e.moveBeside("nope", "s1", false));
+        assertFalse(e.moveBeside("s1", "nope", false));
+        assertEquals(before, e.json());
+        assertFalse(e.canUndo());
+        assertFalse(e.allowedBeside("s4", "s5"));
+        assertFalse(e.allowedBeside("t1", "s1"));
+        assertTrue(e.allowedBeside("s1", "s2")); // 原地也算合规，只是不动
+        assertTrue(e.allowedBeside("s1", "s6"));
+        assertTrue(e.allowed("s1", "s4", SpecEdit.ELSE));
+        assertFalse(e.allowed("s4", "s4", SpecEdit.THEN));
+    }
+
+    @Test public void dragToTheEndOfAList() throws Exception {
+        SpecEdit e = new SpecEdit(Fixtures.BEDTIME);
+        assertFalse(e.moveToEnd("s4", null, "steps")); // 已经在最后
+        assertTrue(e.moveToEnd("s1", null, "steps"));
+        assertEquals(java.util.Arrays.asList("s2", "s3", "s4", "s1"), ids(e.json(), "steps"));
+        assertTrue(e.moveToEnd("s2", "s4", SpecEdit.THEN));
+        assertEquals(java.util.Arrays.asList("s5", "s2"), branch(e.json(), "s4", SpecEdit.THEN));
+        assertFalse(e.moveToEnd("s4", "s4", SpecEdit.ELSE));
+        assertTrue(e.undo());
+        assertTrue(e.undo());
+        assertEquals(java.util.Arrays.asList("s1", "s2", "s3", "s4"), ids(e.json(), "steps"));
     }
 }

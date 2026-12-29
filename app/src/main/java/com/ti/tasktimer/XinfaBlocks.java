@@ -374,9 +374,23 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         return null;
     }
 
-    /** 从「最近删除」恢复：恢复出来是关着的（11.14）。 */
+    /** 最近删除里还能恢复的自建心法（30 天内），新删的在前。每项 {id, json, deleted_at}。 */
+    static List<String[]> recentlyDeleted(Context c) {
+        List<String[]> out = new ArrayList<>();
+        try {
+            for (String[] row : Engine.get(c).blockStore().recentlyDeleted()) {
+                if (isUserSpec(row[0])) out.add(row);
+            }
+        } catch (Exception ex) {
+            Log.w(TAG, "recently deleted read failed", ex);
+        }
+        return out;
+    }
+
+    /** 从「最近删除」恢复：恢复出来是关着的（11.14）。自建的满了就不恢复，说明白。 */
     static String restoreSpec(Context c, String id) {
         Engine e = Engine.get(c);
+        if (isUserSpec(id) && userSpecs(c).size() >= BlockRegistry.MAX_USER_SPECS) return ERR_TOO_MANY;
         for (String[] row : e.blockStore().recentlyDeleted()) {
             if (!row[0].equals(id)) continue;
             try {
