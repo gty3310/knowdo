@@ -153,7 +153,7 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 ## Changelog
 
-The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
+The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format, assembled by [towncrier](changelog.d/README.md) from the fragments in `changelog.d/`; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
 ### v2.22.0 — 2026-12-06
 

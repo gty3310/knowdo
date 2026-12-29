@@ -1,6 +1,6 @@
 # 知行 v3 架构升级 · 编码计划
 
-> 给执行的 coding agent（计划按 Sonnet 级模型可独立执行来写）。设计依据：`docs/ARCHITECTURE-v3.zh.md`，动手前必须读完它、`AGENTS.md`、`CHANGELOG.md` 最新一版、`docs/PITFALLS.md`。
+> 给执行的 coding agent（计划按 Sonnet 级模型可独立执行来写）。设计依据：`docs/ARCHITECTURE-v3.zh.md`，动手前必须读完它、`AGENTS.md`、最新一版更新日志（读法见 AGENTS.md） 最新一版、`docs/PITFALLS.md`。
 > 每个阶段是一个独立可合并的 feature 提交（或一小串提交），做完一个阶段再开下一个；不升版本号、不打标签。
 
 ---
