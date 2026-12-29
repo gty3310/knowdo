@@ -252,7 +252,10 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
 
     /** 校验一条心法，界面标红和说原因都用这一份。 */
     static SpecValidator.Result check(XinfaSpec s) {
-        return new SpecValidator(BlockRegistry.standard(), Integer.MAX_VALUE).validate(s);
+        // 「接着跑」要看别的心法有没有绕回来（4e），按库里现在的版本看
+        XinfaBlocks x = instance;
+        SpecDiff.Lookup others = x == null ? null : id -> x.store.spec(id);
+        return new SpecValidator(BlockRegistry.standard(), Integer.MAX_VALUE).validate(s, others);
     }
 
     /**
@@ -980,6 +983,10 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
 
     /** 真正开一次运行：同一条心法同时只跑一次；每天最多几次、两次间隔从心法的 limits 读。 */
     private void tryStart(XinfaSpec s, SpecStep t, JSONObject data) throws Exception {
+        tryStart(s, t.id(), data);
+    }
+
+    private void tryStart(XinfaSpec s, String triggerId, JSONObject data) throws Exception {
         String why = null;
         if (store.runOf(s.id()) != null) why = "busy";
         else if (s.maxPerDay() > 0 && engine.ledger().countXinfaOnDay("run_start", s.id(),
@@ -987,12 +994,12 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         else if (s.cooldownMin() > 0 && System.currentTimeMillis() - lastActed(s.id())
                 < s.cooldownMin() * 60_000L) why = "cooldown";
         if (why != null) {
-            engine.log("run_skipped", null, s.id(), new JSONObject().put("why", why).put("trigger", t.id()));
+            engine.log("run_skipped", null, s.id(), new JSONObject().put("why", why).put("trigger", triggerId));
             return;
         }
         String runId = UUID.randomUUID().toString().substring(0, 12);
         engine.log("run_start", null, s.id(), new JSONObject().put("run", runId)
-                .put("trigger", t.id()).put("mode", s.mode()).put("rev", s.rev()));
+                .put("trigger", triggerId).put("mode", s.mode()).put("rev", s.rev()));
         Run r = runner.start(s, runId, data);
         after(r, false);
     }
@@ -1377,7 +1384,29 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                             Program.fillRefs(String.valueOf(d.value(step, "type")), run.outputs()))
                             .put("run", run.runId).put("shadow", shadow));
                     return Result.ok();
+                case "write.var": {
+                    if (shadow) return Result.ok();
+                    String name = String.valueOf(d.value(step, "name")).trim();
+                    double v = Param.asInt(d.value(step, "value"));
+                    store.putVar(run.xinfa, name, v, Rollover.logicalToday(app));
+                    return Result.ok(new JSONObject().put("value", v));
+                }
+                // ---- 任务（4e） ----
+                case "task.create":
+                    if (shadow) return would(run, step);
+                    return createTask(step, d, run);
+                // ---- 流程（4e） ----
+                case "flow.chain":
+                    return chain(step, d, run, shadow);
                 // ---- 手机 ----
+                case "phone.ring": {
+                    if (shadow) return would(run, step);
+                    if (Engine.inCall(app)) return Result.no("in_call"); // 通话中不响（11.16）
+                    if (!ScreenOffPolicy.forNow(app, false).sound) return Result.no("screen_off_quiet");
+                    AlarmRing.start(app, Param.asInt(d.value(step, "sec")) * 1000L);
+                    markActed(run.xinfa);
+                    return Result.ok();
+                }
                 case "phone.vibrate":
                     if (shadow) return would(run, step);
                     // 熄屏且用户的熄屏设置不许震：这一步没做，回 NO 并写原因，不记成做过（第 10 节）
@@ -1424,6 +1453,77 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 return res;
             }
             return Result.fail("no_executor");
+        }
+    }
+
+    /**
+     * 新建任务（4e，11.16）：每条心法每个逻辑日最多 TaskBlocks.CREATE_PER_DAY 个，标题最多 80 字，
+     * 说明里写上由哪条心法建的。账本只记建了一个，不记标题。
+     */
+    private Result createTask(SpecStep step, BlockDef d, Run run) throws Exception {
+        String day = Rollover.logicalToday(app);
+        String countKey = "_task_created_" + day;
+        int made = (int) store.var(run.xinfa, countKey, 0);
+        if (made >= com.ti.tasktimer.engine.block.blocks.TaskBlocks.CREATE_PER_DAY) return Result.no("too_many_today");
+        String title = Program.fillRefs(String.valueOf(d.value(step, "title")), run.outputs()).trim();
+        if (title.codePointCount(0, title.length()) > 80) title = title.substring(0, title.offsetByCodePoints(0, 80));
+        if (title.isEmpty()) return Result.no("no_title");
+        XinfaSpec s = XinfaSpec.parse(run.specJson);
+        TaskItem t = TaskItem.create(title);
+        t.durationMinutes = Param.asInt(d.value(step, "minutes"));
+        Object when = d.value(step, "day");
+        if ("today".equals(when)) t.deadline = day;
+        else if ("tomorrow".equals(when)) t.deadline = dayAfter(day);
+        t.description = Strings.xinfaTaskMadeBy(s.name().isEmpty() ? Xinfa.nameOf(app, s.id()) : s.name());
+        t.touch();
+        TaskStore ts = new TaskStore(app);
+        ts.add(t);
+        StartReminder.reschedule(app, ts);
+        store.putVar(run.xinfa, countKey, made + 1, day);
+        engine.log("task_created", null, run.xinfa, new JSONObject().put("run", run.runId).put(BY_XINFA, true));
+        markActed(run.xinfa);
+        return Result.ok();
+    }
+
+    /**
+     * 接着跑另一条心法（4e）：目标没生效（关着、草稿）就回 NO；绕圈、超过 3 层也回 NO。
+     * 目标按它自己的次数限制和冷却开一次新的运行，放到心跳下一拍，不在这一次运行里套着跑。
+     */
+    private Result chain(SpecStep step, BlockDef d, Run run, boolean shadow) throws Exception {
+        String target = String.valueOf(d.value(step, "target")).trim();
+        List<String> path = new ArrayList<>();
+        JSONArray p = run.trigger.optJSONArray("chain");
+        for (int i = 0; p != null && i < p.length(); i++) path.add(p.optString(i));
+        com.ti.tasktimer.engine.block.SpecChain.Problem bad =
+                com.ti.tasktimer.engine.block.SpecChain.atRun(path, run.xinfa, target);
+        if (bad != null) return Result.no(bad == com.ti.tasktimer.engine.block.SpecChain.Problem.LOOP ? "loop" : "too_deep");
+        final XinfaSpec next = activeSpec(target);
+        if (next == null) return Result.no("target_off");
+        if (shadow) return would(run, step);
+        JSONArray np = new JSONArray();
+        for (String x : path) np.put(x);
+        np.put(run.xinfa);
+        final JSONObject data = new JSONObject().put("trigger", "chain").put("chain", np).put("from", run.xinfa);
+        engine.post("xblocks_chain", () -> {
+            try {
+                tryStart(next, "chain", data);
+            } catch (Exception e) {
+                fail("chain", e);
+            }
+        });
+        return Result.ok();
+    }
+
+    /** "yyyy-MM-dd" 的后一天；解析不了原样回。 */
+    private static String dayAfter(String day) {
+        try {
+            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTime(f.parse(day));
+            c.add(java.util.Calendar.DAY_OF_MONTH, 1);
+            return f.format(c.getTime());
+        } catch (Exception e) {
+            return day;
         }
     }
 

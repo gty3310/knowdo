@@ -21,6 +21,15 @@ public final class WriteBlocks {
                 .output(Output.number("value", "加完的数", "new value"))
                 .effect(BlockDef.Effect.WRITE)
                 .stage("B2").build());
+        // 4e：只写这条心法自己的数字（11.16）
+        r.add(BlockDef.action("write.var", BlockDef.Category.WRITE)
+                .name("存一个数字", "Set a number")
+                .say("把「{name}」设成 {value}", "Set \"{name}\" to {value}")
+                .param(Param.var("name", "名字", "Name", "次数"))
+                .param(Param.integer("value", "值", "Value", 0, -100000, 100000))
+                .output(Output.number("value", "存下的数", "value set"))
+                .effect(BlockDef.Effect.WRITE)
+                .since(186).stage("B4").build());
         r.add(BlockDef.action("write.ledger", BlockDef.Category.WRITE)
                 .name("记进行为账本", "Write to the log")
                 .say("记进账本：{type}", "Log: {type}")

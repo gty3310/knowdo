@@ -60,7 +60,9 @@ public final class SpecValidator {
         /** 积木自己的额外规矩没过（时段起止相同、选项文字空着等）。 */
         BLOCK_RULE,
         /** 拿「聊完了」当放行关口：聊天的 ok 是用户点的，不是 AI 认可，放行前必须先审理由（11.8）。 */
-        CHAT_NOT_A_GATE
+        CHAT_NOT_A_GATE,
+        /** 「接着跑」绕成了圈，或接得超过 FlowBlocks.MAX_CHAIN 层（4e）。 */
+        CHAIN_LOOP
     }
 
     public static final class Issue {
@@ -145,6 +147,17 @@ public final class SpecValidator {
     public SpecValidator(BlockRegistry registry, int appVersionCode) {
         this.registry = registry;
         this.appVersionCode = appVersionCode;
+    }
+
+    /** 同 validate，另查「接着跑」有没有绕圈、接得太深（要看别的心法，所以单给一个 lookup）。 */
+    public Result validate(XinfaSpec spec, SpecDiff.Lookup others) {
+        Result r = validate(spec);
+        if (r.needsUpdate()) return r;
+        SpecChain.Problem p = SpecChain.check(spec, others);
+        if (p == null) return r;
+        List<Issue> out = new ArrayList<>(r.issues);
+        out.add(new Issue(Code.CHAIN_LOOP, null, p.name()));
+        return new Result(out);
     }
 
     public Result validate(XinfaSpec spec) {

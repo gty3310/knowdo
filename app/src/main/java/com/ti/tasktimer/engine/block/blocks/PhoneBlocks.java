@@ -23,5 +23,12 @@ public final class PhoneBlocks {
                 .param(Param.seconds("sec", "多久", "How long", 2, 1, 30))
                 .effect(BlockDef.Effect.SHOW)
                 .stage("B2").build());
+        // 4e：最长 60 秒，通话中不响，熄屏时按用户的熄屏设置（11.16）
+        r.add(BlockDef.action("phone.ring", BlockDef.Category.PHONE)
+                .name("响铃", "Ring")
+                .say("响铃 {sec}", "Ring for {sec}")
+                .param(Param.seconds("sec", "多久", "How long", 10, 3, 60))
+                .effect(BlockDef.Effect.SHOW)
+                .since(186).stage("B4").build());
     }
 }
