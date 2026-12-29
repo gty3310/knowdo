@@ -927,6 +927,7 @@ public final class Strings {
             case "overlay": return s("悬浮窗", "Display over apps");
             case "notification": return s("通知", "Notifications");
             case "calendar": return s("日历同步", "Calendar sync");
+            case "float_window": return s("悬浮小窗（设置里打开）", "the floating window (in Settings)");
             default: return p;
         }
     }

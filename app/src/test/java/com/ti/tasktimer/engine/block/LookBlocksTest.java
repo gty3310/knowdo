@@ -158,4 +158,26 @@ public class LookBlocksTest {
         assertEquals(SpecScope.Problem.NOTHING_TO_TEST,
                 SpecScope.placeProblem(REG, s, SpecEdit.Pos.top("steps", 0), REG.get("flow.logic")));
     }
+
+    @Test public void weeklyCatchUpLooksBack() {
+        long tueNoon = at(2026, 12, 29, 12, 0);
+        assertEquals(at(2026, 12, 29, 11, 50), Schedule.prevWeekly("2", "11:50", tueNoon, TZ)); // 今天刚过点
+        assertEquals(at(2026, 12, 27, 20, 0), Schedule.prevWeekly("7", "20:00", tueNoon, TZ)); // 上个周日
+        assertEquals(at(2026, 12, 22, 13, 0), Schedule.prevWeekly("2", "13:00", tueNoon, TZ)); // 今天还没到：上周二
+        assertEquals(tueNoon, Schedule.prevWeekly("2", "12:00", tueNoon, TZ));
+        assertEquals(-1, Schedule.prevWeekly("", "12:00", tueNoon, TZ));
+    }
+
+    /** _ 开头的名字是引擎自己用的：计数、存数、读数都不许用（#46 复查）。 */
+    @Test public void internalVarNamesAreRejected() {
+        for (String b : new String[] {"write.count", "data.vars"}) {
+            assertNotNull(b, REG.get(b).param("name").check("_acted_at"));
+            assertNotNull(b, REG.get(b).param("name").check(" _x"));
+            assertNull(b, REG.get(b).param("name").check("次数_1"));
+        }
+    }
+
+    @Test public void firstUnlockNeedsTheFloatWindow() {
+        assertEquals("float_window", REG.get("trigger.first_unlock").permission);
+    }
 }

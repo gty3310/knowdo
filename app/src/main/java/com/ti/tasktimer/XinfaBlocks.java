@@ -532,10 +532,23 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
             case "trigger.every":
                 at = Schedule.nextEvery(Param.asInt(d.value(t, "minutes")), now, tz());
                 break;
-            case "trigger.weekly":
-                // 和每天几点一样只在那一刻跑；不补弹错过的那一次（一周一次，补晚了多半没意义）
-                at = Schedule.nextWeekly((String) d.value(t, "days"), (String) d.value(t, "at"), now, tz());
+            case "trigger.weekly": {
+                // 补弹规则同每天几点（11.16）：进程被杀、系统闹钟拉起来时刚过点没跑过的，先补上
+                String days = (String) d.value(t, "days");
+                String hhmm = (String) d.value(t, "at");
+                at = Schedule.nextWeekly(days, hhmm, now, tz());
+                long prev = Schedule.prevWeekly(days, hhmm, now, tz());
+                if (prev > 0 && now - prev < CATCHUP_MS && !firedPlanned(s, t, prev)) {
+                    if (catchUp) {
+                        at = now + 1000;
+                    } else {
+                        app.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+                                .putLong("planned:" + key(s, t), prev).apply();
+                    }
+                }
+                data.put("planned", at > now + 1000 ? at : prev);
                 break;
+            }
             case "trigger.window":
                 // 时段开始那一刻看一次；时段里另靠事件（换软件、计时、亮灭屏）重看（4.1 依赖唤醒）
                 at = Schedule.nextDaily((String) d.value(t, "from"), now, tz());

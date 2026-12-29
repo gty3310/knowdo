@@ -115,6 +115,20 @@ public final class Schedule {
         return -1;
     }
 
+    /** 不晚于 at 的上一个「每周 days 的 HH:mm」（补弹用，4d）；没有回 -1。 */
+    public static long prevWeekly(String days, String hhmm, long at, TimeZone tz) {
+        int m = minuteOfDay(hhmm);
+        if (days == null || m < 0) return -1;
+        Calendar c = Calendar.getInstance(tz);
+        c.setTimeInMillis(at);
+        for (int i = 0; i < 8; i++) {
+            long t = at(c.getTimeInMillis(), m, tz);
+            if (t <= at && onDay(days, t, tz)) return t;
+            c.add(Calendar.DAY_OF_MONTH, -1);
+        }
+        return -1;
+    }
+
     /** days 是 "1234567" 这样的串（1＝周一）。 */
     public static boolean onDay(String days, long now, TimeZone tz) {
         if (days == null) return false;

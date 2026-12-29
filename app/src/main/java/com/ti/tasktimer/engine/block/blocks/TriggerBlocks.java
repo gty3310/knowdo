@@ -64,6 +64,8 @@ public final class TriggerBlocks {
                 .name("早上第一次解锁", "First unlock of the day")
                 .say("每天 {after} 以后第一次解锁", "First unlock after {after}")
                 .param(Param.time("after", "几点之后", "After", "05:00"))
+                // 解锁事件只有悬浮小窗开着时才收得到（FloatService）：关着就在卡片上说「现在不起作用」
+                .permission("float_window")
                 .since(186).stage("B4").build());
         r.add(BlockDef.trigger("trigger.task_start")
                 .name("任务开始", "A task starts")
