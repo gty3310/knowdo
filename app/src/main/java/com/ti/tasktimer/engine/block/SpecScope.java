@@ -123,6 +123,7 @@ public final class SpecScope {
             if (at.ifId != null) return Problem.IF_TOO_DEEP;
             if (refs(reg, spec, at).isEmpty()) return Problem.NOTHING_TO_TEST;
         }
+        if (FlowBlocks.LOGIC.equals(d.id) && refs(reg, spec, at).isEmpty()) return Problem.NOTHING_TO_TEST;
         if (d.needs != null) {
             for (SpecStep s : before(spec, at)) if (d.needs.equals(s.block())) return null;
             return Problem.NEEDS_BLOCK;

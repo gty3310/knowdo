@@ -62,6 +62,11 @@ public final class BlockRunner {
 
         public static Result no(String reason) { return new Result(Kind.NO, null, reason, null, 0, false); }
 
+        /** 不成立，但带着产出（如「今天第几次」），后面的「如果」还能比。 */
+        public static Result no(String reason, JSONObject outputs) {
+            return new Result(Kind.NO, outputs, reason, null, 0, false);
+        }
+
         public static Result fail(String reason) { return new Result(Kind.FAIL, null, reason, null, 0, false); }
 
         /** 等用户回答：到点没回应就过期。 */
@@ -189,6 +194,16 @@ public final class BlockRunner {
     /** 时段触发探条件用的空运行（不存盘、不记账，只给条件积木读心法 id）。 */
     public static Run probeRun(XinfaSpec spec) {
         return new Run("probe", spec.id(), spec.rev(), spec.toJson(), 0, null);
+    }
+
+    /**
+     * 时段探条件时，把前面条件的结果记进空运行，后面的「并且 / 或者」才看得见它们（4d）。
+     * 只对 probeRun 出来的运行生效，正经的运行由 advance 自己记。
+     */
+    public static void probeRecord(Run r, SpecStep s, BlockDef d, Result res) {
+        if (r == null || !"probe".equals(r.runId) || s == null || d == null || res == null) return;
+        if (d.role == BlockDef.Role.CHECK) putBool(r, s.id(), "ok", res.kind == Result.Kind.OK);
+        putOutputs(r, s.id(), res.outputs);
     }
 
     private final BlockRegistry registry;

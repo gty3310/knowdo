@@ -275,6 +275,15 @@ public class XinfaActivity extends Activity {
             if (!XinfaTry.show(this, id, XinfaBlocks.tryCardFor(this, sp, null))) toast(Strings.xinfaTryNoCard());
         }));
         btnRow.addView(smallButton(Strings.xinfaEdit(), v -> XinfaEditActivity.open(this, id)));
+        // 「我点一下」触发：生效和只记录时才有「现在跑一次」（11.16）
+        boolean runs = com.ti.tasktimer.engine.block.XinfaSpec.MODE_LIVE.equals(sp.mode())
+                || com.ti.tasktimer.engine.block.XinfaSpec.MODE_SHADOW.equals(sp.mode());
+        if (runs && XinfaBlocks.hasManual(sp)) {
+            btnRow.addView(smallButton(Strings.xinfaRunNow(), v -> {
+                XinfaBlocks.runNow(this, id);
+                toast(Strings.xinfaRanNow());
+            }));
+        }
         card.addView(btnRow);
         if (it == null) {
             LinearLayout own = new LinearLayout(this);

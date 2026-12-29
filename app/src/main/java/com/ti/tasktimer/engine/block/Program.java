@@ -47,11 +47,12 @@ public final class Program {
     public static Program compile(XinfaSpec spec) {
         Set<String> referenced = new HashSet<>();
         for (SpecStep s : spec.allSteps()) {
-            JSONObject w = s.when();
-            if (w == null) continue;
-            String ref = w.optString("ref", "");
-            int dot = ref.indexOf('.');
-            if (dot > 0) referenced.add(ref.substring(0, dot));
+            // 「如果」和「并且 / 或者」引用的条件：不成立也不停，交给引用它的那一块判
+            for (JSONObject w : s.conditions()) {
+                String ref = w.optString("ref", "");
+                int dot = ref.indexOf('.');
+                if (dot > 0) referenced.add(ref.substring(0, dot));
+            }
         }
         List<Ins> out = new ArrayList<>();
         emit(spec.steps(), referenced, out);
@@ -137,6 +138,20 @@ public final class Program {
             case ">=": return c >= 0;
             default: return false;
         }
+    }
+
+    /**
+     * 「并且 / 或者」（4d）：all＝几个条件都成立，否则任一成立就算。一个条件都没有当不成立。
+     * 每个条件按 {@link #test} 判，取不到的当不成立。
+     */
+    public static boolean testAll(java.util.List<JSONObject> conds, boolean all, JSONObject outputs) {
+        if (conds == null || conds.isEmpty()) return false;
+        for (JSONObject c : conds) {
+            boolean t = test(c, outputs);
+            if (all && !t) return false;
+            if (!all && t) return true;
+        }
+        return all;
     }
 
     /** 文字里 {步骤id.产出} 的引用换成值（{now} 这类全局变量另由 TextVars 换）。 */

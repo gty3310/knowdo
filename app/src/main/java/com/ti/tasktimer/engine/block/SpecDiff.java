@@ -184,8 +184,7 @@ public final class SpecDiff {
         List<SpecStep> all = new ArrayList<>(s.triggers());
         all.addAll(s.allSteps());
         for (SpecStep st : all) {
-            JSONObject w = st.when();
-            if (w != null) {
+            for (JSONObject w : st.conditions()) {
                 String ref = w.optString("ref", "");
                 int dot = ref.indexOf('.');
                 if (dot > 0) out.add(ref.substring(0, dot));

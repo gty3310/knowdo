@@ -3,6 +3,7 @@ package com.ti.tasktimer.engine.block;
 import com.ti.tasktimer.engine.block.blocks.AiBlocks;
 import com.ti.tasktimer.engine.block.blocks.AppBlocks;
 import com.ti.tasktimer.engine.block.blocks.CondBlocks;
+import com.ti.tasktimer.engine.block.blocks.DataBlocks;
 import com.ti.tasktimer.engine.block.blocks.FlowBlocks;
 import com.ti.tasktimer.engine.block.blocks.PhoneBlocks;
 import com.ti.tasktimer.engine.block.blocks.TriggerBlocks;
@@ -67,6 +68,7 @@ public final class BlockRegistry {
                     r = new BlockRegistry();
                     TriggerBlocks.register(r);
                     CondBlocks.register(r);
+                    DataBlocks.register(r);
                     FlowBlocks.register(r);
                     WriteBlocks.register(r);
                     UiBlocks.register(r);

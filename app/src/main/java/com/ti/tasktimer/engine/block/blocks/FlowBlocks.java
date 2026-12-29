@@ -11,6 +11,9 @@ import com.ti.tasktimer.engine.block.Param;
 public final class FlowBlocks {
 
     public static final String IF = "flow.if";
+    /** 并且 / 或者（4d）：conds 里最多 MAX_CONDS 个条件，全成立或任一成立，产出 ok。 */
+    public static final String LOGIC = "flow.logic";
+    public static final int MAX_CONDS = 5;
 
     private FlowBlocks() {}
 
@@ -24,6 +27,17 @@ public final class FlowBlocks {
                 .say("等 {minutes}", "Wait {minutes}")
                 .param(Param.minutes("minutes", "多久", "How long", 5, 1, 12 * 60, 1))
                 .stage("B2").build());
+        // 没有「如果」引用时不成立就停，和条件积木一样；时段触发把它当门槛（11.16）。
+        // conds 里的引用只许指前面跑过的步骤，校验器查（#41 复查留下的事）
+        r.add(BlockDef.check(LOGIC, BlockDef.Category.FLOW)
+                .name("并且 / 或者", "All / any of")
+                .say("几个条件一起看", "Several conditions together")
+                .param(Param.choice("how", "怎么算", "How", "all", new String[][] {
+                        {"all", "都成立", "all hold"},
+                        {"any", "任一成立", "any holds"}}))
+                .output(com.ti.tasktimer.engine.block.Output.bool("ok", "成立", "holds"))
+                .since(186)
+                .stage("B4").build());
         r.add(BlockDef.flow("flow.cooldown")
                 .name("冷却时间", "Cooldown")
                 .say("{minutes} 内只出手一次", "At most once per {minutes}")

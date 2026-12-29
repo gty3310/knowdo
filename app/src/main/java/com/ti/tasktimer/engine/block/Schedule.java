@@ -104,6 +104,17 @@ public final class Schedule {
         return t;
     }
 
+    /** 严格晚于 after 的下一个「每周 days 的 HH:mm」（4d）。days 一天都没有回 -1。 */
+    public static long nextWeekly(String days, String hhmm, long after, TimeZone tz) {
+        if (days == null || minuteOfDay(hhmm) < 0) return -1;
+        long t = after;
+        for (int i = 0; i < 8; i++) {
+            t = nextDaily(hhmm, t, tz);
+            if (onDay(days, t, tz)) return t;
+        }
+        return -1;
+    }
+
     /** days 是 "1234567" 这样的串（1＝周一）。 */
     public static boolean onDay(String days, long now, TimeZone tz) {
         if (days == null) return false;

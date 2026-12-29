@@ -337,6 +337,19 @@ public final class SpecEdit {
         }
     }
 
+    /** 「并且 / 或者」的几个条件（4d）；null 或空表去掉这个字段。 */
+    public void setConds(String id, JSONArray conds) throws SpecException {
+        JSONObject o = step(id);
+        remember();
+        try {
+            if (conds == null || conds.length() == 0) o.remove("conds");
+            else o.put("conds", new JSONArray(conds.toString()));
+        } catch (JSONException e) {
+            undoLast();
+            throw new SpecException(e.getMessage());
+        }
+    }
+
     private void setIn(String id, String bag, String name, Object value) throws SpecException {
         JSONObject o = step(id);
         remember();
@@ -470,8 +483,11 @@ public final class SpecEdit {
     }
 
     private static void remapRefs(JSONObject o, Map<String, String> ids) throws JSONException {
-        JSONObject w = o.optJSONObject("when");
-        if (w != null) {
+        java.util.List<JSONObject> conds = new java.util.ArrayList<>();
+        if (o.optJSONObject("when") != null) conds.add(o.optJSONObject("when"));
+        JSONArray ca = o.optJSONArray("conds");
+        for (int i = 0; ca != null && i < ca.length(); i++) if (ca.optJSONObject(i) != null) conds.add(ca.optJSONObject(i));
+        for (JSONObject w : conds) {
             String ref = w.optString("ref", "");
             int dot = ref.indexOf('.');
             String to = dot > 0 ? ids.get(ref.substring(0, dot)) : null;
