@@ -966,8 +966,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         if (d.hasPrompt()) {
             String user = step.prompt() != null ? step.prompt() : d.prompt;
             card.put("prompt", TextVars.render(Program.fillRefs(user, r.outputs()), vars));
-            int rounds = Param.asInt(d.value(step, "rounds"));
-            card.put("fixed", BuiltinSpecs.fixedChatPrompt(r.xinfa, rounds <= 0 ? 3 : rounds, bedtimeNote()));
+            card.put("fixed", BuiltinSpecs.fixedChatPrompt(r.xinfa, SpecScope.chatRounds(d, step), bedtimeNote()));
         }
         String intentId = "xb:" + r.runId + ":" + step.id();
         if ("ui.ai_line".equals(d.id)) {
@@ -1077,8 +1076,8 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 if (d.hasPrompt()) {
                     String user = ins.step.prompt() != null ? ins.step.prompt() : d.prompt;
                     card.put("prompt", TextVars.render(Program.fillRefs(user, sample), vars));
-                    int rounds = Param.asInt(d.value(ins.step, "rounds"));
-                    card.put("fixed", BuiltinSpecs.fixedChatPrompt(draft.id(), rounds <= 0 ? 3 : rounds, bedtimeNote()));
+                    card.put("fixed", BuiltinSpecs.fixedChatPrompt(draft.id(), SpecScope.chatRounds(d, ins.step),
+                            bedtimeNote()));
                 }
             } else if (d.id.startsWith("write.") || d.id.startsWith("phone.") || d.id.startsWith("act.")
                     || d.id.startsWith("task.")) {

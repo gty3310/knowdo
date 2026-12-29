@@ -126,6 +126,20 @@ public class SpecScopeTest {
         for (BlockDef d : REG.all()) assertEquals(d.id, !"act.cover".equals(d.id), d.ready);
     }
 
+    /** 带提示词的积木不一定有「轮数」：出卡时取轮数不能空指针（「AI 说一句」就没有）。 */
+    @Test public void chatRoundsForEveryBlockWithAPrompt() throws Exception {
+        for (BlockDef d : REG.all()) {
+            if (!d.hasPrompt()) continue;
+            SpecStep bare = XinfaSpec.parse("{\"steps\":[{\"id\":\"x\",\"b\":\"" + d.id + "\"}]}").steps().get(0);
+            assertTrue(d.id, SpecScope.chatRounds(d, bare) >= 1);
+        }
+        SpecStep chat = XinfaSpec.parse("{\"steps\":[{\"id\":\"x\",\"b\":\"ui.chat\",\"p\":{\"rounds\":5}}]}")
+                .steps().get(0);
+        assertEquals(5, SpecScope.chatRounds(REG.get("ui.chat"), chat));
+        SpecStep line = XinfaSpec.parse("{\"steps\":[{\"id\":\"x\",\"b\":\"ui.ai_line\"}]}").steps().get(0);
+        assertEquals(3, SpecScope.chatRounds(REG.get("ui.ai_line"), line));
+    }
+
     @Test public void permissionsListedOnce() throws Exception {
         assertEquals("[accessibility, overlay, notification]",
                 SpecScope.permissions(REG, XinfaSpec.parse(Fixtures.BEDTIME)).toString());

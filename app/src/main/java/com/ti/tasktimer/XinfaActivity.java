@@ -682,9 +682,10 @@ public class XinfaActivity extends Activity {
             // 先拨回原位：可能要过门、可能锁着、可能没填好，存成了 showList 会按库里的画
             v.setOnCheckedChangeListener(null);
             v.setChecked(live);
-            XinfaSaver.setMode(this, id, on ? com.ti.tasktimer.engine.block.XinfaSpec.MODE_LIVE
-                    : com.ti.tasktimer.engine.block.XinfaSpec.MODE_OFF, "user_switch", err -> afterSave(id, err));
-            if (onList) showList();
+            // 打开给两个选择，不替用户选（11.14）；本来就在「只记录」的，拨开就是直接生效
+            if (on && !com.ti.tasktimer.engine.block.XinfaSpec.MODE_SHADOW.equals(sp.mode())) askHowToOpen(id);
+            else switchTo(id, on ? com.ti.tasktimer.engine.block.XinfaSpec.MODE_LIVE
+                    : com.ti.tasktimer.engine.block.XinfaSpec.MODE_OFF);
         });
         onRow.addView(sw);
         parent.addView(onRow);
@@ -742,6 +743,23 @@ public class XinfaActivity extends Activity {
             TextView l = tv(Strings.xinfaLastRun(plain), 12, Ui.sub(this));
             parent.addView(l);
         }
+    }
+
+    private void askHowToOpen(final String id) {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(Xinfa.nameOf(this, id))
+                .setMessage(Strings.xinfaShadowNote())
+                .setPositiveButton(Strings.xinfaGoLive(),
+                        (d, w) -> switchTo(id, com.ti.tasktimer.engine.block.XinfaSpec.MODE_LIVE))
+                .setNeutralButton(Strings.xinfaGoShadow(),
+                        (d, w) -> switchTo(id, com.ti.tasktimer.engine.block.XinfaSpec.MODE_SHADOW))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void switchTo(String id, String mode) {
+        XinfaSaver.setMode(this, id, mode, "user_switch", err -> afterSave(id, err));
+        if (onList) showList();
     }
 
     private interface Knob { void set(Object v); }

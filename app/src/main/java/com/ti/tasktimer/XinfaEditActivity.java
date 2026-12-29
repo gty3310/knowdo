@@ -169,10 +169,13 @@ public class XinfaEditActivity extends Activity implements XinfaStepPage.Host {
             String origin = s != null ? s.toJson() : BuiltinSpecs.blank(id, Strings.xinfaNewName());
             saved = new SpecEdit(origin).json();
             base = d != null ? d.base : s.rev();
-            edit = new SpecEdit(d != null ? d.json : origin);
+            // 草稿副本只认改过的内容；开着关着以库里现在的为准（存了草稿以后可能在列表上拨过）
+            String json = d != null ? d.json : origin;
+            if (d != null && s != null) json = new JSONObject(json).put("mode", s.mode()).toString();
+            edit = new SpecEdit(json);
             resumed = !isNew && d != null && dirty();
             return true;
-        } catch (SpecException e) {
+        } catch (SpecException | org.json.JSONException e) {
             Log.w(TAG, "load failed: " + id, e);
             return false;
         }
@@ -614,9 +617,9 @@ public class XinfaEditActivity extends Activity implements XinfaStepPage.Host {
         try {
             if (mode != null && !mode.equals(spec().mode())) {
                 // 状态跟着这次保存走，不进撤销：没存成就还是原来的状态
-                write(XinfaSpec.parse(new JSONObject(edit.json()).put("mode", mode).toString()), base);
+                write(XinfaSpec.parse(new JSONObject(edit.json()).put("mode", mode).toString()), base, true);
             } else {
-                write(spec(), base);
+                write(spec(), base, mode != null);
             }
         } catch (SpecException | org.json.JSONException e) {
             Log.w(TAG, "save failed", e);
@@ -624,10 +627,11 @@ public class XinfaEditActivity extends Activity implements XinfaStepPage.Host {
         }
     }
 
-    private void write(final XinfaSpec s, int baseRev) {
+    /** pickedMode＝这次是点状态按钮存的；只按「保存」的不算。 */
+    private void write(final XinfaSpec s, int baseRev, final boolean pickedMode) {
         XinfaSaver.save(this, id, s.toJson(), "user_edit", baseRev, err -> {
             if (err == null) savedOk(s);
-            else if (err.equals(XinfaBlocks.ERR_CONFLICT)) conflict(s);
+            else if (err.equals(XinfaBlocks.ERR_CONFLICT)) conflict(s, pickedMode);
             else if (err.startsWith(XinfaBlocks.ERR_INVALID)) invalid(s);
             // 其余原因 XinfaSaver 已经说了，停在这一页，改动不丢
         });
@@ -670,14 +674,25 @@ public class XinfaEditActivity extends Activity implements XinfaStepPage.Host {
     }
 
     /** 库里已经不是打开时那版：不直接盖，让用户选；没选的进历史（11.14）。 */
-    private void conflict(final XinfaSpec mine) {
+    private void conflict(final XinfaSpec mine, final boolean pickedMode) {
         new AlertDialog.Builder(this)
                 .setTitle(Strings.xinfaConflictTitle())
                 .setMessage(Strings.xinfaConflictMsg())
                 .setPositiveButton(Strings.xinfaUseMine(), (d, w) -> {
                     XinfaSpec cur = XinfaBlocks.spec(this, id);
                     base = cur == null ? 0 : cur.rev(); // 库里那版由 putSpec 放进历史
-                    write(mine, base);
+                    XinfaSpec next = mine;
+                    if (cur != null && !pickedMode) {
+                        // 只按了「保存」：开着关着跟库里现在的走，别把刚在列表上关掉的又打开
+                        try {
+                            next = XinfaSpec.parse(mine.with("mode", cur.mode()));
+                        } catch (SpecException e) {
+                            Log.w(TAG, "keep mode failed", e);
+                            toast(Strings.xinfaSaveError(String.valueOf(e.getMessage()), 0));
+                            return;
+                        }
+                    }
+                    write(next, base, pickedMode);
                 })
                 .setNegativeButton(Strings.xinfaUseOther(), (d, w) -> {
                     com.ti.tasktimer.engine.Engine.get(this).blockStore()

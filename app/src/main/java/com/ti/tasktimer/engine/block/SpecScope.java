@@ -209,6 +209,15 @@ public final class SpecScope {
         return n == null ? 0 : Math.max(0, Math.min(4, n));
     }
 
+    /**
+     * 这一块最多聊几轮。不是聊天的积木（「AI 说一句」也带提示词，但没有这个旋钮）按 3，
+     * 不能直接拆箱：出卡会空指针，弹窗就再也出不来。
+     */
+    public static int chatRounds(BlockDef d, SpecStep step) {
+        Integer n = Param.asInt(d.value(step, "rounds"));
+        return n == null || n <= 0 ? 3 : n;
+    }
+
     /** 「试一下」用的假结果：每个引用填成〔大白话〕，卡上不出现 {s2.text}。 */
     public static JSONObject sampleOutputs(BlockRegistry reg, XinfaSpec spec, boolean en) {
         JSONObject out = new JSONObject();
