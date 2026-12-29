@@ -7,7 +7,8 @@ import org.json.JSONObject;
 
 /**
  * 软件更新偏好（v1.27.0）：「自动检查更新」开关＋「下载网络」选择。
- * 下载网络经云端 user_state.update_prefs（jsonb 单键对象 {"wifi_only": bool}）
+ * 下载网络经云端 user_state.update_prefs（jsonb 对象 {"wifi_only": bool}，
+ * 另有测试者模式的 diag_mode 键，见 TesterModeSync）
  * 同步，口径仿 PromptRepop：本地 SharedPreferences ＋列未就绪时完全不碰云端、
  * 只用本地（SbSync 探测纪律）；本机没存过且云端有值 → 采用云端；本机存过且
  * 与云端不同 → 回写本机值。默认 wifi_only=true（只在 Wi-Fi 下自动下载）。
@@ -56,28 +57,13 @@ public final class UpdatePrefs {
         return wifiOnly ? "仅 Wi-Fi" : "Wi-Fi 与流量";
     }
 
-    // ---------------- 云端 JSON（user_state.update_prefs，单键对象） ----------------
-
-    public static JSONObject toCloudJson(Context c) {
-        try {
-            JSONObject o = new JSONObject();
-            o.put("wifi_only", wifiOnly(c));
-            return o;
-        } catch (Exception e) {
-            return new JSONObject();
-        }
-    }
+    // ---------------- 云端 JSON（user_state.update_prefs） ----------------
+    // 回写拼装在 TesterModeSync.cloudValue（保留别的键）
 
     /** 采用云端值（整份替换本地并标 has_local，之后以本机为准参与合并——与 PromptRepop 同口径）。 */
     public static void adoptCloud(Context c, JSONObject o) {
         if (o == null || !o.has("wifi_only")) return;
         sp(c).edit().putBoolean("has_local", true)
                 .putBoolean("wifi_only", o.optBoolean("wifi_only", true)).apply();
-    }
-
-    /** 本机值与云端对象是否一致（云端为 null/缺键视为不一致——前提是本机有值）。 */
-    public static boolean cloudEquals(Context c, JSONObject remote) {
-        if (remote == null || !remote.has("wifi_only")) return false;
-        return remote.optBoolean("wifi_only", true) == wifiOnly(c);
     }
 }

@@ -525,12 +525,17 @@ public final class SbSync {
                 }
             }
             if (hasUpd) {
-                // 更新下载网络合并（v1.27.0，与 prompt_repop 同口径，只动 update_prefs 一个键）
+                // 更新下载网络合并（v1.27.0，与 prompt_repop 同口径，只动 update_prefs 一个键）；
+                // 测试者模式也记在这一列里（TesterModeSync），按改动时间新者胜
                 JSONObject remoteUpd = urow.isNull("update_prefs") ? null : urow.optJSONObject("update_prefs");
                 if (!UpdatePrefs.hasLocal(c) && remoteUpd != null) {
                     UpdatePrefs.adoptCloud(c, remoteUpd);
-                } else if (UpdatePrefs.hasLocal(c) && !UpdatePrefs.cloudEquals(c, remoteUpd)) {
-                    write.put("update_prefs", UpdatePrefs.toCloudJson(c));
+                }
+                JSONObject upd = TesterModeSync.cloudValue(remoteUpd,
+                        UpdatePrefs.hasLocal(c) ? UpdatePrefs.wifiOnly(c) : null,
+                        ScreenGuardPrefs.mergeDiagMode(c, remoteUpd));
+                if (upd != null) {
+                    write.put("update_prefs", upd);
                     needWrite = true;
                 }
             }
@@ -719,9 +724,14 @@ public final class SbSync {
                 write.put("prompt_repop", PromptRepop.toCloudJson(c));
                 needWrite = true;
             }
-            if (hasUpd && UpdatePrefs.hasLocal(c)) {
-                write.put("update_prefs", UpdatePrefs.toCloudJson(c));
-                needWrite = true;
+            if (hasUpd) {
+                JSONObject upd = TesterModeSync.cloudValue(null,
+                        UpdatePrefs.hasLocal(c) ? UpdatePrefs.wifiOnly(c) : null,
+                        ScreenGuardPrefs.diagModeValue(c));
+                if (upd != null) {
+                    write.put("update_prefs", upd);
+                    needWrite = true;
+                }
             }
             if (hasDisp && HabitDisplay.hasLocal(c)) {
                 write.put("habit_display", HabitDisplay.toCloudJson(c));
@@ -1007,9 +1017,13 @@ public final class SbSync {
                 if (rp != null) PromptRepop.adoptCloud(c, rp);
             }
             // 更新下载网络（v1.27.0）：本机从未存过时才采用云端推来的值（与 prompt_repop 同口径），不在这里回写
-            if (!row.isNull("update_prefs") && !UpdatePrefs.hasLocal(c)) {
+            // 测试者模式同在这一列，按改动时间采用
+            if (!row.isNull("update_prefs")) {
                 JSONObject ru = row.optJSONObject("update_prefs");
-                if (ru != null) UpdatePrefs.adoptCloud(c, ru);
+                if (ru != null) {
+                    if (!UpdatePrefs.hasLocal(c)) UpdatePrefs.adoptCloud(c, ru);
+                    ScreenGuardPrefs.mergeDiagMode(c, ru);
+                }
             }
             // 习惯显示口径（v1.28.0）：本机从未存过时才采用云端推来的值（与 update_prefs 同口径），不在这里回写；
             // 习惯页每次 refresh 现读本值，采用后下次进习惯页即按新口径显示
