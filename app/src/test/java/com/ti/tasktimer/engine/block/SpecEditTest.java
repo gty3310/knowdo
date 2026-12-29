@@ -120,4 +120,56 @@ public class SpecEditTest {
         assertEquals(before, e.json());
         assertFalse(e.canUndo());
     }
+
+    @Test public void duplicatedIfPointsAtItsOwnSteps() throws Exception {
+        // 「如果」里：写理由 → 审理由 → 文字和提示词都引用里面的那块，外面引用 s0
+        String json = "{\"v\":1,\"id\":\"u1\",\"name\":\"x\",\"mode\":\"draft\",\"rev\":0,"
+                + "\"triggers\":[{\"id\":\"t1\",\"b\":\"trigger.daily\"}],\"steps\":["
+                + "{\"id\":\"s0\",\"b\":\"ui.options\"},"
+                + "{\"id\":\"s1\",\"b\":\"flow.if\",\"when\":{\"ref\":\"s0.choice\",\"op\":\"==\",\"value\":1},\"then\":["
+                + "{\"id\":\"s2\",\"b\":\"ui.reason\"},"
+                + "{\"id\":\"s3\",\"b\":\"ui.ai_line\",\"prompt\":\"他说{s2.text}，选了{s0.choice}\"},"
+                + "{\"id\":\"s4\",\"b\":\"phone.notify\",\"t\":{\"text\":\"{s3.line} {now}\"}},"
+                + "{\"id\":\"s5\",\"b\":\"write.ledger\",\"p\":{\"type\":\"{s2.text}\"}}]}]}";
+        SpecEdit e = new SpecEdit(json);
+        String copy = e.duplicate("s1");
+        XinfaSpec s = XinfaSpec.parse(e.json());
+        assertTrue(new SpecValidator(BlockRegistry.standard(), 1).validate(s).issues.toString(),
+                new SpecValidator(BlockRegistry.standard(), 1).validate(s).ok());
+        SpecStep c = s.steps().get(2);
+        assertEquals(copy, c.id());
+        assertEquals("s0.choice", c.when().getString("ref")); // 指向外面的不动
+        String reason = c.thenSteps().get(0).id();
+        String line = c.thenSteps().get(1).id();
+        assertEquals("他说{" + reason + ".text}，选了{s0.choice}", c.thenSteps().get(1).prompt());
+        assertEquals("{" + line + ".line} {now}", c.thenSteps().get(2).text("text"));
+        assertEquals("{" + reason + ".text}", c.thenSteps().get(3).param("type"));
+        // 原来那份没被带着改
+        assertEquals("他说{s2.text}，选了{s0.choice}", s.steps().get(1).thenSteps().get(1).prompt());
+    }
+
+    @Test public void backToDefaultLeavesNoEmptyBag() throws Exception {
+        SpecEdit e = new SpecEdit("{\"steps\":[{\"id\":\"a\",\"b\":\"ui.reason\"}]}");
+        String before = e.json();
+        e.setParam("a", "min_chars", 9);
+        e.setText("a", "title", "嗯");
+        e.setParam("a", "min_chars", null);
+        e.setText("a", "title", null);
+        assertEquals(before, e.json());
+    }
+
+    @Test public void limitsAndReplaceAllCanBeUndone() throws Exception {
+        SpecEdit e = new SpecEdit("{\"steps\":[]}");
+        String before = e.json();
+        e.setLimit("max_per_day", 3);
+        assertEquals(3, XinfaSpec.parse(e.json()).maxPerDay());
+        e.setLimit("max_per_day", 0);
+        assertFalse(new JSONObject(e.json()).has("limits"));
+        e.replaceAll(Fixtures.BEDTIME);
+        assertEquals("bedtime", XinfaSpec.parse(e.json()).id());
+        assertTrue(e.undo());
+        assertTrue(e.undo());
+        assertTrue(e.undo());
+        assertEquals(before, e.json());
+    }
 }

@@ -5,7 +5,9 @@ import com.ti.tasktimer.engine.block.blocks.FlowBlocks;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,7 +38,7 @@ public final class SpecReadback {
         if (spec.triggers().isEmpty()) when.append(en ? "(no trigger yet)" : "（还没有触发）");
         for (int i = 0; i < spec.triggers().size(); i++) {
             if (i > 0) when.append(en ? ", or " : "，或 ");
-            when.append(step(spec.triggers().get(i)));
+            when.append(step(spec.triggers().get(i), spec));
         }
         out.add(when.toString());
         List<SpecStep> steps = spec.steps();
@@ -74,7 +76,28 @@ public final class SpecReadback {
             }
             return;
         }
-        out.add(indent + bullet + step(s));
+        out.add(indent + bullet + step(s, spec));
+    }
+
+    /** 同 {@link #step(SpecStep)}，里面的变量也说成大白话，不让用户看见 {s2.text}（11.14）。 */
+    public String step(SpecStep s, XinfaSpec spec) {
+        return friendly(step(s), spec);
+    }
+
+    /** 文字里的变量换成大白话：〔现在几点〕〔写一句理由的理由〕；指向的积木不在了写〔引用断了〕。 */
+    public String friendly(String text, XinfaSpec spec) {
+        if (text == null) return "";
+        Map<String, String> vars = new HashMap<>();
+        for (String n : TextVars.names(text)) {
+            String l = SpecScope.varLabel(registry, spec, n, en);
+            if (l != null) vars.put(n, en ? "[" + l + "]" : "〔" + l + "〕");
+        }
+        return TextVars.render(text, vars);
+    }
+
+    /** 「如果」那一句。 */
+    public String condition(SpecStep s, XinfaSpec spec) {
+        return cond(s, spec);
     }
 
     /** 一块积木的一句话。 */
@@ -142,13 +165,22 @@ public final class SpecReadback {
         BlockDef d = target == null ? null : registry.get(target.block());
         Output o = d == null ? null : d.output(ref.substring(dot + 1));
         if (o == null) return head + (en ? "(condition not set)" : "（条件还没写好）");
-        String who = en ? "\"" + d.nameEn + "\"" : "「" + d.nameZh + "」";
+        String name = SpecScope.blockName(registry, spec, target, en);
+        String who = en ? "\"" + name + "\"" : "「" + name + "」";
         String op = w.optString("op", "==");
         Object value = w.opt("value");
         if (o.type == Output.Type.BOOL) {
             boolean yes = Boolean.TRUE.equals(value) == "==".equals(op);
             if (en) return head + who + (yes ? " " : " not ") + o.en;
             return head + who + (yes ? "" : "没有") + o.zh;
+        }
+        String answer = SpecScope.answerText(d, target, o, value, en);
+        if (answer != null && ("==".equals(op) || "!=".equals(op))) {
+            // 「选了第几个」直接写选的是哪一句，不让人对着数字猜
+            boolean is = "==".equals(op);
+            int n = Param.asInt(value);
+            if (en) return head + who + (is ? " answer is " : " answer is not ") + "#" + n + " \"" + friendly(answer, spec) + "\"";
+            return head + who + (is ? "选了第 " : "没选第 ") + n + " 个「" + friendly(answer, spec) + "」";
         }
         String label = en ? o.en : o.zh;
         String v = value == null ? "" : String.valueOf(value);

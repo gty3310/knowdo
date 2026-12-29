@@ -46,6 +46,30 @@ public final class BuiltinSpecs {
         }
     }
 
+    /** 新建的空白心法：草稿，rev 0（还没存过）。 */
+    public static String blank(String id, String name) throws SpecException {
+        try {
+            return head(id, name, "", XinfaSpec.MODE_DRAFT).put("rev", 0)
+                    .put("triggers", new JSONArray()).put("steps", new JSONArray()).toString();
+        } catch (JSONException e) {
+            throw new SpecException(e.getMessage());
+        }
+    }
+
+    /** 复制一条：换 id 和名字，变成草稿、rev 0；只属于原来那条的内部字段不带过去。 */
+    public static String copyOf(XinfaSpec s, String id, String name) throws SpecException {
+        try {
+            JSONObject o = new JSONObject(s.toJson());
+            o.put("id", id).put("name", name).put("mode", XinfaSpec.MODE_DRAFT).put("rev", 0);
+            o.remove(FIELD_HIDDEN);
+            o.remove(FIELD_DRIVEN_BY);
+            o.remove(FIELD_TRIGGER_NOTE);
+            return o.toString();
+        } catch (JSONException e) {
+            throw new SpecException(e.getMessage());
+        }
+    }
+
     private static JSONObject head(String id, String name, String body, String mode) throws JSONException {
         return new JSONObject().put("v", XinfaSpec.FORMAT).put("id", id).put("name", name)
                 .put("body", body == null ? "" : body).put("mode", mode).put("rev", 1);

@@ -132,6 +132,15 @@ public final class XinfaSpec {
         }
     }
 
+    /** 只改 rev（编辑器存的时候按库里的 rev 往上加），返回新 JSON。 */
+    public String withRev(int rev) throws SpecException {
+        try {
+            return new org.json.JSONObject(raw.toString()).put("rev", rev).toString();
+        } catch (JSONException e) {
+            throw new SpecException(e.getMessage());
+        }
+    }
+
     /**
      * 改某一步（或某个触发）的一个旋钮，返回改好的新 JSON（原对象不动）；rev 加一。
      * 找不到这一步抛 SpecException。改完是否合格由调用方再跑一遍 SpecValidator。

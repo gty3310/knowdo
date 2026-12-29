@@ -19,6 +19,7 @@ public final class AppBlocks {
                 .param(Param.minutes("minutes", "多久", "How long", 10, 1, BlockRegistry.MAX_LOCK_MIN, 1))
                 .effect(BlockDef.Effect.RESTRICT)
                 .permission("accessibility")
+                .notReady() // 执行代码 4f 才做，现在只会报 not_ready
                 .stage("B2").build());
     }
 }

@@ -141,10 +141,12 @@ public final class Xinfa {
         if (XinfaBlocks.isBlockXinfa(it.id)) {
             // 积木心法：触发说明由积木回读生成，说的就是会执行的（设计 7 节第 2 条）
             com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(c, it.id);
-            if (sp != null && !sp.triggers().isEmpty()) {
+            if (sp != null) {
+                // 编辑器里可以把触发删光、换掉：没有就明说，不能拿旧文字充数
+                if (sp.triggers().isEmpty()) return Strings.xinfaNoTrigger();
                 return new com.ti.tasktimer.engine.block.SpecReadback(
                         com.ti.tasktimer.engine.block.BlockRegistry.standard(), Strings.en())
-                        .step(sp.triggers().get(0));
+                        .step(sp.triggers().get(0), sp);
             }
         }
         String v = prefs(c).getString("trigger_" + it.id, null);
@@ -177,38 +179,18 @@ public final class Xinfa {
         return prefs(c).getBoolean("on_" + it.id, it.onDefault);
     }
 
+    /**
+     * 三条旧心法的开关。积木心法（课前自勉、晚间收束、自建的）的开关可能要过门、可能锁着、可能没填好，
+     * 必须走 XinfaSaver.setMode 把结果告诉用户，不能走这里悄悄失败（#41 复查）。
+     */
     public static void setOn(Context c, Item it, boolean on) {
-        if (XinfaBlocks.isBlockXinfa(it.id)) {
-            com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(c, it.id);
-            if (sp != null) {
-                try {
-                    XinfaBlocks.saveSpec(c, it.id, sp.with("mode", on
-                            ? com.ti.tasktimer.engine.block.XinfaSpec.MODE_LIVE
-                            : com.ti.tasktimer.engine.block.XinfaSpec.MODE_OFF), "user_switch");
-                } catch (com.ti.tasktimer.engine.block.SpecException ignored) {
-                    // with 只改一个字段，不会坏
-                }
-            }
-            return;
-        }
+        if (XinfaBlocks.isBlockXinfa(it.id)) throw new IllegalArgumentException("use XinfaSaver: " + it.id);
         prefs(c).edit().putBoolean("on_" + it.id, on).apply();
     }
 
+    /** 三条旧心法的保存；积木心法走编辑器（XinfaSaver.save），理由同上。 */
     public static void save(Context c, Item it, String body, String trigger, boolean lock) {
-        if (XinfaBlocks.isBlockXinfa(it.id)) {
-            // 正文进 specs（弹窗和提示词都引用 {body}，改一处全跟着变，11.6）；触发由积木定，不存这里的文字
-            com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(c, it.id);
-            if (sp != null && body != null && !body.equals(sp.body())) {
-                try {
-                    XinfaBlocks.saveSpec(c, it.id, sp.with("body", body), "user_body");
-                } catch (com.ti.tasktimer.engine.block.SpecException ignored) {
-                    // with 只改一个字段，不会坏
-                }
-            }
-            // 旧存储照写一份正文与锁开关备着（锁开关对晚间收束不显示，原来存的值保留不动，11.2）
-            prefs(c).edit().putString("body_" + it.id, body).putBoolean("lock_" + it.id, lock).apply();
-            return;
-        }
+        if (XinfaBlocks.isBlockXinfa(it.id)) throw new IllegalArgumentException("use XinfaSaver: " + it.id);
         prefs(c).edit()
             .putString("body_" + it.id, body)
             .putString("trigger_" + it.id, trigger)
