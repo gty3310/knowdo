@@ -105,6 +105,17 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
 
     /** EngineModules.install 调：每次新建引擎（含进程被杀后被闹钟唤醒）都会来一次。 */
     public static void attach(Context app, Engine e) {
+        // 回读「接着跑」时说出目标的名字（#47 复查）；按库里现在的版本取
+        SpecReadback.setTargetNames(id -> {
+            try {
+                String json = e.blockStore().spec(id);
+                if (json == null) return null;
+                XinfaSpec t = XinfaSpec.parse(json);
+                return t.name().isEmpty() ? Xinfa.nameOf(app, id) : t.name();
+            } catch (Exception ex) {
+                return null;
+            }
+        });
         XinfaBlocks x = new XinfaBlocks(app.getApplicationContext(), e);
         instance = x;
         e.addEventListener(x);
@@ -1416,6 +1427,8 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                     if (shadow) return would(run, step);
                     if (Engine.inCall(app)) return Result.no("in_call"); // 通话中不响（11.16）
                     if (!ScreenOffPolicy.forNow(app, false).sound) return Result.no("screen_off_quiet");
+                    // 自带的渐强闹铃（暂停叫回等）正在响：不去打断它（AlarmRing.start 会先停掉正在响的，#47 复查）
+                    if (AlarmRing.isRinging()) return Result.no("already_ringing");
                     AlarmRing.start(app, Param.asInt(d.value(step, "sec")) * 1000L);
                     markActed(run.xinfa);
                     return Result.ok();
@@ -1510,8 +1523,18 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         com.ti.tasktimer.engine.block.SpecChain.Problem bad =
                 com.ti.tasktimer.engine.block.SpecChain.atRun(path, run.xinfa, target);
         if (bad != null) return Result.no(bad == com.ti.tasktimer.engine.block.SpecChain.Problem.LOOP ? "loop" : "too_deep");
+        // 同一次运行里同一条目标只接一次：写了几块接同一条，也不连着开几次（#47 复查）
+        JSONArray done = run.trigger.optJSONArray("_chained");
+        for (int i = 0; done != null && i < done.length(); i++) {
+            if (target.equals(done.optString(i))) return Result.no("already_chained");
+        }
         final XinfaSpec next = activeSpec(target);
         if (next == null) return Result.no("target_off");
+        if (done == null) {
+            done = new JSONArray();
+            run.trigger.put("_chained", done);
+        }
+        done.put(target);
         if (shadow) return would(run, step);
         JSONArray np = new JSONArray();
         for (String x : path) np.put(x);

@@ -21,6 +21,13 @@ public final class SpecReadback {
     private static final Pattern OPTIONAL = Pattern.compile("\\[([^\\[\\]]*)\\]");
     private static final String INDENT = "   ";
 
+    /** 给心法 id 回它的名字（「接着跑」回读用）；没有就回 null。App 启动时由 XinfaBlocks 装上，单测里不装。 */
+    private static volatile SpecDiff.Lookup targetNames;
+
+    public static void setTargetNames(SpecDiff.Lookup names) {
+        targetNames = names;
+    }
+
     private final BlockRegistry registry;
     private final boolean en;
 
@@ -107,6 +114,7 @@ public final class SpecReadback {
         if (d == null) {
             return en ? "(needs a newer app: " + s.block() + ")" : "（这块积木需要更新软件：" + s.block() + "）";
         }
+        if (FlowBlocks.CHAIN.equals(d.id)) return chain(s, d);
         String tpl = d.say(en);
         // 先处理 [ ... ] 可省略片段：里面有一个占位是空的，整段省掉
         Matcher om = OPTIONAL.matcher(tpl);
@@ -118,6 +126,16 @@ public final class SpecReadback {
         }
         om.appendTail(b);
         return fill(b.toString(), s, d);
+    }
+
+    /** 「接着跑「晚间收束」」：说出目标的名字；还没选、找不到了也明说（#47 复查）。 */
+    private String chain(SpecStep s, BlockDef d) {
+        String id = String.valueOf(d.value(s, "target")).trim();
+        if (id.isEmpty()) return en ? "Then run another rule (not picked yet)" : "接着跑另一条心法（还没选）";
+        SpecDiff.Lookup names = targetNames;
+        String name = names == null ? id : names.spec(id);
+        if (name == null) return en ? "Then run another rule (it's gone)" : "接着跑另一条心法（那一条找不到了）";
+        return en ? "Then run \"" + name + "\"" : "接着跑「" + name + "」";
     }
 
     private String fill(String tpl, SpecStep s, BlockDef d) {

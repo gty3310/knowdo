@@ -120,4 +120,27 @@ public class DoBlocksTest {
         assertNotNull(REG.get("write.var").param("value").check(100001));
         assertNull(REG.get("write.var").param("value").check(-5));
     }
+
+    /** 回读说出目标的名字；还没选、找不到了也明说（#47 复查）。 */
+    @Test public void chainReadbackNamesTheTarget() throws Exception {
+        SpecReadback rb = new SpecReadback(REG, false);
+        XinfaSpec s = XinfaSpec.parse(spec("a", "b", "live"));
+        SpecStep st = SpecScope.find(s, "s2");
+        try {
+            SpecReadback.setTargetNames(id -> "b".equals(id) ? "晚间收束" : null);
+            assertEquals("接着跑「晚间收束」", rb.step(st));
+            assertTrue(rb.text(s).contains("接着跑「晚间收束」"));
+            assertEquals("接着跑另一条心法（那一条找不到了）",
+                    rb.step(SpecScope.find(XinfaSpec.parse(spec("a", "zz", "live")), "s2")));
+            assertEquals("接着跑另一条心法（还没选）",
+                    rb.step(SpecScope.find(XinfaSpec.parse(spec("a", "", "live")), "s2")));
+        } finally {
+            SpecReadback.setTargetNames(null);
+        }
+        assertEquals("接着跑「b」", rb.step(st)); // 没装名字时退回 id
+    }
+
+    @Test public void internalNamesCannotBeWritten() {
+        assertNotNull(REG.get("write.var").param("name").check("_acted_at"));
+    }
 }
