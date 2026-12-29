@@ -848,6 +848,10 @@ public final class Strings {
     }
     public static String xinfaRevWhy(String why) { return s("换下来是因为：" + why, "Replaced because: " + why); }
     public static String xinfaRevSame() { return s("和现在一样", "Same as now"); }
+    public static String xinfaRevHidden() {
+        return s("改的是卡片上的字、给 AI 的要求或正文后半段，上面这几行看不出来",
+                "The difference is in card text, the AI instructions or later in the text, not in the lines above");
+    }
     public static String xinfaRevNow(String line) { return s("现在：" + line, "Now: " + line); }
     public static String xinfaRevBack(String line) { return s("退回后：" + line, "After: " + line); }
     public static String xinfaRevert() { return s("退回到这一版", "Roll back to this"); }

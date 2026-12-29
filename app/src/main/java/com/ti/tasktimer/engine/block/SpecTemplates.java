@@ -64,8 +64,8 @@ public final class SpecTemplates {
                 "白天用普通软件连着 20 分钟，问自己一句这件事重要吗",
                 "After 20 minutes in an ordinary app, ask yourself whether it matters"));
         a.add(new Template(TASK_WRAP, "任务到点收尾", "Wrap up when time is up",
-                "任务到点时弹一张卡，记下做到哪、下一步做什么",
-                "When a task's time is up, a card to note where you got to and what's next"));
+                "任务到点时弹一张卡，停一停想想做到哪、下一步做什么",
+                "When a task's time is up, a card to pause and think where you got to and what's next"));
         a.add(new Template(WEEKLY, "每周回顾", "Weekly review",
                 "每周日晚上和 AI 聊聊这一周",
                 "On Sunday evening, a chat with AI about the week"));
@@ -122,6 +122,8 @@ public final class SpecTemplates {
                     break;
                 case NIGHT:
                     o = BuiltinSpecs.template(BuiltinSpecs.NIGHT, body != null ? body : "今天做完的放下，没做完的记下，到点就睡。");
+                    // 换了 id 也要带上晚间收束那几句写死的话（只商量、不锁软件）
+                    o.put(BuiltinSpecs.FIELD_CHAT_GUARD, BuiltinSpecs.CHAT_GUARD_NIGHT);
                     break;
                 case LONG_SCROLL:
                     o = longScroll(body);
@@ -171,9 +173,9 @@ public final class SpecTemplates {
         return o;
     }
 
-    /** 任务到点 → 一张卡：记下做到哪、下一步做什么。 */
+    /** 任务到点 → 一张卡：停一停想想做到哪、下一步做什么（卡上没有输入框，所以不叫人写）。 */
     private static JSONObject taskWrap(String body) throws JSONException {
-        JSONObject o = head(body, "到点就收尾：做到哪、下一步是什么，写下来再走。");
+        JSONObject o = head(body, "到点了，先停一停：做到哪了，下一步是什么，想清楚再走。");
         o.put("triggers", new JSONArray().put(step("t1", "trigger.task_due")
                 .put("p", new JSONObject().put("scope", "any"))));
         o.put("steps", new JSONArray().put(step("s1", "ui.card")

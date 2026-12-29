@@ -26,6 +26,12 @@ public final class BuiltinSpecs {
     /** 用户在旧界面改过的触发文字，原样显示，不参与执行（11.4）。 */
     public static final String FIELD_TRIGGER_NOTE = "trigger_note";
     public static final String DRIVEN_BY_PATROL = "bg_patrol";
+    /**
+     * 写死提示词里要不要带晚间收束那几句（只商量、不锁软件、到点睡觉开着时别问几点睡）。
+     * 自带的晚间收束靠 id 认；从模板拷出来的换了 id，就靠这个字段，值为 CHAT_GUARD_NIGHT。
+     */
+    public static final String FIELD_CHAT_GUARD = "chat_guard";
+    public static final String CHAT_GUARD_NIGHT = "night";
 
     /** 课前自勉日历标题关键词的默认值（待用户确认日历里怎么写）。 */
     public static final String PRECLASS_TITLE = "张老师";
@@ -135,11 +141,21 @@ public final class BuiltinSpecs {
      * bedtimeNote 是「到点睡觉」开着时要告诉 AI 的话（11.2），没开传 null。
      */
     public static String fixedChatPrompt(String xinfaId, int rounds, String bedtimeNote) {
+        return fixedChatPrompt(NIGHT.equals(xinfaId), rounds, bedtimeNote);
+    }
+
+    /** 同上，按整条心法认：自带的晚间收束，或带着 chat_guard=night 的（从晚间收束模板拷出来的）。 */
+    public static String fixedChatPrompt(XinfaSpec s, int rounds, String bedtimeNote) {
+        return fixedChatPrompt(NIGHT.equals(s.id()) || CHAT_GUARD_NIGHT.equals(s.field(FIELD_CHAT_GUARD)),
+                rounds, bedtimeNote);
+    }
+
+    private static String fixedChatPrompt(boolean night, int rounds, String bedtimeNote) {
         StringBuilder b = new StringBuilder();
         b.append("你是知行 KnowDo 里的 AI 伙伴，按上面这条心法的意思跟他聊。")
                 .append("每次只说一到三句，口语，温和而坚定。")
                 .append("最多 ").append(rounds).append(" 个来回，最后一个来回要给一句结论。");
-        if (NIGHT.equals(xinfaId)) {
+        if (night) {
             b.append("这次聊天只商量，不会锁软件，也改不了睡觉时间；不许说「我会帮你锁」这类话。");
             if (bedtimeNote != null && !bedtimeNote.isEmpty()) {
                 b.append(bedtimeNote).append("所以这次不要问他几点睡，只商量睡前要做完什么。");

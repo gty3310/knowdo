@@ -83,6 +83,49 @@ public final class SpecHistory {
         return out;
     }
 
+    /**
+     * 退回到 old 会不会真改东西：比存着的内容（id、开关、rev 换成现在的，键按字母排），不比回读。
+     * 回读里看不出提示词、卡片正文和按钮、正文 40 字以后，只比回读会说「和现在一样」、不给退回。
+     */
+    public static boolean sameContent(XinfaSpec now, XinfaSpec old) throws SpecException {
+        try {
+            return canon(new JSONObject(revertJson(old, now))).equals(canon(new JSONObject(now.toJson())));
+        } catch (JSONException e) {
+            throw new SpecException(e.getMessage());
+        }
+    }
+
+    /** JSON 的规范写法：对象的键排好序，数组照原顺序，数字按值写。 */
+    static String canon(Object v) throws JSONException {
+        if (v instanceof JSONObject) {
+            JSONObject o = (JSONObject) v;
+            List<String> keys = new ArrayList<>();
+            for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) keys.add(it.next());
+            java.util.Collections.sort(keys);
+            StringBuilder b = new StringBuilder("{");
+            for (String k : keys) {
+                if (b.length() > 1) b.append(',');
+                b.append(JSONObject.quote(k)).append(':').append(canon(o.get(k)));
+            }
+            return b.append('}').toString();
+        }
+        if (v instanceof org.json.JSONArray) {
+            org.json.JSONArray a = (org.json.JSONArray) v;
+            StringBuilder b = new StringBuilder("[");
+            for (int i = 0; i < a.length(); i++) {
+                if (i > 0) b.append(',');
+                b.append(canon(a.get(i)));
+            }
+            return b.append(']').toString();
+        }
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            return d == Math.rint(d) && !Double.isInfinite(d) ? String.valueOf((long) d) : String.valueOf(d);
+        }
+        if (v instanceof String) return JSONObject.quote((String) v);
+        return String.valueOf(v);
+    }
+
     /** 两版有没有差别（只看比较的那几行）。 */
     public static boolean differs(List<Line> d) {
         for (Line l : d) if (l.kind != Kind.SAME) return true;

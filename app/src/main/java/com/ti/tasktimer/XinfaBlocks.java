@@ -980,7 +980,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         if (d.hasPrompt()) {
             String user = step.prompt() != null ? step.prompt() : d.prompt;
             card.put("prompt", TextVars.render(Program.fillRefs(user, r.outputs()), vars));
-            card.put("fixed", BuiltinSpecs.fixedChatPrompt(r.xinfa, SpecScope.chatRounds(d, step), bedtimeNote()));
+            card.put("fixed", BuiltinSpecs.fixedChatPrompt(s, SpecScope.chatRounds(d, step), bedtimeNote()));
         }
         String intentId = "xb:" + r.runId + ":" + step.id();
         if ("ui.ai_line".equals(d.id)) {
@@ -1090,7 +1090,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 if (d.hasPrompt()) {
                     String user = ins.step.prompt() != null ? ins.step.prompt() : d.prompt;
                     card.put("prompt", TextVars.render(Program.fillRefs(user, sample), vars));
-                    card.put("fixed", BuiltinSpecs.fixedChatPrompt(draft.id(), SpecScope.chatRounds(d, ins.step),
+                    card.put("fixed", BuiltinSpecs.fixedChatPrompt(draft, SpecScope.chatRounds(d, ins.step),
                             bedtimeNote()));
                 }
             } else if (d.id.startsWith("write.") || d.id.startsWith("phone.") || d.id.startsWith("act.")

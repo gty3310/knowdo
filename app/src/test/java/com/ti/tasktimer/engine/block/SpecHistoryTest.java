@@ -68,4 +68,31 @@ public class SpecHistoryTest {
         assertEquals("改过", SpecHistory.why("something_new", false));
         assertEquals("改过", SpecHistory.why(null, false));
     }
+
+    /** 回读里看不出的改动（提示词、卡片上的字、正文 40 字以后）也算差别，要能退回。 */
+    @Test public void sameContentSeesWhatReadbackHides() throws Exception {
+        XinfaSpec now = night("新的", "22:00", XinfaSpec.MODE_LIVE, 9);
+        JSONObject o = new JSONObject(now.toJson());
+        o.getJSONArray("steps").getJSONObject(0).put("prompt", "换一种说法");
+        XinfaSpec promptOnly = XinfaSpec.parse(o.toString());
+        assertFalse(SpecHistory.differs(SpecHistory.diff(rb, now, promptOnly, false)));
+        assertFalse(SpecHistory.sameContent(now, promptOnly));
+
+        o = new JSONObject(now.toJson());
+        o.getJSONArray("steps").getJSONObject(0).getJSONObject("t").put("skip", "不聊了");
+        assertFalse(SpecHistory.sameContent(now, XinfaSpec.parse(o.toString())));
+
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 50; i++) b.append('字');
+        XinfaSpec longNow = night(b + "甲", "22:00", XinfaSpec.MODE_LIVE, 9);
+        XinfaSpec longOld = night(b + "乙", "22:00", XinfaSpec.MODE_OFF, 3);
+        assertFalse(SpecHistory.differs(SpecHistory.diff(rb, longNow, longOld, false)));
+        assertFalse(SpecHistory.sameContent(longNow, longOld));
+
+        // 只差开关、rev：一样；键的顺序、3 和 3.0 不算差别
+        assertTrue(SpecHistory.sameContent(now, night("新的", "22:00", XinfaSpec.MODE_OFF, 2)));
+        JSONObject a = new JSONObject().put("x", 3).put("y", new JSONObject().put("b", 1).put("a", "s"));
+        JSONObject c = new JSONObject().put("y", new JSONObject().put("a", "s").put("b", 1.0)).put("x", 3.0);
+        assertEquals(SpecHistory.canon(a), SpecHistory.canon(c));
+    }
 }

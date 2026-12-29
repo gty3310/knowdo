@@ -85,4 +85,26 @@ public class SpecTemplatesTest {
         assertNull(SpecTemplates.byKey("nope"));
         assertNotNull(SpecTemplates.byKey(SpecTemplates.TASK_WRAP));
     }
+
+    /** 晚间收束拷出来换了 id，写死的那几句（只商量、不锁软件、别问几点睡）照样带着。 */
+    @Test public void nightCopyKeepsTheNightGuard() throws Exception {
+        XinfaSpec copy = XinfaSpec.parse(SpecTemplates.make(SpecTemplates.NIGHT, "u7", "晚间收束", null));
+        String note = "「到点睡觉」开着，22:30 会另外问他几点睡。";
+        String p = BuiltinSpecs.fixedChatPrompt(copy, 3, note);
+        assertEquals(BuiltinSpecs.fixedChatPrompt(BuiltinSpecs.NIGHT, 3, note), p);
+        assertTrue(p.contains("不会锁软件"));
+        assertTrue(p.contains("不要问他几点睡"));
+        // 再复制一份也还带着；别的模板不带
+        XinfaSpec again = XinfaSpec.parse(BuiltinSpecs.copyOf(copy, "u8", "副本"));
+        assertTrue(BuiltinSpecs.fixedChatPrompt(again, 3, null).contains("不会锁软件"));
+        XinfaSpec other = XinfaSpec.parse(SpecTemplates.make(SpecTemplates.LONG_SCROLL, "u6", "x", null));
+        assertFalse(BuiltinSpecs.fixedChatPrompt(other, 3, null).contains("不会锁软件"));
+    }
+
+    /** 任务到点收尾那张卡没有输入框，文字不能叫人写。 */
+    @Test public void taskWrapDoesNotAskToWrite() throws Exception {
+        XinfaSpec s = XinfaSpec.parse(SpecTemplates.make(SpecTemplates.TASK_WRAP, "u5", "x", null));
+        assertFalse(s.body().contains("写"));
+        assertFalse(SpecTemplates.byKey(SpecTemplates.TASK_WRAP).desc(false).contains("记下"));
+    }
 }

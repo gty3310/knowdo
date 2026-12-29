@@ -771,19 +771,23 @@ public class XinfaEditActivity extends Activity implements XinfaStepPage.Host {
             c.addView(ui.tv(Strings.xinfaRevTitle(rev, f.format(new java.util.Date(at))), 15, Ui.text(this)));
             c.addView(ui.note(Strings.xinfaRevWhy(SpecHistory.why(r[3], Strings.en()))));
             List<SpecHistory.Line> d;
+            boolean same;
             try {
                 d = SpecHistory.diff(rb, now, old, Strings.en());
+                // 有没有差别按存着的内容判，回读只用来说差在哪：提示词、卡片上的字在回读里看不出
+                same = SpecHistory.sameContent(now, old);
             } catch (SpecException e) {
                 Log.w(TAG, "rev diff failed: " + id, e);
                 continue;
             }
-            if (!SpecHistory.differs(d)) {
+            if (same) {
                 c.addView(ui.note(Strings.xinfaRevSame()));
             } else {
                 for (SpecHistory.Line l : d) {
                     if (l.kind == SpecHistory.Kind.REMOVED) c.addView(ui.tv(Strings.xinfaRevNow(l.text), 13, Ui.sub(this)));
                     else if (l.kind == SpecHistory.Kind.ADDED) c.addView(ui.tv(Strings.xinfaRevBack(l.text), 13, Ui.text(this)));
                 }
+                if (!SpecHistory.differs(d)) c.addView(ui.note(Strings.xinfaRevHidden()));
                 c.addView(ui.button(Strings.xinfaRevert(), v -> confirmRevert(old, rev)));
             }
             col.addView(c);
