@@ -34,11 +34,15 @@ final class TesterModeSync {
         return o != null && o.has("on") ? o : null;
     }
 
-    /** set_at 新者胜；一边为空取另一边；一样新取本机。 */
+    /**
+     * set_at 新者胜；一边为空取另一边；一样新取云端。
+     * 一样新不能取本机：升级前改过开关的手机没有时间（都是 0），两台不一样时各自守着自己的、
+     * 每次同步都回写，永远停不下来。取云端就是先写上去的那台胜出，别的跟着走。
+     */
     static JSONObject merge(JSONObject local, JSONObject remote) {
         if (local == null) return remote;
         if (remote == null) return local;
-        return remote.optLong("set_at", 0) > local.optLong("set_at", 0) ? remote : local;
+        return remote.optLong("set_at", 0) >= local.optLong("set_at", 0) ? remote : local;
     }
 
     static boolean sameAs(JSONObject a, JSONObject b) {
