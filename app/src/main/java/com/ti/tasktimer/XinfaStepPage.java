@@ -142,6 +142,10 @@ final class XinfaStepPage {
         final String label = en ? p.en : p.zh;
         final Object v = d.value(step, p.name);
         final String shown = p.display(v, en);
+        if (FlowBlocks.CHAIN.equals(d.id) && "target".equals(p.name)) {
+            chainTarget(col, label, String.valueOf(v));
+            return;
+        }
         switch (p.type) {
             case INT:
             case MINUTES:
@@ -195,6 +199,31 @@ final class XinfaStepPage {
                 break;
             }
         }
+    }
+
+    /** 「接着跑另一条心法」选哪一条：列出别的心法的名字，不让用户填 id（4e）。 */
+    private void chainTarget(LinearLayout col, final String label, String cur) {
+        final List<XinfaSpec> others = new ArrayList<>();
+        for (String b : new String[] {com.ti.tasktimer.engine.block.BuiltinSpecs.PRECLASS,
+                com.ti.tasktimer.engine.block.BuiltinSpecs.NIGHT}) {
+            XinfaSpec x = XinfaBlocks.spec(ui.a, b);
+            if (x != null) others.add(x);
+        }
+        for (XinfaSpec x : XinfaBlocks.userSpecs(ui.a)) if (!x.id().equals(spec.id())) others.add(x);
+        if (others.isEmpty()) {
+            col.addView(ui.note(Strings.xinfaChainNone()));
+            return;
+        }
+        final String[] names = new String[others.size()];
+        int sel = -1;
+        for (int i = 0; i < names.length; i++) {
+            XinfaSpec x = others.get(i);
+            names[i] = x.name().isEmpty() ? Xinfa.nameOf(ui.a, x.id()) : x.name();
+            if (x.id().equals(cur)) sel = i;
+        }
+        final int now = sel;
+        ui.valueRow(col, label, sel < 0 ? Strings.xinfaChainPick() : names[sel],
+                x -> ui.pick(label, names, now, i -> set("target", others.get(i).id())));
     }
 
     private void askDays(String label, String value, final String name) {

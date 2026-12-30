@@ -990,6 +990,10 @@ public final class Strings {
     public static String xinfaCondAdd() { return s("再加一个条件", "Add a condition"); }
     public static String xinfaCondRemove() { return s("去掉这个条件", "Remove this condition"); }
     public static String xinfaRunNow() { return s("现在跑一次", "Run now"); }
+    /** 心法新建的任务，说明里写上是哪条心法建的（11.16）。 */
+    public static String xinfaTaskMadeBy(String name) { return s("由心法「" + name + "」建的", "Created by the rule \"" + name + "\""); }
+    public static String xinfaChainPick() { return s("选一条心法", "Pick a rule"); }
+    public static String xinfaChainNone() { return s("还没有别的心法可以接", "No other rule to run yet"); }
     public static String xinfaRanNow() { return s("跑起来了", "Started"); }
     public static String xinfaCondWhich() { return s("哪个结果", "Which result"); }
     public static String xinfaCondIs() { return s("是不是", "Is it"); }
@@ -1032,6 +1036,8 @@ public final class Strings {
                 return s("这一块没填好", "This block isn't ready");
             case "UNTRUSTED_DRIVES_ACTION": return s("AI 或外面来的内容不能直接决定锁、放行这类动作", "AI or outside content can't directly drive locking or releasing");
             case "CHAT_NOT_A_GATE": return s("放行之前要先审理由，聊完不算", "Releasing needs a reviewed reason; chatting isn't enough");
+            case "CHAIN_LOOP": return s("「接着跑」绕回来了，或者接得太多层（最多 3 层）",
+                    "\"Run another rule\" loops back or goes more than 3 deep");
             case "NEEDS_UPDATE":
             case "UNKNOWN_BLOCK":
             case "UNKNOWN_PARAM":

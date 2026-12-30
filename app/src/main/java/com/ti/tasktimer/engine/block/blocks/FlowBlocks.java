@@ -14,6 +14,9 @@ public final class FlowBlocks {
     /** 并且 / 或者（4d）：conds 里最多 MAX_CONDS 个条件，全成立或任一成立，产出 ok。 */
     public static final String LOGIC = "flow.logic";
     public static final int MAX_CONDS = 5;
+    /** 接着跑另一条心法（4e）：target＝那条心法的 id；最多接 MAX_CHAIN 层，不许绕圈。 */
+    public static final String CHAIN = "flow.chain";
+    public static final int MAX_CHAIN = 3;
 
     private FlowBlocks() {}
 
@@ -38,6 +41,12 @@ public final class FlowBlocks {
                 .output(com.ti.tasktimer.engine.block.Output.bool("ok", "成立", "holds"))
                 .since(186)
                 .stage("B4").build());
+        r.add(BlockDef.action(CHAIN, BlockDef.Category.FLOW)
+                .name("接着跑另一条心法", "Run another rule")
+                .say("接着跑另一条心法", "Then run another rule")
+                .param(Param.text("target", "哪一条", "Which rule", "", 0, 40))
+                .rule((s, d) -> String.valueOf(d.value(s, "target")).trim().isEmpty() ? "target empty" : null)
+                .since(186).stage("B4").build());
         r.add(BlockDef.flow("flow.cooldown")
                 .name("冷却时间", "Cooldown")
                 .say("{minutes} 内只出手一次", "At most once per {minutes}")

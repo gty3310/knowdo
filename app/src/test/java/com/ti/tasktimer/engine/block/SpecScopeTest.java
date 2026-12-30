@@ -81,6 +81,8 @@ public class SpecScopeTest {
                         default: w.put("value", ""); break;
                     }
                     e.setWhen(id, w);
+                } else if ("flow.chain".equals(d.id)) {
+                    e.setParam(id, "target", "u2");
                 } else if ("flow.logic".equals(d.id)) {
                     org.json.JSONArray cs = new org.json.JSONArray();
                     for (int c = 0, n = 1 + rnd.nextInt(3); c < n; c++) {
