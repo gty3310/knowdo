@@ -158,6 +158,13 @@ public final class FocusGuard {
                 if (now >= graceUntil) {
                     clearGrace(c);
                     p.edit().putLong("cooldown_until", now + 8_000L).apply();
+                    // 心法积木「宽限到期」旁听（XINFA 11.16）：软件名单那一路的宽限
+                    try {
+                        com.ti.tasktimer.engine.Engine.event(c, com.ti.tasktimer.engine.EngineEvents.GRACE_END, null,
+                                new org.json.JSONObject().put("acted", true));
+                    } catch (org.json.JSONException ignored) {
+                        // put 不会失败
+                    }
                     applyListEnforcement(c, fg, task);
                 }
                 return; // 宽限内不重复弹窗

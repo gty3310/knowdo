@@ -770,6 +770,28 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         } else if (EngineEvents.APP_SWITCH.equals(type)) {
             appOpened(pkg, data == null ? null : data.optString("from", null));
             probeAllWindows();
+        } else if (EngineEvents.WECHAT_FEED.equals(type)) {
+            final String kind = data == null ? "" : data.optString("kind", "");
+            fireEvent("trigger.wechat_feed", data, t -> {
+                Object want = registry.get(t.block()).value(t, "kind");
+                return "any".equals(want) || kind.equals(want);
+            });
+        } else if (EngineEvents.NEW_VIDEO.equals(type)) {
+            fireEvent("trigger.new_video", data, t -> true);
+        } else if (EngineEvents.TASK_EXTEND.equals(type)) {
+            fireEvent("trigger.task_extend", data, t -> true);
+        } else if (EngineEvents.TASK_SWITCH.equals(type)) {
+            fireEvent("trigger.task_switch", data, t -> true);
+            probeAllWindows();
+        } else if (EngineEvents.PAUSE_OVER.equals(type)) {
+            fireEvent("trigger.pause_over", data, t -> true);
+        } else if (EngineEvents.IDLE.equals(type)) {
+            idleFor(data);
+        } else if (EngineEvents.DRIFT.equals(type)) {
+            fireEvent("trigger.drift", data, t -> true);
+        } else if (EngineEvents.GRACE_END.equals(type)) {
+            final boolean acted = data != null && data.optBoolean("acted", false);
+            fireEvent("trigger.grace_end", data, t -> acted || !"stayed".equals(registry.get(t.block()).value(t, "acted")));
         } else if (EngineEvents.CALENDAR_SYNC.equals(type)) {
             // 日程到了或改了：日历类触发重排（事件晚到但没开课就补弹，11.1）
             for (XinfaSpec s : active()) {
@@ -799,6 +821,49 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
     }
 
     // ---------------- 4d 的事件触发 ----------------
+
+    /** 旁听原功能发的事件（11.16）：触发类型对得上、match 认可的每条心法开一次。只在心跳线程上调。 */
+    private void fireEvent(String block, JSONObject data, java.util.function.Predicate<SpecStep> match) {
+        for (XinfaSpec s : active()) {
+            if (s.hasDrivenBy()) continue;
+            for (SpecStep t : s.triggers()) {
+                if (!block.equals(t.block())) continue;
+                try {
+                    if (!match.test(t)) continue;
+                    JSONObject d = new JSONObject().put("trigger", t.id());
+                    String task = data == null ? null : data.optString("task", null);
+                    if (task != null) d.put("task", task);
+                    tryStart(s, t, d);
+                } catch (Exception e) {
+                    fail(block, e);
+                }
+            }
+        }
+    }
+
+    /** 「手上没任务」：空档提醒每轮到点报一次空了多久；够了就开，同一段空档只开一次。 */
+    private void idleFor(JSONObject data) {
+        if (data == null) return;
+        long minutes = data.optLong("minutes", 0);
+        long anchor = data.optLong("anchor", 0);
+        if (anchor <= 0) return;
+        SharedPreferences p = app.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+        for (XinfaSpec s : active()) {
+            if (s.hasDrivenBy()) continue;
+            for (SpecStep t : s.triggers()) {
+                if (!"trigger.idle".equals(t.block())) continue;
+                if (minutes < Param.asInt(registry.get(t.block()).value(t, "minutes"))) continue;
+                String k = "idle:" + key(s, t);
+                if (p.getLong(k, 0) == anchor) continue;
+                p.edit().putLong(k, anchor).apply();
+                try {
+                    tryStart(s, t, new JSONObject().put("trigger", t.id()).put("idle", minutes));
+                } catch (Exception e) {
+                    fail("idle", e);
+                }
+            }
+        }
+    }
 
     /** 离开这一类软件不到这么久又回来，不算新的一次（11.16）。 */
     static final long APP_REOPEN_MS = 60_000L;
@@ -1296,6 +1361,149 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         return v;
     }
 
+    // ---------------- 4d 读数据（只读，11.16） ----------------
+
+    private DayAccount.Result dayAccount() {
+        TaskStore st = new TaskStore(app);
+        st.load();
+        return DayAccount.compute(app, st, Rollover.logicalToday(app));
+    }
+
+    /** 读数据类积木的产出。读不到的那一项就不放，「有记录」写否；读不到和读到 0 是两回事。 */
+    private JSONObject readData(SpecStep step, BlockDef d) throws Exception {
+        JSONObject out = new JSONObject();
+        String today = Rollover.logicalToday(app);
+        String date = d.param("day") != null && "yesterday".equals(d.value(step, "day")) ? dayBefore(today) : today;
+        // 习惯页和日记页按日历日记（DayUtil.today），读也按它，免得凌晨读到前一天的
+        String calToday = DayUtil.today();
+        String calDate = date.equals(today) ? calToday : dayBefore(calToday);
+        switch (d.id) {
+            case "data.habit": {
+                JSONObject root = HabitData.load(app);
+                HabitData.Habit h = habitNamed(root, String.valueOf(d.value(step, "habit")));
+                Long v = h == null ? null : HabitData.logValue(root, calDate, h.id);
+                out.put("has", v != null);
+                if (v != null) {
+                    out.put("value", v);
+                    Integer rate = ZhixingCalc.habitDayRate(root, h, calDate);
+                    out.put("done", rate != null && rate >= 100);
+                }
+                break;
+            }
+            case "data.tasks": {
+                DayAccount.Result r = dayAccount();
+                out.put("has", r.mustRemainRawMin > 0 || r.dueCount > 0);
+                out.put("must_min", r.mustRemainRawMin).put("due", r.dueCount).put("free", r.freeMin);
+                out.put("running", TimerState.isRunning(app));
+                break;
+            }
+            case "data.diary": {
+                String t = HabitData.diary(HabitData.load(app), calDate);
+                boolean has = t != null && !t.trim().isEmpty();
+                out.put("has", has);
+                if (has) {
+                    out.put("chars", t.codePointCount(0, t.length()));
+                    out.put("text", t.length() > DIARY_MAX ? t.substring(0, DIARY_MAX) : t);
+                }
+                break;
+            }
+            case "data.score": {
+                ScoreDaily.Row row;
+                if (date.equals(today)) {
+                    TaskStore st = new TaskStore(app);
+                    st.load();
+                    boolean has = ZhixingCalc.hasDataInWindow(app, HabitData.load(app),
+                            new ArrayList<>(st.tasks), today, today);
+                    row = has ? ScoreDaily.liveToday(app) : null;
+                } else {
+                    row = ScoreDaily.snapshot(app).get(date);
+                }
+                out.put("has", row != null);
+                if (row != null) out.put("value", row.zhixing).put("drift", row.drift);
+                break;
+            }
+            case "data.usage": {
+                long win = Param.asInt(d.value(step, "window")) * 60_000L;
+                final Object want = d.value(step, "class");
+                boolean has = ActivityStream.sampledMs(app, win) > 0;
+                out.put("has", has);
+                if (has) {
+                    long ms = ActivityStream.sampledMsWhere(app, win, pkg -> want.equals(AppClass.of(app, pkg)));
+                    out.put("minutes", ms / 60_000L);
+                }
+                break;
+            }
+            case "data.sleep": {
+                JSONObject day = HealthStore.daySummary(HealthStore.load(app), date);
+                boolean has = day != null && day.has("totalMin");
+                out.put("has", has);
+                if (has) {
+                    out.put("minutes", day.optInt("totalMin", 0));
+                    if (day.has("lateMin")) out.put("late", day.optInt("lateMin", 0));
+                }
+                break;
+            }
+            case "data.steps": {
+                JSONObject day = HealthStore.daySummary(HealthStore.load(app), date);
+                boolean has = day != null && day.has("steps") && day.optInt("steps", -1) >= 0;
+                out.put("has", has);
+                if (has) out.put("steps", day.optInt("steps", 0));
+                if (day != null && day.has("kcal") && day.optInt("kcal", -1) >= 0) out.put("kcal", day.optInt("kcal", 0));
+                break;
+            }
+            case "data.heart": {
+                JSONObject root = HealthStore.load(app);
+                JSONObject day = HealthStore.daySummary(root, date);
+                Integer hrv = HealthStore.hrv(root, date);
+                boolean rhr = day != null && day.has("rhr") && day.optInt("rhr", -1) > 0;
+                out.put("has", rhr || hrv != null);
+                if (rhr) out.put("rhr", day.optInt("rhr", 0));
+                if (hrv != null) out.put("hrv", hrv);
+                break;
+            }
+            case "data.calendar": {
+                long now = System.currentTimeMillis();
+                String calDay = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(now));
+                List<CalendarMatch.Hit> left = CalendarMatch.remaining(SyncManager.latestGcal(app), calDay,
+                        Schedule.minuteOfDay(now, tz()), (String) d.value(step, "title"));
+                out.put("has", left != null && !left.isEmpty());
+                if (left != null) {
+                    out.put("count", left.size());
+                    if (!left.isEmpty()) {
+                        CalendarMatch.Hit h = left.get(0);
+                        String title = h.title.length() > 60 ? h.title.substring(0, 60) : h.title;
+                        out.put("next", title)
+                                .put("next_at", String.format(Locale.US, "%02d:%02d", h.startMin / 60, h.startMin % 60));
+                    }
+                }
+                break;
+            }
+            default:
+                break;
+        }
+        return out;
+    }
+
+    /** 日记最多读这么多字，免得一条心法把几千字塞进文字和给 AI 的输入。 */
+    private static final int DIARY_MAX = 2000;
+
+    /** 按名字找习惯：先找名字一样的，没有再找名字里含这几个字的（只有一个时才算）。 */
+    private static HabitData.Habit habitNamed(JSONObject root, String name) {
+        String want = name == null ? "" : name.trim();
+        if (want.isEmpty()) return null;
+        HabitData.Habit part = null;
+        int parts = 0;
+        for (HabitData.Habit h : HabitData.habits(root)) {
+            String n = h.name == null ? "" : h.name.trim();
+            if (n.equals(want)) return h;
+            if (n.contains(want)) {
+                part = h;
+                parts++;
+            }
+        }
+        return parts == 1 ? part : null;
+    }
+
     // ---------------- 执行每块积木 ----------------
 
     private final class Exec implements BlockRunner.Executor {
@@ -1386,6 +1594,32 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                     }
                     return Result.ok(out); // 没有记录也照常往下走：「有记录」是否，由后面的「如果」分路
                 }
+                case "data.habit":
+                case "data.tasks":
+                case "data.diary":
+                case "data.score":
+                case "data.usage":
+                case "data.sleep":
+                case "data.steps":
+                case "data.heart":
+                case "data.calendar":
+                    // 读数据只读不写；读不到就是「有记录」为否，照常往下走（11.16：没数据不当 0）
+                    return Result.ok(readData(step, d));
+                case "cond.day_short": {
+                    DayAccount.Result r = dayAccount();
+                    JSONObject out = new JSONObject().put("free", r.freeMin);
+                    return r.over() ? Result.ok(out) : Result.no("day_fits", out);
+                }
+                case "cond.just_looking": {
+                    if (!WechatVideoWatch.watching(app)) return Result.no("one_video_off");
+                    int n = WechatVideoWatch.justLookStreak();
+                    if (n < 0) return Result.no("not_in_channels");
+                    JSONObject out = new JSONObject().put("n", n);
+                    return n >= Param.asInt(d.value(step, "count")) ? Result.ok(out) : Result.no("few_just_looks", out);
+                }
+                case "cond.shared_video":
+                    if (!WechatVideoWatch.watching(app)) return Result.no("one_video_off");
+                    return WechatVideoWatch.sharedVideo() ? Result.ok() : Result.no("not_shared");
                 case "flow.cooldown":
                     return System.currentTimeMillis() - lastActed(run.xinfa)
                             < Param.asInt(d.value(step, "minutes")) * 60_000L

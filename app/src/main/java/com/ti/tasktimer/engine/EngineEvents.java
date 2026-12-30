@@ -33,4 +33,22 @@ public final class EngineEvents {
     public static final String HOW_MIRROR = "mirror";
     /** 心法弹窗被收起（用户处理完或失效）。xinfa＝哪条心法，data.intent。 */
     public static final String INTENT_CLOSED = "intent_closed";
+
+    // ---- 心法积木 4d 旁听的事件（XINFA 11.16）：在原功能出手的同一处发，原功能照旧；都只在本机发 ----
+    /** 从别处进到微信视频号或文章页。pkg＝微信，data.kind＝finder / article。 */
+    public static final String WECHAT_FEED = "wechat_feed";
+    /** 视频号里换到下一个视频。pkg＝微信。不带标题。 */
+    public static final String NEW_VIDEO = "new_video";
+    /** 用户点了给任务加时（还没过加时那几问）。data.task。 */
+    public static final String TASK_EXTEND = "task_extend";
+    /** 一个任务正计时时开始了另一个。data.task＝新任务，data.from＝原来的。 */
+    public static final String TASK_SWITCH = "task_switch";
+    /** 暂停到点了，人还没回来。data.task。 */
+    public static final String PAUSE_OVER = "pause_over";
+    /** 空档提醒到点（手上没任务）。data.minutes＝空了多久，data.anchor＝这一段空档从几时算。 */
+    public static final String IDLE = "idle";
+    /** 被判分神（记进分神记录的那一条，不含备注）。data.task，data.category。 */
+    public static final String DRIFT = "drift";
+    /** 分神宽限到期。data.acted＝这时还在那个软件上、被处理了。 */
+    public static final String GRACE_END = "grace_end";
 }

@@ -61,6 +61,8 @@ public final class ExtendFlow {
                              final InputHook inputHook) {
         container.removeAllViews();
         final String tid = TimerState.taskId(c);
+        // 心法积木「要给任务加时」旁听（XINFA 11.16）：只说点了加时，拦不住加时，后面照常问
+        com.ti.tasktimer.engine.Engine.taskEvent(c, com.ti.tasktimer.engine.EngineEvents.TASK_EXTEND, tid, "tap");
         final TaskItem task = tid == null || tid.isEmpty() ? null : new TaskStore(c).byId(tid);
         final String tier = TimerState.runTier(c);
         final boolean open = EndTier.OPEN.equals(tier);

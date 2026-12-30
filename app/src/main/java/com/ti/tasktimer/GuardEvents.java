@@ -102,6 +102,12 @@ public final class GuardEvents {
             if (leniency != null) e.put("leniency", leniency.intValue());
             arr.put(e);
             saveArray(c, trim(arr));
+            // 心法积木「被判分神」旁听（XINFA 11.16）：记进去的那一条才算，备注不算；不带标题和细节
+            if (!note) {
+                com.ti.tasktimer.engine.Engine.event(c, com.ti.tasktimer.engine.EngineEvents.DRIFT, null,
+                        new JSONObject().put("task", task == null ? "" : task.id)
+                                .put("category", category == null ? "" : category));
+            }
         } catch (Exception ignored) { }
         return now;
     }

@@ -928,6 +928,8 @@ public final class Strings {
             case "notification": return s("通知", "Notifications");
             case "calendar": return s("日历同步", "Calendar sync");
             case "float_window": return s("悬浮小窗（设置里打开）", "the floating window (in Settings)");
+            case "one_video": return s("「一次只看一个」（要先开无障碍）", "\"One video at a time\" (needs Accessibility)");
+            case "idle_nag": return s("空档催促（设置里「守卫」组，不能是温和档）", "idle nudges (Settings, Guard group, not Gentle)");
             default: return p;
         }
     }

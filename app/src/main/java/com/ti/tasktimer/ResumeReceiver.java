@@ -26,6 +26,9 @@ public class ResumeReceiver extends BroadcastReceiver {
         }
         long dueAt = TimerState.remindAt(c); // 清零前先记下到期时刻（空档起算点，v1.19.0）
         TimerState.clearRemind(c); // 一次性
+        // 心法积木「暂停到点没回来」旁听（XINFA 11.16）：静音和普通暂停都算，原来的叫回照旧
+        com.ti.tasktimer.engine.Engine.taskEvent(c, com.ti.tasktimer.engine.EngineEvents.PAUSE_OVER,
+                TimerState.pausedTaskId(c), "due");
         // 静音暂停（v1.11.0）：不弹全屏、不震动、不出声——只亮屏＋通知，之后每 5 分钟重复
         if (TimerState.pauseSilent(c)) {
             SilentResume.onDue(c);

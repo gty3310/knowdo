@@ -506,6 +506,15 @@ public class TimerService extends Service {
                 TimerState.logEvent(this, "开始计时：" + TimerState.taskTitle(this) + "（" + total + " 秒）");
             }
             com.ti.tasktimer.engine.Engine.taskEvent(this, com.ti.tasktimer.engine.EngineEvents.TASK_START, sid, deducted ? "deduct" : "start");
+            if (prevRunningId != null && !prevRunningId.isEmpty() && !prevRunningId.equals(sid)) {
+                // 心法积木「切换任务」旁听（XINFA 11.16）：本机从一个在跑的任务直接开始另一个
+                try {
+                    com.ti.tasktimer.engine.Engine.event(this, com.ti.tasktimer.engine.EngineEvents.TASK_SWITCH, null,
+                            new org.json.JSONObject().put("task", sid == null ? "" : sid).put("from", prevRunningId));
+                } catch (org.json.JSONException ignored) {
+                    // put 不会失败
+                }
+            }
             SbTimerSync.onLocalTimerChanged(this);
             // 排超提醒（v1.93.0）：从另一个在跑任务直接切换过来、且今天已排超时，
             // 切换办妥后弹安排今日任务页（同任务重开、首次开始都不触发）

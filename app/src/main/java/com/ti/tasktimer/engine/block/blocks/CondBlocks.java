@@ -79,6 +79,26 @@ public final class CondBlocks {
                 .say("正在通话", "On a call")
                 .output(Output.bool("ok", "成立", "holds"))
                 .since(186).stage("B4").build());
+        r.add(BlockDef.check("cond.day_short")
+                .name("今天剩的时间不够", "Not enough time left today")
+                .say("今天剩的时间排不下必做的", "Today's must-dos no longer fit")
+                .output(Output.bool("ok", "成立", "holds"))
+                .output(Output.number("free", "还空多少分钟（不够是负数）", "free minutes (negative when short)"))
+                .since(186).stage("B4").build());
+        r.add(BlockDef.check("cond.just_looking")
+                .name("连续几次只是想看看", "\"Just looking\" in a row")
+                .say("视频号里连续 {count} 次选「只是想看看」", "Picked \"just looking\" {count} times in a row in Channels")
+                .param(Param.integer("count", "次数", "Times", 3, 1, 20))
+                .output(Output.bool("ok", "成立", "holds"))
+                .output(Output.number("n", "连续几次", "times in a row"))
+                .permission("one_video")
+                .since(186).stage("B4").build());
+        r.add(BlockDef.check("cond.shared_video")
+                .name("朋友发来的视频", "A video a friend sent")
+                .say("在看朋友从聊天里发来的那个视频", "Watching the video a friend sent in a chat")
+                .output(Output.bool("ok", "成立", "holds"))
+                .permission("one_video")
+                .since(186).stage("B4").build());
         r.add(BlockDef.check("cond.in_class")
                 .name("正在上课", "In a class")
                 .say("正在日程里[（标题含「{title}」）]", "During a calendar event[ titled \"{title}\"]")
