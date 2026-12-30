@@ -311,7 +311,7 @@ public class XinfaMarketActivity extends Activity {
         final String id = o.optString("id");
         col.addView(title(o.optString("name"), 24));
         col.addView(tv(Strings.marketBy(o.optString("nickname")) + "　" + Strings.marketTakes(o.optInt("takes"))
-                + "\n" + tagLine(XinfaMarket.tags(o)), 13, Ui.sub(this)));
+                + "\n" + tagLine(XinfaMarket.tags(o)) + updated(o), 13, Ui.sub(this)));
         col.addView(tv(o.optString("body"), 17, Ui.text(this)));
         final XinfaSpec spec = parse(o.optString("spec"));
         final BlockRegistry reg = BlockRegistry.standard();
@@ -327,6 +327,12 @@ public class XinfaMarketActivity extends Activity {
                 return null;
             }, x -> toast(Strings.marketReported()), this::toast)));
         }
+    }
+
+    /** 作者改过内容的话人数照旧，所以详情页写明最后一次改是哪天。 */
+    private static String updated(JSONObject o) {
+        String at = o.optString("updated_at");
+        return at.length() < 10 ? "" : " · " + Strings.marketUpdated(at.substring(0, 10));
     }
 
     private static XinfaSpec parse(String json) {

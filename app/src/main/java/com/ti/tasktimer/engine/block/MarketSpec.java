@@ -46,6 +46,9 @@ public final class MarketSpec {
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
     private static final Pattern PHONE = Pattern.compile("\\+?\\d[\\d \\-]{5,}\\d");
 
+    /** 看不见的字符（控制、零宽、改书写方向）：昵称里不许有，免得冒充别人。 */
+    private static final Pattern HIDDEN_CHARS = Pattern.compile("[\\p{Cc}\\p{Cf}]");
+
     private MarketSpec() { }
 
     public static String tagName(String key, boolean en) {
@@ -91,7 +94,8 @@ public final class MarketSpec {
             out.put("body", spec.body());
             out.put("triggers", steps(src.optJSONArray("triggers"), reg));
             out.put("steps", steps(src.optJSONArray("steps"), reg));
-            if (src.has("limits")) out.put("limits", src.get("limits"));
+            JSONObject limits = only(src.optJSONObject("limits"), "cooldown_min", "max_per_day");
+            if (limits != null) out.put("limits", limits);
             if (src.has("lock_while")) out.put("lock_while", src.get("lock_while"));
             return out.toString();
         } catch (JSONException e) {
@@ -106,8 +110,16 @@ public final class MarketSpec {
             JSONObject s = in.getJSONObject(i);
             BlockDef d = reg.get(s.optString("b", ""));
             JSONObject o = new JSONObject();
-            for (String k : new String[] {"id", "b", "when", "conds", "prompt"}) {
+            for (String k : new String[] {"id", "b", "prompt"}) {
                 if (s.has(k)) o.put(k, s.get(k));
+            }
+            JSONObject when = only(s.optJSONObject("when"), "ref", "op", "value");
+            if (when != null) o.put("when", when);
+            JSONArray conds = s.optJSONArray("conds");
+            if (conds != null) {
+                JSONArray kept = new JSONArray();
+                for (int j = 0; j < conds.length(); j++) kept.put(only(conds.getJSONObject(j), "ref", "op", "value"));
+                o.put("conds", kept);
             }
             // 旋钮和文字只带这块积木认识的
             JSONObject p = s.optJSONObject("p");
@@ -126,6 +138,13 @@ public final class MarketSpec {
             if (s.has("else")) o.put("else", steps(s.optJSONArray("else"), reg));
             out.put(o);
         }
+        return out;
+    }
+
+    private static JSONObject only(JSONObject in, String... keys) throws JSONException {
+        if (in == null) return null;
+        JSONObject out = new JSONObject();
+        for (String k : keys) if (in.has(k)) out.put(k, in.get(k));
         return out;
     }
 
@@ -178,6 +197,18 @@ public final class MarketSpec {
             if (d.effect == BlockDef.Effect.WRITE) c.changes.add(d.name(en));
             if (d.permission != null) c.permissions.add(d.permission);
         }
+        // 文字和提示词里的 {task}、{app} 不用读数据积木也能拿到，一样要列出来
+        List<String> texts = writtenTexts(spec, reg);
+        for (SpecStep s : all) {
+            BlockDef d = reg.get(s.block());
+            if (d != null && d.hasPrompt() && s.prompt() == null) texts.add(d.prompt);
+        }
+        for (String t : texts) {
+            for (String n : TextVars.names(t)) {
+                if (n.equals("task")) c.reads.add(en ? "current task name" : "正在做的任务名");
+                if (n.equals("app")) c.reads.add(en ? "current app name" : "正在用的软件名");
+            }
+        }
         return c;
     }
 
@@ -223,6 +254,7 @@ public final class MarketSpec {
         if (nick == null) return false;
         String n = nick.trim();
         int len = n.codePointCount(0, n.length());
+        if (HIDDEN_CHARS.matcher(n).find()) return false;
         return len >= 1 && len <= MAX_NICKNAME && n.indexOf('@') < 0 && !n.matches(".*\\d{6,}.*");
     }
 }

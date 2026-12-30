@@ -728,6 +728,8 @@ public final class Strings {
     public static String marketSortNew() { return s("最新", "Newest"); }
     public static String marketBy(String who) { return s("作者 " + who, "By " + who); }
     public static String marketTakes(int n) { return s(n + " 人拿过", n + " took it"); }
+    public static String marketUpdated(String day) { return s("更新于 " + day, "Updated " + day); }
+    public static String marketNickTaken() { return s("这个昵称有人用了", "That nickname is taken"); }
     public static String marketLocks() { return s("会锁手机", "Can lock the phone"); }
     public static String marketEmpty() { return s("没有找到", "Nothing found"); }
     public static String marketMore() { return s("加载更多", "Load more"); }
@@ -740,7 +742,7 @@ public final class Strings {
     public static String marketGone() { return s("这条已经撤下了", "This one is no longer published"); }
     public static String marketHow() { return s("它会怎么做", "What it does"); }
     public static String marketCan() { return s("它能对你的手机做什么", "What it can do on your phone"); }
-    public static String marketCanLock() { return s("全屏盖住或锁住软件，电话和紧急呼叫照常能用", "Covers or locks apps full screen; calls and emergency calls still work"); }
+    public static String marketCanLock() { return s("全屏盖住或锁住软件，锁住期间改不了也关不掉（只能走紧急退出），电话和紧急呼叫照常能用", "Covers or locks apps full screen; it can't be switched off while locked except through the emergency exit; calls still work"); }
     public static String marketCanRead(String what) { return s("读你的：" + what, "Reads: " + what); }
     public static String marketCanChange(String what) { return s("改你的东西：" + what, "Changes: " + what); }
     public static String marketCanAi() { return s("会把内容发给 AI", "Sends content to the AI"); }

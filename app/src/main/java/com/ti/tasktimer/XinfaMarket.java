@@ -86,6 +86,7 @@ final class XinfaMarket {
             String m = String.valueOf(x.getMessage());
             if (x.status == 404 || m.contains("PGRST202")) return Strings.marketNotOpen();
             if (m.contains("too_many")) return Strings.marketTooMany();
+            if (m.contains("nickname_taken")) return Strings.marketNickTaken();
             if (m.contains("bad_nickname")) return Strings.marketBadNick();
             if (m.contains("has_net")) return Strings.marketRefuseNet();
         }

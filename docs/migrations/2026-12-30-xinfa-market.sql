@@ -77,9 +77,10 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 create or replace function public.xinfa_market_get(p_id uuid)
-returns table (id uuid, nickname text, name text, body text, tags text[], takes int, spec text, mine boolean)
+returns table (id uuid, nickname text, name text, body text, tags text[], takes int, spec text, mine boolean,
+               updated_at timestamptz)
 language sql stable security definer set search_path = '' as $$
-  select m.id, m.nickname, m.name, m.body, m.tags, m.takes, m.spec, m.owner = auth.uid()
+  select m.id, m.nickname, m.name, m.body, m.tags, m.takes, m.spec, m.owner = auth.uid(), m.updated_at
     from public.xinfa_market m
    where auth.uid() is not null and m.id = p_id and m.deleted_at is null and not m.hidden
 $$;
@@ -105,8 +106,18 @@ declare
   out_id uuid;
 begin
   if me is null then raise exception 'not_logged_in'; end if;
-  if char_length(nick) not between 1 and 16 or nick ~ '@' or nick ~ '[0-9]{6,}' then
+  if char_length(nick) not between 1 and 16 or nick ~ '@' or nick ~ '[0-9]{6,}'
+     or nick ~ '[\u0001-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF]' then
     raise exception 'bad_nickname';
+  end if;
+  -- 昵称不许和别人的一样（不分大小写），免得冒充
+  perform pg_advisory_xact_lock(hashtextextended('nick:' || lower(nick), 0));
+  if exists (select 1 from public.xinfa_market m where m.owner <> me and lower(m.nickname) = lower(nick)) then
+    raise exception 'nickname_taken';
+  end if;
+  -- 有被下架内容的人不能换个编号重新发
+  if exists (select 1 from public.xinfa_market m where m.owner = me and m.hidden) then
+    raise exception 'blocked';
   end if;
   if p_spec is null or octet_length(p_spec) > 32768 then raise exception 'too_big'; end if;
   j := p_spec::jsonb;
@@ -126,6 +137,10 @@ begin
        where m.owner = me and m.deleted_at is null and m.source_id <> p_source_id) >= 30 then
     raise exception 'too_many';
   end if;
+  -- 连撤下的一起最多 100 行，免得反复发、撤把库撑大
+  if (select count(*) from public.xinfa_market m where m.owner = me and m.source_id <> p_source_id) >= 100 then
+    raise exception 'too_many';
+  end if;
   insert into public.xinfa_market as m (owner, source_id, nickname, name, body, spec, tags)
   values (me, p_source_id, nick, btrim(coalesce(j ->> 'name', '')), coalesce(j ->> 'body', ''), p_spec, p_tags)
   on conflict (owner, source_id) do update
@@ -141,7 +156,7 @@ $$;
 create or replace function public.xinfa_market_unpublish(p_source_id text)
 returns void
 language sql security definer set search_path = '' as $$
-  update public.xinfa_market set deleted_at = now(), updated_at = now()
+  update public.xinfa_market set deleted_at = now(), updated_at = now(), body = '', spec = '{}'
    where owner = auth.uid() and source_id = p_source_id and deleted_at is null
 $$;
 
