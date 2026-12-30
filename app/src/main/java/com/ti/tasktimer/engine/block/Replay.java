@@ -467,6 +467,10 @@ public final class Replay {
                             ? Result.no("cooldown") : Result.ok();
                 case "flow.wait":
                     return Result.waitUntil(now + Param.asInt(d.value(step, "minutes")) * 60_000L);
+                case "flow.trend":
+                case "flow.week_compare":
+                    report.guessed.add(d.id); // 只读心法自己的数字：不知道那时是多少
+                    return Result.ok();
                 case "act.breathe":
                 case "act.hold":
                     act(d.id);

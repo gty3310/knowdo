@@ -27,6 +27,7 @@ import com.ti.tasktimer.engine.block.SpecScope;
 import com.ti.tasktimer.engine.block.SpecStep;
 import com.ti.tasktimer.engine.block.SpecValidator;
 import com.ti.tasktimer.engine.block.TextVars;
+import com.ti.tasktimer.engine.block.VarStats;
 import com.ti.tasktimer.engine.block.XinfaSpec;
 
 import org.json.JSONArray;
@@ -527,6 +528,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         long at;
         JSONObject data = new JSONObject().put("trigger", t.id());
         switch (t.block()) {
+            case "trigger.streak": // 和每天几点一样排，到点再看连续了几天
             case "trigger.daily": {
                 at = Schedule.nextDaily((String) d.value(t, "at"), now, tz());
                 // 系统闹钟把进程拉起来时，引擎重装、重排会落在「下一天」：刚过点没跑过的先补上
@@ -715,7 +717,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 }
             } else if ("trigger.window".equals(t.block())) {
                 probeWindow(s, t, true);
-            } else {
+            } else if (!"trigger.streak".equals(t.block()) || streakReached(registry.get(t.block()), t)) {
                 tryStart(s, t, data);
             }
         } catch (Throwable e) {
@@ -845,6 +847,65 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 }
             }
         }
+    }
+
+    /** 从昨天往前 n 天，每天最后记下的值；没记的是 null。 */
+    private List<Double> dailyValues(String xinfa, String name, int n) {
+        List<Double> out = new ArrayList<>();
+        String day = Rollover.logicalToday(app);
+        for (int i = 0; i < n; i++) {
+            day = dayBefore(day);
+            out.add(store.varOnDay(xinfa, name, day));
+        }
+        return out;
+    }
+
+    /** 同一条心法因为「数字变了」两次出手至少隔这么久：两条心法来回改同一个数字时，免得停不下来。 */
+    static final long VAR_FIRE_GAP_MS = 60_000L;
+    private final Map<String, Long> varFiredAt = new HashMap<>();
+
+    /** 积木改数字走这里：记下，再看别的心法有没有在等这个数字过线。只在心跳线程上调。 */
+    private void setVar(String writer, String name, double value) {
+        Double prev = store.hasVar(writer, name) ? store.var(writer, name, 0) : null;
+        store.putVar(writer, name, value, Rollover.logicalToday(app));
+        for (XinfaSpec s : active()) {
+            if (s.hasDrivenBy() || s.id().equals(writer)) continue; // 自己改的不叫醒自己
+            for (SpecStep t : s.triggers()) {
+                if (!"trigger.var_changed".equals(t.block())) continue;
+                BlockDef d = registry.get(t.block());
+                if (!name.equals(String.valueOf(d.value(t, "name")).trim())) continue;
+                if (!VarStats.crossed(prev, value, Param.asInt(d.value(t, "value")),
+                        !"down".equals(d.value(t, "how")))) continue;
+                Long last = varFiredAt.get(key(s, t));
+                long now = System.currentTimeMillis();
+                if (last != null && now - last < VAR_FIRE_GAP_MS) continue;
+                varFiredAt.put(key(s, t), now);
+                final String id = s.id();
+                final String tid = t.id();
+                // 等写数字的这次运行走完再开，免得在它中间插进另一次运行
+                engine.post("xblocks_var", () -> {
+                    XinfaSpec next = activeSpec(id);
+                    if (next == null) return;
+                    try {
+                        tryStart(next, tid, new JSONObject().put("trigger", tid));
+                    } catch (Exception e) {
+                        fail("var_changed", e);
+                    }
+                });
+            }
+        }
+    }
+
+    /** 「连续几天」：到点看昨天往前是不是正好连续这么多天达标。习惯记录按日历日记，只读。 */
+    private boolean streakReached(BlockDef d, SpecStep t) {
+        JSONObject root = HabitData.load(app);
+        HabitData.Habit h = habitNamed(root, String.valueOf(d.value(t, "habit")));
+        if (h == null) return false;
+        return VarStats.exactStreak(ago -> {
+            String day = DayUtil.addDays(DayUtil.today(), -ago);
+            Integer rate = ZhixingCalc.habitDayRate(root, h, day);
+            return HabitData.logValue(root, day, h.id) != null && rate != null && rate >= 100;
+        }, Param.asInt(d.value(t, "days")));
     }
 
     /** 「手上没任务」：空档提醒每轮到点报一次空了多久；够了就开，同一段空档只开一次。 */
@@ -1948,11 +2009,28 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                     return Result.waitUntil(System.currentTimeMillis()
                             + Param.asInt(d.value(step, "minutes")) * 60_000L);
                 // ---- 写数据 ----
+                case "flow.trend": {
+                    double[] r = VarStats.trend(dailyValues(run.xinfa,
+                            String.valueOf(d.value(step, "name")).trim(), Param.asInt(d.value(step, "days"))));
+                    JSONObject out = new JSONObject().put("has", r != null);
+                    if (r != null) out.put("avg", r[0]).put("change", r[1]);
+                    return Result.ok(out);
+                }
+                case "flow.week_compare": {
+                    double[] r = VarStats.weekCompare(dailyValues(run.xinfa,
+                            String.valueOf(d.value(step, "name")).trim(), 14));
+                    JSONObject out = new JSONObject().put("has", r != null);
+                    if (r != null) {
+                        out.put("this_week", r[0]).put("last_week", r[1])
+                                .put("diff", Math.round((r[0] - r[1]) * 10) / 10.0);
+                    }
+                    return Result.ok(out);
+                }
                 case "write.count": {
                     if (shadow) return Result.ok();
                     String name = String.valueOf(d.value(step, "name")).trim();
                     double v = store.var(run.xinfa, name, 0) + Param.asInt(d.value(step, "add"));
-                    store.putVar(run.xinfa, name, v, Rollover.logicalToday(app));
+                    setVar(run.xinfa, name, v);
                     return Result.ok(new JSONObject().put("value", v));
                 }
                 case "write.ledger":
@@ -1965,7 +2043,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                     if (shadow) return Result.ok();
                     String name = String.valueOf(d.value(step, "name")).trim();
                     double v = Param.asInt(d.value(step, "value"));
-                    store.putVar(run.xinfa, name, v, Rollover.logicalToday(app));
+                    setVar(run.xinfa, name, v);
                     return Result.ok(new JSONObject().put("value", v));
                 }
                 // ---- 任务（4e） ----

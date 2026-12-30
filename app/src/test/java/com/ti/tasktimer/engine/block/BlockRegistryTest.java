@@ -12,7 +12,7 @@ public class BlockRegistryTest {
     /** B2 首批 25 块，加上从 B4 提前的「正在计时做事」（设计 11.3）。 */
     @Test public void standardHasTheFirstBatch() {
         BlockRegistry r = BlockRegistry.standard();
-        assertEquals(82, r.size());
+        assertEquals(86, r.size());
         String[] ids = {
                 "trigger.daily", "trigger.window", "trigger.every", "trigger.calendar", "trigger.task_due",
                 "cond.using_class", "cond.lasted", "cond.timer_running", "cond.when", "cond.focus_ratio", "cond.drift_count",
@@ -48,7 +48,7 @@ public class BlockRegistryTest {
             assertTrue(d.id, seen.add(d.id));
             assertFalse(d.id, d.nameZh.isEmpty());
             assertFalse(d.id, d.nameEn.isEmpty());
-            assertTrue(d.id, "B2".equals(d.stage) || "B3".equals(d.stage) || "B4".equals(d.stage));
+            assertTrue(d.id, d.stage.matches("B[2-7]"));
             for (Param p : d.params()) {
                 // 默认值本身必须合格
                 assertNull(d.id + "." + p.name, p.check(p.def));
