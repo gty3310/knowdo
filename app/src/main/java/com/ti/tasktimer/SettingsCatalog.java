@@ -136,6 +136,7 @@ final class SettingsCatalog {
             {"whats_new", "更新日志弹过没有"},
             {"wiki_cache", "缓存"},
             {"xinfa_blocks", "心法积木，由心法同步管"},
+            {"xinfa_cloud", "心法云同步的本机记录"},
             {"xinfa_drafts", "没存的心法草稿"},
             {"xinfa_lock", "进行中的锁定"},
             {"zhi_cache", "缓存"},
