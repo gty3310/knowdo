@@ -29,6 +29,8 @@ public class KnowDoApp extends Application {
         // 面包屑起点；测试者模式关着时记录侧全程空操作
         CrashReporter.install(this);
         CrashReporter.crumb("app_start");
+        // 设置一改就记时间，跨手机按时间新的胜（见 SettingsSync）
+        SettingsSync.watch(this);
         // 完成状态亲手切换 → 该任务聊天场未读清零（v2.13.1，用户亲定）：
         // 钩子挂在 TaskItem.markDone/markUndone 唯一变更点上，全部完成
         // 入口自动生效；清零走 ChatStore.markSeen 唯一写点，列表行、

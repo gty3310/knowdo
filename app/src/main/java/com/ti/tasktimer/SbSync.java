@@ -433,6 +433,18 @@ public final class SbSync {
         // 该列；v1.98.1 起该列改作崩溃上报落点，由 CrashReporter 在 doSync 里
         // 只写不读（已移出拉取清单）。
 
+        // 设置跟账号走：必须在下面各列合并之前，先把别的手机改过的新值落到本机（见 SettingsSync）
+        JSONObject updColumn = urow == null || urow.isNull("update_prefs")
+                ? null : urow.optJSONObject("update_prefs");
+        JSONObject syncedSettings = null;
+        if (hasUpd) {
+            try {
+                syncedSettings = SettingsSync.merge(c, uid, updColumn);
+            } catch (Exception e) {
+                android.util.Log.w("SbSync", "settings sync failed", e);
+            }
+        }
+
         if (urow != null) {
             JSONObject sch = urow.isNull("schedule") ? null : urow.optJSONObject("schedule");
             if (sch != null) SyncManager.cacheSchedule(c, sch);
@@ -493,9 +505,9 @@ public final class SbSync {
                 // 本机有值且与云端不同→回写本机值。两种情况都只动 aspiration 一个键。
                 String remoteAsp = Aspiration.fromCloudRow(urow);
                 String localAsp = Aspiration.get(c);
-                if (localAsp.isEmpty() && !remoteAsp.isEmpty()) {
+                if (!Aspiration.hasLocal(c) && !remoteAsp.isEmpty()) {
                     Aspiration.setLocal(c, remoteAsp);
-                } else if (!localAsp.isEmpty() && !localAsp.equals(remoteAsp)) {
+                } else if (Aspiration.hasLocal(c) && !localAsp.equals(remoteAsp)) {
                     write.put("aspiration", localAsp);
                     needWrite = true;
                 }
@@ -813,6 +825,10 @@ public final class SbSync {
                 }
             }
         }
+        if (syncedSettings != null) {
+            SettingsSync.putInto(write, updColumn, syncedSettings);
+            needWrite = true;
+        }
         JSONObject pendingTimer = SbTimerSync.pendingJson(c);
         if (pendingTimer != null) {
             write.put("timer_state", pendingTimer);
@@ -980,6 +996,10 @@ public final class SbSync {
             if (!row.isNull("guard_events")) {
                 GuardEvents.merge(c, row.optJSONArray("guard_events"));
             }
+            // 设置跟账号走：先落别的手机改过的新值；回写留给全量同步
+            if (!row.isNull("update_prefs")) {
+                SettingsSync.merge(c, Supa.userId(c), row.optJSONObject("update_prefs"));
+            }
             // 用户纪律（v1.24.3）：推来时按 id 并集合并进本地（墓碑不复活），不在这里回写；
             // 列不存在时行里没有这个键，自然不碰
             if (!row.isNull("guard_rules")) {
@@ -998,7 +1018,7 @@ public final class SbSync {
             }
             // 立志：本机还没写过时才采用云端推来的值（与全量同步同一口径），不在这里回写
             String remoteAsp = Aspiration.fromCloudRow(row);
-            if (!remoteAsp.isEmpty() && Aspiration.get(c).isEmpty()) {
+            if (!remoteAsp.isEmpty() && !Aspiration.hasLocal(c)) {
                 Aspiration.setLocal(c, remoteAsp);
             }
             // 空档催促设置：本机从未存过时才采用云端推来的值（同口径），不在这里回写
