@@ -833,6 +833,46 @@ public final class Strings {
     public static String xinfaDeleteTitle(String n) { return s("删掉「" + n + "」？", "Delete \"" + n + "\"?"); }
     public static String xinfaDiscardTitle(String n) { return s("放弃「" + n + "」？还没存过，放弃就没了", "Discard \"" + n + "\"? It was never saved"); }
     public static String xinfaDeleted() { return s("删掉了", "Deleted"); }
+    // ---- 4c：拖动、历史、最近删除、模板（XINFA-BLOCKS 11.14） ----
+    public static String xinfaDragHint() { return s("长按一块可以拖到别处", "Long-press a block to drag it"); }
+    public static String xinfaCantDrop() { return s("放不到这里", "Can't go here"); }
+    public static String xinfaDropHere() { return s("放到这里", "Drop here"); }
+    public static String xinfaHistory() { return s("历史版本", "Earlier versions"); }
+    public static String xinfaHistoryNone() { return s("还没有以前的版本", "No earlier versions yet"); }
+    public static String xinfaHistoryNote(int keep) {
+        return s("每条留最近 " + keep + " 版。退回不改开着关着，会存成新的一版", "The last " + keep
+                + " versions are kept. Rolling back keeps the on/off state and saves as a new version");
+    }
+    public static String xinfaRevTitle(int rev, String until) {
+        return s("第 " + rev + " 版 · 用到 " + until, "Version " + rev + " · until " + until);
+    }
+    public static String xinfaRevWhy(String why) { return s("换下来是因为：" + why, "Replaced because: " + why); }
+    public static String xinfaRevSame() { return s("和现在一样", "Same as now"); }
+    public static String xinfaRevHidden() {
+        return s("改的是卡片上的字、给 AI 的要求或正文后半段，上面这几行看不出来",
+                "The difference is in card text, the AI instructions or later in the text, not in the lines above");
+    }
+    public static String xinfaRevNow(String line) { return s("现在：" + line, "Now: " + line); }
+    public static String xinfaRevBack(String line) { return s("退回后：" + line, "After: " + line); }
+    public static String xinfaRevert() { return s("退回到这一版", "Roll back to this"); }
+    public static String xinfaRevertTitle(int rev) { return s("退回到第 " + rev + " 版？", "Roll back to version " + rev + "?"); }
+    public static String xinfaRevertMsg(boolean dirty) {
+        return dirty ? s("还没存的改动会一起换掉。存的时候照样要校验，改松了要写理由",
+                "Unsaved changes will be replaced too. It is checked when saved, and loosening needs a reason")
+                : s("存的时候照样要校验，改松了要写理由", "It is checked when saved, and loosening needs a reason");
+    }
+    public static String xinfaRecentlyDeleted(int n) { return s("最近删除（" + n + "）", "Recently deleted (" + n + ")"); }
+    public static String xinfaRecentlyDeletedNote() {
+        return s("删掉的留 30 天，恢复出来是关着的", "Deleted rules are kept for 30 days and come back switched off");
+    }
+    public static String xinfaDeletedOn(String when, int daysLeft) {
+        return s("删于 " + when + "，还能恢复 " + daysLeft + " 天", "Deleted " + when + ", " + daysLeft + " days left");
+    }
+    public static String xinfaRestore() { return s("恢复", "Restore"); }
+    public static String xinfaRestoredOff() { return s("恢复了，现在关着", "Restored, switched off"); }
+    public static String xinfaNewBlank() { return s("空白", "Blank"); }
+    public static String xinfaNewFromTemplate() { return s("从模板开始", "Start from a template"); }
+    public static String xinfaPickTemplate() { return s("选一个模板", "Pick a template"); }
     public static String xinfaLimits() { return s("次数", "How often"); }
     public static String xinfaMaxPerDay() { return s("每天最多几次", "At most per day"); }
     public static String xinfaCooldownMin() { return s("两次之间至少隔", "Quiet time between"); }

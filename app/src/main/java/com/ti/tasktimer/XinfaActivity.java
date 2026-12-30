@@ -113,7 +113,7 @@ public class XinfaActivity extends Activity {
         addStrictRow();
         Button create = new Button(this);
         create.setText(Strings.xinfaNew());
-        create.setOnClickListener(v -> XinfaEditActivity.create(this));
+        create.setOnClickListener(v -> pickNew());
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         np.bottomMargin = dp(12);
@@ -155,6 +155,76 @@ public class XinfaActivity extends Activity {
         }
         for (com.ti.tasktimer.engine.block.XinfaSpec sp : XinfaBlocks.userSpecs(this)) addSpecCard(sp);
         for (XinfaDrafts.Draft d : XinfaDrafts.unsaved(this)) addUnsavedCard(d);
+        int deleted = XinfaBlocks.recentlyDeleted(this).size();
+        if (deleted > 0) col.addView(smallButton(Strings.xinfaRecentlyDeleted(deleted), v -> showDeleted()));
+    }
+
+    /** 新建心法：「空白」和「从模板开始」，不替用户选（11.14）。 */
+    private void pickNew() {
+        final java.util.List<com.ti.tasktimer.engine.block.SpecTemplates.Template> ts =
+                com.ti.tasktimer.engine.block.SpecTemplates.available(
+                        com.ti.tasktimer.engine.block.BlockRegistry.standard());
+        if (ts.isEmpty()) {
+            XinfaEditActivity.create(this);
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(Strings.xinfaNew())
+                .setItems(new String[] {Strings.xinfaNewBlank(), Strings.xinfaNewFromTemplate()}, (d, i) -> {
+                    if (i == 0) XinfaEditActivity.create(this);
+                    else pickTemplate(ts);
+                })
+                .show();
+    }
+
+    private void pickTemplate(final java.util.List<com.ti.tasktimer.engine.block.SpecTemplates.Template> ts) {
+        String[] items = new String[ts.size()];
+        for (int i = 0; i < ts.size(); i++) {
+            items[i] = ts.get(i).name(Strings.en()) + "\n" + ts.get(i).desc(Strings.en());
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(Strings.xinfaPickTemplate())
+                .setItems(items, (d, i) -> XinfaEditActivity.fromTemplate(this, ts.get(i).key))
+                .show();
+    }
+
+    /** 最近删除：留 30 天，恢复出来是关着的（11.14）。 */
+    private void showDeleted() {
+        onList = false;
+        col.removeAllViews();
+        TextView back = tv("‹ " + Strings.xinfaTitle(), 15, Ui.sub(this));
+        back.setPadding(0, 0, 0, dp(8));
+        back.setOnClickListener(v -> showList());
+        col.addView(back);
+        col.addView(serif(Strings.xinfaRecentlyDeleted(XinfaBlocks.recentlyDeleted(this).size()), 24, Ui.text(this), true));
+        TextView note = tv(Strings.xinfaRecentlyDeletedNote(), 13, Ui.sub(this));
+        note.setPadding(0, dp(6), 0, dp(12));
+        col.addView(note);
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat(
+                Strings.en() ? "MMM d" : "M月d日", java.util.Locale.getDefault());
+        long now = System.currentTimeMillis();
+        for (final String[] row : XinfaBlocks.recentlyDeleted(this)) {
+            String name = Strings.xinfaNewName();
+            try {
+                name = com.ti.tasktimer.engine.block.XinfaSpec.parse(row[1]).name();
+            } catch (com.ti.tasktimer.engine.block.SpecException e) {
+                android.util.Log.w("XinfaActivity", "deleted spec unreadable: " + row[0], e);
+            }
+            long at = Long.parseLong(row[2]);
+            int left = (int) Math.max(1, Math.ceil(
+                    (at + com.ti.tasktimer.engine.BlockStore.KEEP_DELETED_MS - now) / 86_400_000.0));
+            LinearLayout card = listCard();
+            card.addView(serif(name, 19, Ui.text(this), true));
+            card.addView(tv(Strings.xinfaDeletedOn(f.format(new java.util.Date(at)), left), 13, Ui.sub(this)));
+            card.addView(smallButton(Strings.xinfaRestore(), v -> {
+                String err = XinfaBlocks.restoreSpec(this, row[0]);
+                if (err == null) toast(Strings.xinfaRestoredOff());
+                else toast(Strings.xinfaSaveError(err, com.ti.tasktimer.engine.block.BlockRegistry.MAX_USER_SPECS));
+                if (XinfaBlocks.recentlyDeleted(this).isEmpty()) showList();
+                else showDeleted();
+            }));
+            col.addView(card);
+        }
     }
 
     private LinearLayout listCard() {
