@@ -78,6 +78,11 @@
             android:exported="false" />
 
         <activity
+            android:name=".XinfaMarketActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".XinfaEscapeActivity"
             android:exported="false" />
 
