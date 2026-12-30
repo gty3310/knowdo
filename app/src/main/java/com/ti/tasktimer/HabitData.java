@@ -137,6 +137,7 @@ public final class HabitData {
                 String s = TaskStore.readAll(new FileInputStream(f));
                 JSONObject o = new JSONObject(s);
                 ensureShape(o);
+                DocMerge.remember(o);
                 return o;
             }
         } catch (Exception ignored) { }
@@ -147,6 +148,7 @@ public final class HabitData {
     public static synchronized void save(Context c, JSONObject root) {
         try {
             ensureShape(root);
+            rebase(c, root);
             root.put("updatedAtMs", System.currentTimeMillis());
             FileOutputStream out = new FileOutputStream(file(c));
             out.write(root.toString().getBytes(StandardCharsets.UTF_8));
@@ -160,11 +162,19 @@ public final class HabitData {
     public static synchronized void saveQuiet(Context c, JSONObject root) {
         try {
             ensureShape(root);
+            rebase(c, root);
             FileOutputStream out = new FileOutputStream(file(c));
             out.write(root.toString().getBytes(StandardCharsets.UTF_8));
             out.close();
             prefs(c).edit().putBoolean("has_local", true).apply();
         } catch (Exception ignored) { }
+    }
+
+    /** 页面拿着旧的一份存回来时，别把同步刚合进来的盖掉（见 DocMerge）。 */
+    private static void rebase(Context c, JSONObject root) {
+        JSONObject file = load(c);
+        DocMerge.rebase(root, file, DocMerge.habitCounter(root, file));
+        DocMerge.remember(root);
     }
 
     /** 采用云端整份（本机从未存过时）；标记本机已有值，之后以合并纪律为准。不触发同步。 */

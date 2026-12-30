@@ -66,7 +66,9 @@ public final class HealthStore {
             File f = file(c);
             if (f.exists()) {
                 String s = TaskStore.readAll(new FileInputStream(f));
-                return new JSONObject(s);
+                JSONObject o = new JSONObject(s);
+                DocMerge.remember(o);
+                return o;
             }
         } catch (Exception ignored) { }
         return new JSONObject();
@@ -74,11 +76,15 @@ public final class HealthStore {
 
     /** 保存（写盘＋触发一次后台同步；未登录/列未就绪时同步层自己短路）。 */
     public static synchronized void save(Context c, JSONObject root) {
+        DocMerge.rebase(root, load(c), null);
+        DocMerge.remember(root);
         writeFile(c, root);
         requestSync(c);
     }
 
     public static synchronized void saveQuiet(Context c, JSONObject root) {
+        DocMerge.rebase(root, load(c), null);
+        DocMerge.remember(root);
         writeFile(c, root);
     }
 

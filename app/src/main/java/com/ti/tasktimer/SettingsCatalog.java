@@ -89,7 +89,6 @@ final class SettingsCatalog {
     static final String[][] LOCAL_STORES = {
             {"ai_reply_fill", "一次性待填文字"},
             {"activity_stream_state", "使用记录的处理进度"},
-            {"app_lists", "任务软件名单：用户 2026-11-14 定为只存本机（名单文件很大，曾占大部分流量）"},
             {"app_update", "这台手机的下载进度"},
             {"bg_patrol_state", "巡查节拍"},
             {"bedtime_lock", "今晚的锁定进度"},
@@ -145,7 +144,7 @@ final class SettingsCatalog {
 
     /** 走专用项（{@link SettingsSync}）或自己那一列同步的存储。 */
     static final String[] SYNCED_ELSEWHERE = {
-            "accountability", "act_doc_store", "aspiration", "day_avail", "diary_titles_store",
+            "accountability", "act_doc_store", "app_lists", "aspiration", "day_avail", "diary_titles_store",
             "end_prefs", "habit_display", "habit_store", "health_store", "idle_nag",
             "prompt_repop", "weekly_store",
     };

@@ -39,6 +39,10 @@ import java.util.Map;
  * 手改纪律：本地带 manual 的手改软件（按 manualPkgs 逐个）不被信箱送来的
  * 生成名单覆盖（ingestLocal）；整份手改（manual 且无 manualPkgs）整份保留。
  *
+ * 2026-12-30 起名单跟账号走（用户定，取代 11-14 的只存本机）：云端放在
+ * user_state.app_lists，只在名单变了时才拉/传（update_prefs.app_lists_at 作记号），
+ * 合并见 {@link AppListsMerge}。
+ *
  * 待生成状态只记在本类 prefs（pending 集）：请求写云成功才标记，名单到达即清。
  * 同一任务只请求一次（按 taskId；任务改名不重请）。
  */
@@ -75,6 +79,29 @@ public final class AppLists {
             out.write(all.toString().getBytes(StandardCharsets.UTF_8));
             out.close();
         } catch (Exception ignored) { }
+    }
+
+    /**
+     * 同步层用：把云端合并来的并进本机（本机读写之间不让别处插进来）。
+     * 返回并完的整份；本机多出来的任务照旧留着。
+     */
+    static synchronized JSONObject mergeFromCloud(Context c, JSONObject remote) {
+        JSONObject before = loadAll(c);
+        JSONObject local = loadAll(c);
+        java.util.Iterator<String> old = local.keys();
+        while (old.hasNext()) {
+            JSONObject e = local.optJSONObject(old.next());
+            if (e != null && !e.has("at")) SettingsMerge.put(e, "at", 1); // 手机上这份比云端 11-14 的旧副本新
+        }
+        JSONObject merged = AppListsMerge.merge(local, remote);
+        java.util.Iterator<String> it = merged.keys();
+        while (it.hasNext()) {
+            String id = it.next();
+            downgradeBlacks(merged.optJSONObject(id));
+            clearPending(c, id); // 别的手机已经生成好了，不用再等
+        }
+        if (!SettingsMerge.same(merged, before)) saveAll(c, merged);
+        return merged;
     }
 
     /** 某任务的名单条目；还没有（未生成/未请求）返回 null。 */
@@ -278,6 +305,7 @@ public final class AppLists {
                 in.put("manualPkgs", mp);
             }
             downgradeBlacks(in); // 手改盖回的存量 black 也一并按 grey 落地
+            in.put("at", System.currentTimeMillis());
             all.put(taskId, in);
             saveAll(c, all);
             return true;
@@ -336,7 +364,11 @@ public final class AppLists {
             for (int i = 0; i < mp.length(); i++) if (pkg.equals(mp.optString(i))) { has = true; break; }
             if (!has) mp.put(pkg);
             e.put("manual", true);
+            long now = System.currentTimeMillis();
+            a.put("at", now);
+            e.put("at", now);
             saveAll(c, all);
+            GuardRules.kickSync(c);
         } catch (Exception ignored) { }
     }
 

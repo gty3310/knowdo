@@ -79,6 +79,15 @@ final class SettingsMerge {
             if (local == null) win = r;
             else if (r == null) win = local;
             else win = r.optLong("at", 0) >= local.optLong("at", 0) ? r : local;
+            // 两边都改了同一份整份设置（比如今天安排里不同的两天）：逐项合，不整份盖
+            if (b != null && local != null && local != b && r != null
+                    && !same(value(r), value(b)) && cur instanceof JSONObject
+                    && value(r) instanceof JSONObject && value(b) instanceof JSONObject) {
+                boolean localLater = local.optLong("at", 0) > r.optLong("at", 0);
+                JSONObject l = (JSONObject) cur, o = (JSONObject) value(r);
+                win = entry(Merge3.merge((JSONObject) value(b), localLater ? l : o, localLater ? o : l, null),
+                        Math.max(local.optLong("at", 0), r.optLong("at", 0)) + 1);
+            }
             if (win == null) continue;
             put(p.cloud, id, win);
             boolean adopted = b != null && b.optLong("at", 0) == win.optLong("at", 0) && same(cur, value(b));
