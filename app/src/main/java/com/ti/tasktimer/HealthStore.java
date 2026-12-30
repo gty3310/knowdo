@@ -66,19 +66,27 @@ public final class HealthStore {
             File f = file(c);
             if (f.exists()) {
                 String s = TaskStore.readAll(new FileInputStream(f));
-                return new JSONObject(s);
+                JSONObject o = new JSONObject(s);
+                DocMerge.remember(o);
+                return o;
             }
-        } catch (Exception ignored) { }
+        } catch (Exception broken) {
+            SyncBase.forget(c, "health_data");
+        }
         return new JSONObject();
     }
 
     /** 保存（写盘＋触发一次后台同步；未登录/列未就绪时同步层自己短路）。 */
     public static synchronized void save(Context c, JSONObject root) {
+        DocMerge.rebase(root, load(c), null);
+        DocMerge.remember(root);
         writeFile(c, root);
         requestSync(c);
     }
 
     public static synchronized void saveQuiet(Context c, JSONObject root) {
+        DocMerge.rebase(root, load(c), null);
+        DocMerge.remember(root);
         writeFile(c, root);
     }
 
@@ -92,9 +100,7 @@ public final class HealthStore {
 
     private static void writeFile(Context c, JSONObject root) {
         try {
-            FileOutputStream out = new FileOutputStream(file(c));
-            out.write(root.toString().getBytes(StandardCharsets.UTF_8));
-            out.close();
+            DocMerge.writeWhole(file(c), root.toString());
             prefs(c).edit().putBoolean("has_local", true).apply();
         } catch (Exception ignored) { }
     }

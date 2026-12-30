@@ -30,6 +30,11 @@ public final class Aspiration {
         return s == null ? "" : s.trim();
     }
 
+    /** 本机存过（清空了也算存过）。 */
+    public static boolean hasLocal(Context c) {
+        return sp(c).contains("text");
+    }
+
     public static void setLocal(Context c, String text) {
         sp(c).edit().putString("text", text == null ? "" : text.trim()).apply();
     }
