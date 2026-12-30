@@ -130,9 +130,9 @@ public class SpecScopeTest {
         assertEquals(shadow.allSteps().size(), c.allSteps().size());
     }
 
-    /** 看得见的都要真能用：现在只有「盖住软件」没做好（4f）。 */
+    /** 看得见的都要真能用：4f 做好「盖住软件」以后，没有没做好的了。 */
     @Test public void libraryHidesUnfinishedBlocks() {
-        for (BlockDef d : REG.all()) assertEquals(d.id, !"act.cover".equals(d.id), d.ready);
+        for (BlockDef d : REG.all()) assertTrue(d.id, d.ready);
     }
 
     /** 带提示词的积木不一定有「轮数」：出卡时取轮数不能空指针（「AI 说一句」就没有）。 */

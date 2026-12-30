@@ -50,7 +50,9 @@ public final class SpecScope {
         /** 「如果」前面还没有能用来判断的结果。 */
         NOTHING_TO_TEST,
         /** 动任务的积木前面还没有一张用户答的弹窗（11.16）。 */
-        NEEDS_TAP
+        NEEDS_TAP,
+        /** 放松类积木前面聊过天、还没「审一审理由」（11.8）。 */
+        NEEDS_REVIEW
     }
 
     /** 全局文字变量，编辑器按这个顺序列。 */
@@ -137,7 +139,23 @@ public final class SpecScope {
             }
             return Problem.NEEDS_TAP;
         }
+        // 放松类（临时放行）前面跑过聊天、又没审理由：聊完不算关口（11.8），库里就不让放
+        if (d.effect == BlockDef.Effect.RELAX && chatPending(reg, before(spec, at), false)) return Problem.NEEDS_REVIEW;
         return null;
+    }
+
+    /** 和校验器的 chatGate 同一个算法：走完这一串，是不是跑过聊天、后面还没审理由（分叉任一路欠着就算欠着）。 */
+    private static boolean chatPending(BlockRegistry reg, List<SpecStep> steps, boolean pending) {
+        for (SpecStep s : steps) {
+            if ("ui.chat".equals(s.block())) pending = true;
+            else if ("ai.review_reason".equals(s.block())) pending = false;
+            if (FlowBlocks.IF.equals(s.block())) {
+                boolean a = chatPending(reg, s.thenSteps(), pending);
+                boolean b = chatPending(reg, s.elseSteps(), pending);
+                pending = a || b;
+            }
+        }
+        return pending;
     }
 
     /**

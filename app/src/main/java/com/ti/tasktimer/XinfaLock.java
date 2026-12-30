@@ -1,0 +1,489 @@
+package com.ti.tasktimer;
+
+import android.accessibilityservice.AccessibilityService;
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.ti.tasktimer.engine.Engine;
+import com.ti.tasktimer.engine.block.LockClock;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 心法积木「盖住软件」「锁定到」「临时放行」的那份状态和那张盖屏（4f，XINFA-BLOCKS 11.16）。
+ *
+ * - 自己一份状态，不改也不共用 AppBlock 分神盖屏的 3 分钟：心法盖 30 分钟不会被它改短。两边同时要盖，
+ *   各盖各的，晚结束的那个最后还在
+ * - 盖住：只盖触发时正在用的那个软件。锁定到：盖住所有不在放行名单里的。电话、紧急呼叫、桌面、闹钟、
+ *   放行的软件、知行自己永远能用（和到点睡觉同一套放行，LockPass）；通话中、闹钟在响、熄屏时都不盖
+ * - 还没选过放行名单就先出选名单的页（和到点睡觉一样，不让人被锁在里面）
+ * - 存盘，重启、进程被杀后接着锁；计时见 LockClock（改系统时间提前不了，也拖不长）
+ * - 各条心法连着锁最长 12 小时，锁满必须解开，1 小时内不许再锁
+ * - 盖屏上永远有出口：回桌面；「我要用一下」写理由过 XinfaGate（断网写理由加等 30 秒），过了就解开
+ * - 和到点睡觉同时锁：各锁各的，都解除才算解除
+ */
+final class XinfaLock {
+
+    private static final String TAG = "XinfaLock";
+    private static final String PREF = "xinfa_lock";
+    private static final String KEY_POLL = "xinfa.lock.poll";
+    private static final long POLL_MS = 2_000L;
+
+    static final String KIND_COVER = "cover";
+    static final String KIND_LOCK = "lock";
+
+    private XinfaLock() {}
+
+    /** 一把锁：哪条心法、盖住还是锁定、盖的哪个软件、计时、临时放行到几时。 */
+    static final class Entry {
+        String xinfa = "";
+        String name = "";
+        String kind = KIND_LOCK;
+        String pkg = "";
+        String until = "";
+        LockClock.Timer timer = new LockClock.Timer();
+        long grantUntil;
+
+        JSONObject toJson() throws Exception {
+            return new JSONObject().put("xinfa", xinfa).put("name", name).put("kind", kind).put("pkg", pkg)
+                    .put("until", until).put("timer", timer.toJson()).put("grant", grantUntil);
+        }
+
+        static Entry fromJson(JSONObject o) {
+            Entry e = new Entry();
+            e.xinfa = o.optString("xinfa", "");
+            e.name = o.optString("name", "");
+            e.kind = o.optString("kind", KIND_LOCK);
+            e.pkg = o.optString("pkg", "");
+            e.until = o.optString("until", "");
+            e.timer = LockClock.Timer.fromJson(o.optJSONObject("timer"));
+            e.grantUntil = o.optLong("grant", 0);
+            return e;
+        }
+    }
+
+    // ---------------- 存盘 ----------------
+
+    private static SharedPreferences sp(Context c) {
+        return c.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE);
+    }
+
+    private static List<Entry> load(Context c) {
+        List<Entry> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("locks", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o != null) out.add(Entry.fromJson(o));
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "load failed", e);
+        }
+        return out;
+    }
+
+    private static void save(Context c, List<Entry> list, LockClock.Chain chain) {
+        try {
+            JSONArray a = new JSONArray();
+            for (Entry e : list) a.put(e.toJson());
+            sp(c).edit().putString("locks", a.toString()).putString("chain", chain.toJson().toString()).apply();
+        } catch (Exception e) {
+            Log.w(TAG, "save failed", e);
+        }
+    }
+
+    private static LockClock.Chain chain(Context c) {
+        try {
+            return LockClock.Chain.fromJson(new JSONObject(sp(c).getString("chain", "{}")));
+        } catch (Exception e) {
+            return new LockClock.Chain();
+        }
+    }
+
+    /** 第几次开机：同一次开机按开机计时算，换了就按墙上时钟接着算（LockClock）。 */
+    private static String boot(Context c) {
+        try {
+            return String.valueOf(Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT));
+        } catch (Exception e) {
+            // 拿不到开机次数：用开机时刻粗估（取到分钟，免得每次算出来差几毫秒）
+            return "t" + ((System.currentTimeMillis() - SystemClock.elapsedRealtime()) / 60_000L);
+        }
+    }
+
+    /** 去掉到时候的，所有锁都解开了就让这一段连续锁定收尾（锁满 12 小时开始 1 小时不许再锁）。 */
+    private static List<Entry> live(Context c, LockClock.Chain ch) {
+        List<Entry> all = load(c);
+        List<Entry> out = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        long el = SystemClock.elapsedRealtime();
+        String b = boot(c);
+        boolean full = ch.full(now); // 连着锁满 12 小时：全部解开
+        long lastEnd = 0;
+        for (Entry e : all) {
+            long left = e.timer.remaining(el, b, now);
+            if (!full && left > 0) {
+                out.add(e);
+                continue;
+            }
+            // 真正解开的时刻：锁满就是那一段的 12 小时，到时候就往回推多算了的那一点（晚发现几秒不算首尾相接的错）
+            long end = full ? ch.runStart + LockClock.MAX_MS : now - Math.max(0, e.timer.accountedMs - e.timer.durMs);
+            lastEnd = Math.max(lastEnd, Math.min(now, end));
+            log(c, "lock_ended", e.xinfa, full ? "full" : "time");
+        }
+        if (out.isEmpty() && !all.isEmpty()) ch.allEnded(lastEnd > 0 ? lastEnd : now);
+        if (out.size() != all.size() || !all.isEmpty()) save(c, out, ch);
+        return out;
+    }
+
+    // ---------------- 积木调用（心跳线程） ----------------
+
+    /**
+     * 盖住 pkg durMs 这么久。返回 null＝盖上了，否则是没盖的原因（NO 的 reason）。
+     */
+    static synchronized String cover(Context c, String xinfa, String name, String pkg, long durMs) {
+        if (pkg == null || pkg.isEmpty()) return "no_app";
+        if (pkg.equals(c.getPackageName())) return "own_app";
+        return add(c, xinfa, name, KIND_COVER, pkg, "", durMs);
+    }
+
+    /** 锁定 durMs 这么久（已按 12 小时截过），untilLabel 是给盖屏看的「到几点」。 */
+    static synchronized String lock(Context c, String xinfa, String name, String untilLabel, long durMs) {
+        return add(c, xinfa, name, KIND_LOCK, "", untilLabel, durMs);
+    }
+
+    private static String add(Context c, String xinfa, String name, String kind, String pkg, String until, long durMs) {
+        LockClock.Chain ch = chain(c);
+        List<Entry> list = live(c, ch);
+        long now = System.currentTimeMillis();
+        long ms = ch.admit(now, durMs, !list.isEmpty());
+        if (ms <= 0) return now < ch.pauseUntil ? "relock_pause" : "lock_full";
+        // 同一条心法同一种锁再来一次：换成新的这一把
+        for (int i = list.size() - 1; i >= 0; i--) {
+            Entry e = list.get(i);
+            if (e.xinfa.equals(xinfa) && e.kind.equals(kind) && e.pkg.equals(pkg)) list.remove(i);
+        }
+        Entry e = new Entry();
+        e.xinfa = xinfa;
+        e.name = name == null ? "" : name;
+        e.kind = kind;
+        e.pkg = pkg;
+        e.until = until;
+        e.timer = LockClock.Timer.start(ms, SystemClock.elapsedRealtime(), boot(c), now);
+        list.add(e);
+        save(c, list, ch);
+        log(c, KIND_COVER.equals(kind) ? "cover_start" : "lock_start", xinfa, String.valueOf(ms / 60_000L));
+        refreshSoon();
+        return null;
+    }
+
+    /** 临时放行：只放开这条心法自己盖住或锁定的（11.16）。没有它自己的锁就返回 false。 */
+    static synchronized boolean grant(Context c, String xinfa, long ms) {
+        LockClock.Chain ch = chain(c);
+        List<Entry> list = live(c, ch);
+        boolean any = false;
+        long until = System.currentTimeMillis() + ms;
+        for (Entry e : list) {
+            if (!e.xinfa.equals(xinfa)) continue;
+            e.grantUntil = Math.max(e.grantUntil, until);
+            any = true;
+        }
+        if (any) {
+            save(c, list, ch);
+            log(c, "lock_grant", xinfa, String.valueOf(ms / 60_000L));
+            refreshSoon();
+        }
+        return any;
+    }
+
+    /** 过了 XinfaGate 的出口：解开这条心法的锁。 */
+    static synchronized void escape(Context c, String xinfa, String reason, String how) {
+        LockClock.Chain ch = chain(c);
+        List<Entry> list = live(c, ch);
+        boolean had = false;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            if (list.get(i).xinfa.equals(xinfa)) {
+                list.remove(i);
+                had = true;
+            }
+        }
+        if (list.isEmpty() && had) ch.allEnded(System.currentTimeMillis());
+        save(c, list, ch);
+        try {
+            Engine.get(c).log("lock_escape", null, xinfa, new JSONObject().put("how", how)
+                    .put("chars", reason == null ? 0 : reason.length()));
+        } catch (Exception e) {
+            Log.w(TAG, "log escape failed", e);
+        }
+        refreshSoon();
+    }
+
+    /** 这条心法现在有没有锁着（改它要过门，改松也过不去：XinfaBlocks.verdict）。 */
+    static synchronized boolean isLocking(Context c, String xinfa) {
+        for (Entry e : live(c, chain(c))) if (e.xinfa.equals(xinfa)) return true;
+        return false;
+    }
+
+    // ---------------- 盖屏（主线程） ----------------
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static View card;
+    private static String cardFor = "";
+    private static TextView cardLeft;
+    private static boolean polling;
+
+    private static void refreshSoon() {
+        MAIN.post(() -> {
+            AccessibilityService s = KnowDoAccessibilityService.get();
+            if (s != null) evaluate(s);
+        });
+    }
+
+    /** 无障碍连上（开机、进程被杀后系统重绑）：接着锁。 */
+    static void onConnected(AccessibilityService svc) {
+        MAIN.post(() -> evaluate(svc));
+    }
+
+    /** 换了窗口（无障碍回调，主线程）。 */
+    static void onWindow(AccessibilityService svc) {
+        if (!polling && card == null && sp(svc).getString("locks", "[]").length() <= 2) return; // 没锁：不费事
+        evaluate(svc);
+    }
+
+    private static void evaluate(AccessibilityService svc) {
+        List<Entry> list;
+        synchronized (XinfaLock.class) {
+            list = live(svc, chain(svc));
+        }
+        if (list.isEmpty()) {
+            hide(svc);
+            stopPolling(svc);
+            return;
+        }
+        startPolling(svc);
+        com.ti.tasktimer.engine.Foreground fg = Engine.get(svc).foreground();
+        String pkg = fg.pkg();
+        // 熄屏、锁屏、通话中、闹钟在响、知行自己的页面开着：都不盖
+        if (!screenUsable(svc) || Engine.inCall(svc) || LockPass.alarmRinging(svc)
+                || KnowDoApp.ownActivityVisible() || pkg == null) {
+            hide(svc);
+            return;
+        }
+        long now = System.currentTimeMillis();
+        Entry hit = null;
+        for (Entry e : list) {
+            if (e.grantUntil > now) continue;
+            if (KIND_COVER.equals(e.kind) ? pkg.equals(e.pkg) : !LockPass.passes(svc, fg)) {
+                hit = e;
+                break;
+            }
+        }
+        if (hit == null) {
+            hide(svc);
+            return;
+        }
+        long left = hit.timer.remaining(SystemClock.elapsedRealtime(), boot(svc), now);
+        String key = hit.xinfa + "|" + hit.kind + "|" + (KIND_LOCK.equals(hit.kind) && !LockPass.picked(svc) ? "pick" : "card");
+        if (card != null && key.equals(cardFor)) {
+            if (cardLeft != null) cardLeft.setText(Strings.xinfaLockLeft((int) Math.max(1, (left + 59_999L) / 60_000L)));
+            return;
+        }
+        hide(svc);
+        if (KIND_LOCK.equals(hit.kind) && !LockPass.picked(svc)) showPicker(svc, key);
+        else showCard(svc, hit, left, key);
+    }
+
+    private static boolean screenUsable(Context c) {
+        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        KeyguardManager kg = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
+        return pm != null && pm.isInteractive() && (kg == null || !kg.isKeyguardLocked());
+    }
+
+    /** 还没选过放行名单：先选（和到点睡觉同一页），不让人被锁在里面。 */
+    private static void showPicker(final AccessibilityService svc, String key) {
+        View v = LockPicker.build(svc, new LockPicker.Done() {
+            @Override public void confirmed() {
+                hide(svc);
+                evaluate(svc);
+            }
+            @Override public void home() {
+                goHome(svc);
+            }
+            @Override public void timedOut() {
+                // 一分钟没人选：按默认勾好的（电话、闹钟等）存下，接着锁
+                LockPass.setPicked(svc);
+                hide(svc);
+                evaluate(svc);
+            }
+        });
+        attach(svc, v, key);
+    }
+
+    private static void showCard(final AccessibilityService svc, final Entry e, long left, String key) {
+        LinearLayout root = new LinearLayout(svc);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        int pad = dp(svc, 28);
+        root.setPadding(pad, dp(svc, 72), pad, pad);
+        root.setBackgroundColor(Color.rgb(247, 243, 236));
+
+        TextView title = new TextView(svc);
+        title.setText(KIND_COVER.equals(e.kind) ? Strings.xinfaCoverTitle(e.name, AppLister.labelOf(svc, e.pkg))
+                : Strings.xinfaLockTitle(e.name, e.until));
+        title.setTextSize(24);
+        title.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        title.setTextColor(Color.rgb(40, 34, 28));
+        root.addView(title);
+
+        TextView l = new TextView(svc);
+        l.setText(Strings.xinfaLockLeft((int) Math.max(1, (left + 59_999L) / 60_000L)));
+        l.setTextSize(16);
+        l.setTextColor(Color.rgb(110, 100, 90));
+        l.setPadding(0, dp(svc, 10), 0, dp(svc, 18));
+        root.addView(l);
+
+        TextView note = new TextView(svc);
+        note.setText(Strings.xinfaLockStillWorks());
+        note.setTextSize(14);
+        note.setTextColor(Color.rgb(110, 100, 90));
+        root.addView(note);
+
+        root.addView(button(svc, Strings.lockGoHome(), true, v -> goHome(svc)));
+        root.addView(button(svc, Strings.xinfaLockNeedIt(), false, v -> openEscape(svc, e)));
+
+        android.widget.ScrollView sv = new android.widget.ScrollView(svc);
+        sv.setFillViewport(true);
+        sv.setBackgroundColor(Color.rgb(247, 243, 236));
+        sv.addView(root);
+        attach(svc, sv, key);
+        cardLeft = l;
+    }
+
+    private static void attach(AccessibilityService svc, View v, String key) {
+        WindowManager wm = (WindowManager) svc.getSystemService(Context.WINDOW_SERVICE);
+        if (wm == null) return;
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.OPAQUE);
+        lp.gravity = Gravity.CENTER;
+        try {
+            wm.addView(v, lp);
+            card = v;
+            cardFor = key;
+        } catch (Exception ex) {
+            card = null;
+            cardFor = "";
+            Log.w(TAG, "add card failed", ex);
+            CrashReporter.crumb("xinfa_lock_card_fail");
+        }
+    }
+
+    private static void hide(Context c) {
+        if (card == null) return;
+        try {
+            WindowManager wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
+            if (wm != null) wm.removeView(card);
+        } catch (Exception e) {
+            Log.w(TAG, "remove card failed", e);
+        }
+        card = null;
+        cardFor = "";
+        cardLeft = null;
+    }
+
+    private static void goHome(AccessibilityService svc) {
+        hide(svc);
+        svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
+    }
+
+    /** 「我要用一下」：去写理由过门。知行自己的页面开着时盖屏自动让开。 */
+    private static void openEscape(AccessibilityService svc, Entry e) {
+        hide(svc);
+        Intent i = new Intent(svc, XinfaEscapeActivity.class);
+        i.putExtra(XinfaEscapeActivity.EXTRA_XINFA, e.xinfa);
+        i.putExtra(XinfaEscapeActivity.EXTRA_NAME, e.name);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            svc.startActivity(i);
+        } catch (Exception ex) {
+            Log.w(TAG, "open escape failed", ex);
+        }
+    }
+
+    private static void startPolling(AccessibilityService svc) {
+        if (polling) return;
+        polling = true;
+        Engine.get(svc).repeat(KEY_POLL, POLL_MS, () -> MAIN.post(XinfaLock::pollOnce));
+    }
+
+    private static void pollOnce() {
+        if (!polling) return;
+        AccessibilityService s = KnowDoAccessibilityService.get();
+        if (s == null) return;
+        try {
+            android.view.accessibility.AccessibilityNodeInfo root = s.getRootInActiveWindow();
+            if (root != null && root.getPackageName() != null) {
+                Engine.get(s).foreground().onRoot(root.getPackageName().toString(), System.currentTimeMillis());
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "poll root failed", e);
+        }
+        evaluate(s);
+    }
+
+    private static void stopPolling(Context c) {
+        if (!polling) return;
+        polling = false;
+        Engine.get(c).stopRepeat(KEY_POLL);
+    }
+
+    private static void log(Context c, String type, String xinfa, String minutes) {
+        try {
+            JSONObject d = minutes == null ? null : new JSONObject().put("min", minutes);
+            Engine.get(c).log(type, null, xinfa, d);
+        } catch (Exception e) {
+            Log.w(TAG, "log failed", e);
+        }
+    }
+
+    private static Button button(Context c, String s, boolean primary, View.OnClickListener l) {
+        Button b = new Button(c);
+        b.setText(s);
+        b.setTextSize(18);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundColor(primary ? Color.rgb(217, 75, 58) : Color.rgb(90, 90, 90));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 56));
+        lp.topMargin = dp(c, 14);
+        b.setLayoutParams(lp);
+        if (l != null) b.setOnClickListener(l);
+        return b;
+    }
+
+    private static int dp(Context c, int v) {
+        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+}
