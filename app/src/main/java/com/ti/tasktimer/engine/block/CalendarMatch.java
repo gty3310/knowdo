@@ -37,6 +37,28 @@ public final class CalendarMatch {
     private CalendarMatch() {}
 
     /**
+     * 现在正在进行的、标题对得上的事件（「正在上课」，4d）。titleHas 空着＝任何不是全天的事件都算。
+     * 没写结束时刻的按开始后 60 分钟算。gcal 的日期不是 today 就当没有。
+     */
+    public static boolean inProgress(JSONObject gcal, String today, int nowMin, String titleHas) {
+        if (gcal == null || today == null || !today.equals(gcal.optString("date", ""))) return false;
+        JSONArray arr = gcal.optJSONArray("events");
+        if (arr == null) return false;
+        String want = titleHas == null ? "" : titleHas.trim().toLowerCase();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null || o.optBoolean("allDay", false)) continue;
+            if (!want.isEmpty() && !o.optString("title", "").toLowerCase().contains(want)) continue;
+            int s = Schedule.minuteOfDay(o.optString("start", ""));
+            if (s < 0) continue;
+            int e = Schedule.minuteOfDay(o.optString("end", ""));
+            if (e <= s) e = s + 60;
+            if (nowMin >= s && nowMin < e) return true;
+        }
+        return false;
+    }
+
+    /**
      * 今天还没开始的、标题对得上的事件，按开始先后。gcal 的日期不是 today 就当没有。
      * nowMin 是现在是一天里的第几分钟。
      */

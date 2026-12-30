@@ -235,6 +235,9 @@ public final class SpecValidator {
             if (!isIf && (s.hasBranches() || s.hasWhenField())) {
                 out.add(new Issue(Code.BRANCH_ON_NON_IF, s.id(), null));
             }
+            boolean isLogic = FlowBlocks.LOGIC.equals(d.id);
+            if (isLogic) checkConds(s, avail, byId, out);
+            else if (s.hasCondsField()) out.add(new Issue(Code.BAD_FIELD, s.id(), "conds"));
             if (d.needs != null && !ranBefore(d.needs, avail, byId)) {
                 out.add(new Issue(Code.MISSING_INPUT, s.id(), "needs " + d.needs));
             }
@@ -299,12 +302,27 @@ public final class SpecValidator {
         }
     }
 
+    /** 「并且 / 或者」：1 到 FlowBlocks.MAX_CONDS 个条件，每个按「如果」的条件同样查（引用前面跑过的、类型对得上）。 */
+    private void checkConds(SpecStep s, Set<String> avail, Map<String, SpecStep> byId, List<Issue> out) {
+        List<JSONObject> cs = s.conds();
+        if (cs.isEmpty()) {
+            out.add(new Issue(Code.BAD_WHEN, s.id(), "conds missing"));
+            return;
+        }
+        if (cs.size() > FlowBlocks.MAX_CONDS) out.add(new Issue(Code.BAD_WHEN, s.id(), "conds > " + FlowBlocks.MAX_CONDS));
+        for (JSONObject w : cs) checkCond(s, w, avail, byId, out);
+    }
+
     private void checkWhen(SpecStep s, Set<String> avail, Map<String, SpecStep> byId, List<Issue> out) {
         JSONObject w = s.when();
         if (w == null) {
             out.add(new Issue(Code.BAD_WHEN, s.id(), "missing"));
             return;
         }
+        checkCond(s, w, avail, byId, out);
+    }
+
+    private void checkCond(SpecStep s, JSONObject w, Set<String> avail, Map<String, SpecStep> byId, List<Issue> out) {
         String ref = w.optString("ref", "");
         String op = w.optString("op", "==");
         Object value = w.opt("value");
@@ -428,10 +446,11 @@ public final class SpecValidator {
     }
 
     private static boolean whenTainted(SpecStep s, Set<String> tainted) {
-        JSONObject w = s.when();
-        if (w == null) return false;
-        Matcher m = REF_WHOLE.matcher(w.optString("ref", ""));
-        return m.matches() && tainted.contains(m.group(1));
+        for (JSONObject w : s.conditions()) {
+            Matcher m = REF_WHOLE.matcher(w.optString("ref", ""));
+            if (m.matches() && tainted.contains(m.group(1))) return true;
+        }
+        return false;
     }
 
     private static boolean textRefsTainted(SpecStep s, Set<String> tainted) {

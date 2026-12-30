@@ -927,6 +927,7 @@ public final class Strings {
             case "overlay": return s("悬浮窗", "Display over apps");
             case "notification": return s("通知", "Notifications");
             case "calendar": return s("日历同步", "Calendar sync");
+            case "float_window": return s("悬浮小窗（设置里打开）", "the floating window (in Settings)");
             default: return p;
         }
     }
@@ -985,6 +986,11 @@ public final class Strings {
         return s(zh[d - 1], enDays[d - 1]);
     }
     public static String xinfaCondTitle() { return s("看什么来决定", "What decides it"); }
+    public static String xinfaCondN(int n) { return s("条件 " + n, "Condition " + n); }
+    public static String xinfaCondAdd() { return s("再加一个条件", "Add a condition"); }
+    public static String xinfaCondRemove() { return s("去掉这个条件", "Remove this condition"); }
+    public static String xinfaRunNow() { return s("现在跑一次", "Run now"); }
+    public static String xinfaRanNow() { return s("跑起来了", "Started"); }
     public static String xinfaCondWhich() { return s("哪个结果", "Which result"); }
     public static String xinfaCondIs() { return s("是不是", "Is it"); }
     public static String xinfaCondHow() { return s("怎么比", "Compare"); }

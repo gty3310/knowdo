@@ -275,7 +275,7 @@ public final class Engine {
     }
 
     /** 与 GuardDispatch.inCall 同口径（免电话权限）；那边是包内私有，这里复刻一份。 */
-    static boolean inCall(Context c) {
+    public static boolean inCall(Context c) {
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
             if (am == null) return false;

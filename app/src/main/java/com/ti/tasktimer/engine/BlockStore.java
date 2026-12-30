@@ -290,6 +290,21 @@ public final class BlockStore {
         }
     }
 
+    /** 心法自己的数字有没有记过（读不到和读到 0 是两回事，4d）。 */
+    public boolean hasVar(String xinfa, String name) {
+        try (Cursor c = db().rawQuery("SELECT 1 FROM vars WHERE xinfa=? AND name=?", new String[] {xinfa, name})) {
+            return c.moveToFirst();
+        }
+    }
+
+    /** 某个逻辑日最后记下的值（var_history）；那天没记过回 null。 */
+    public Double varOnDay(String xinfa, String name, String day) {
+        try (Cursor c = db().rawQuery("SELECT value FROM var_history WHERE xinfa=? AND name=? AND day=? "
+                + "ORDER BY ts DESC LIMIT 1", new String[] {xinfa, name, day})) {
+            return c.moveToFirst() ? c.getDouble(0) : null;
+        }
+    }
+
     /** 改一个数字，同时记一笔当天的值（var_history）。 */
     public void putVar(String xinfa, String name, double value, String day) {
         long now = System.currentTimeMillis();

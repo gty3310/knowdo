@@ -88,6 +88,10 @@ final class XinfaStepPage {
             col.addView(ui.section(Strings.xinfaParams()));
             for (Param p : d.params()) param(col, p);
         }
+        if (FlowBlocks.LOGIC.equals(d.id)) {
+            logicConds(col);
+            return;
+        }
         List<TextSlot> slots = shownTexts();
         if (!slots.isEmpty() || d.hasPrompt()) col.addView(ui.section(Strings.xinfaWords()));
         for (final TextSlot t : slots) {
@@ -219,10 +223,9 @@ final class XinfaStepPage {
 
     // ---------------- 「如果」的条件 ----------------
 
-    private void setWhen(String ref, String op, Object value) {
+    private static void put(CondSink sink, String ref, String op, Object value) {
         try {
-            final JSONObject w = new JSONObject().put("ref", ref).put("op", op).put("value", value);
-            host.change(e -> e.setWhen(step.id(), w));
+            sink.put(new JSONObject().put("ref", ref).put("op", op).put("value", value));
         } catch (JSONException e) {
             android.util.Log.w("XinfaStepPage", "bad when", e);
         }
@@ -240,14 +243,59 @@ final class XinfaStepPage {
         }
     }
 
+    /** 改条件的落点：「如果」写 when，「并且 / 或者」写 conds 里的某一个。 */
+    private interface CondSink { void put(JSONObject w); }
+
     private void condition(LinearLayout col) {
-        final List<SpecScope.Ref> refs = SpecScope.refs(reg, spec, at);
         col.addView(ui.section(Strings.xinfaCondTitle()));
+        condEditor(col, step.when(), w -> host.change(e -> e.setWhen(step.id(), w)));
+    }
+
+    /** 「并且 / 或者」的几个条件（4d）：每个三段选，能删，最多 FlowBlocks.MAX_CONDS 个。 */
+    private void logicConds(LinearLayout col) {
+        final List<JSONObject> cs = step.conds();
+        final List<SpecScope.Ref> refs = SpecScope.refs(reg, spec, at);
+        for (int i = 0; i < cs.size(); i++) {
+            final int idx = i;
+            col.addView(ui.section(Strings.xinfaCondN(i + 1)));
+            condEditor(col, cs.get(i), w -> host.change(e -> e.setConds(step.id(), replaced(cs, idx, w))));
+            if (cs.size() > 1) {
+                col.addView(ui.button(Strings.xinfaCondRemove(), v ->
+                        host.change(e -> e.setConds(step.id(), replaced(cs, idx, null)))));
+            }
+        }
+        if (cs.size() < FlowBlocks.MAX_CONDS && !refs.isEmpty()) {
+            col.addView(ui.button("＋ " + Strings.xinfaCondAdd(), v -> {
+                try {
+                    final JSONObject nw = defaultWhen(refs.get(refs.size() - 1));
+                    host.change(e -> e.setConds(step.id(), replaced(cs, cs.size(), nw)));
+                } catch (JSONException e) {
+                    android.util.Log.w("XinfaStepPage", "bad cond", e);
+                }
+            }));
+        }
+    }
+
+    /** cs 里第 i 个换成 w（w 为 null＝删掉；i 等于长度＝加在最后）。 */
+    private static org.json.JSONArray replaced(List<JSONObject> cs, int i, JSONObject w) {
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (int k = 0; k < cs.size(); k++) {
+            if (k == i) {
+                if (w != null) a.put(w);
+            } else {
+                a.put(cs.get(k));
+            }
+        }
+        if (i >= cs.size() && w != null) a.put(w);
+        return a;
+    }
+
+    private void condEditor(LinearLayout col, JSONObject w, final CondSink sink) {
+        final List<SpecScope.Ref> refs = SpecScope.refs(reg, spec, at);
         if (refs.isEmpty()) {
             col.addView(ui.note(Strings.xinfaPlaceProblem(SpecScope.Problem.NOTHING_TO_TEST.name(), "")));
             return;
         }
-        JSONObject w = step.when();
         String ref = w == null ? "" : w.optString("ref", "");
         SpecScope.Ref cur = null;
         final String[] labels = new String[refs.size()];
@@ -264,8 +312,7 @@ final class XinfaStepPage {
                 cur != null ? labels[idx] : ref.isEmpty() ? Strings.xinfaCondPick() : Strings.xinfaBrokenRef(),
                 v -> ui.pick(Strings.xinfaCondWhich(), labels, now, i -> {
                     try {
-                        final JSONObject nw = defaultWhen(refs.get(i));
-                        host.change(e -> e.setWhen(step.id(), nw));
+                        sink.put(defaultWhen(refs.get(i)));
                     } catch (JSONException e) {
                         android.util.Log.w("XinfaStepPage", "bad when", e);
                     }
@@ -281,7 +328,7 @@ final class XinfaStepPage {
             String zh = en ? o.en : o.zh;
             String[] yn = {zh, Strings.xinfaNot(zh)};
             ui.valueRow(col, Strings.xinfaCondIs(), yn[yes ? 0 : 1],
-                    v -> ui.pick(Strings.xinfaCondIs(), yn, yes ? 0 : 1, i -> setWhen(key, "==", i == 0)));
+                    v -> ui.pick(Strings.xinfaCondIs(), yn, yes ? 0 : 1, i -> put(sink, key, "==", i == 0)));
             return;
         }
         final int answers = "choice".equals(o.name) ? SpecScope.answerCount(cur.block, cur.step) : 0;
@@ -294,7 +341,7 @@ final class XinfaStepPage {
         }
         final int opNow = opAt;
         ui.valueRow(col, Strings.xinfaCondHow(), opAt < 0 ? Strings.xinfaCondPick() : words[opAt],
-                v -> ui.pick(Strings.xinfaCondHow(), words, opNow, i -> setWhen(key, ops[i], value)));
+                v -> ui.pick(Strings.xinfaCondHow(), words, opNow, i -> put(sink, key, ops[i], value)));
         final String title = Strings.xinfaCondWhat();
         String shown = value == null ? "" : String.valueOf(value);
         if (answers > 0) {
@@ -306,16 +353,16 @@ final class XinfaStepPage {
             Integer n = Param.asInt(value);
             final int sel = n == null || n < 1 || n > answers ? -1 : n - 1;
             ui.valueRow(col, title, sel < 0 ? Strings.xinfaCondPick() : opts[sel],
-                    v -> ui.pick(title, opts, sel, i -> setWhen(key, op, i + 1)));
+                    v -> ui.pick(title, opts, sel, i -> put(sink, key, op, i + 1)));
         } else if (o.type == Output.Type.NUMBER) {
             Integer n = Param.asInt(value);
             ui.valueRow(col, title, shown, v -> ui.askNumber(title, n == null ? 0 : n, -1_000_000, 1_000_000,
-                    x -> setWhen(key, op, x)));
+                    x -> put(sink, key, op, x)));
         } else if (o.type == Output.Type.TIME) {
-            ui.valueRow(col, title, shown, v -> ui.askTime(shown, t -> setWhen(key, op, t)));
+            ui.valueRow(col, title, shown, v -> ui.askTime(shown, t -> put(sink, key, op, t)));
         } else {
             ui.valueRow(col, title, shown.isEmpty() ? Strings.xinfaEmptyText() : shown,
-                    v -> ui.askText(title, shown, 100, true, t -> setWhen(key, op, t)));
+                    v -> ui.askText(title, shown, 100, true, t -> put(sink, key, op, t)));
         }
     }
 

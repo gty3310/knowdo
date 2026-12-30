@@ -133,6 +133,8 @@ public final class Param {
                 int len = s.codePointCount(0, s.length());
                 if (len < min || len > max) return "name length " + min + ".." + max;
                 if (s.indexOf('{') >= 0 || s.indexOf('}') >= 0 || s.indexOf('.') >= 0) return "bad character";
+                // _ 开头的是引擎自己用的（上次出手的时刻、今天建了几个任务）：写了就能把冷却、上限清零（#46 复查）
+                if (s.startsWith("_")) return "internal name";
                 return null;
             }
             default:

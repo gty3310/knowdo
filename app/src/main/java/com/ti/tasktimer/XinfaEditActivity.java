@@ -652,12 +652,15 @@ public class XinfaEditActivity extends Activity implements XinfaStepPage.Host {
         final String[] made = {null};
         change(e -> {
             made[0] = e.add(addAt, d.id);
-            if (!FlowBlocks.IF.equals(d.id)) return;
-            // 「如果」先接上最近的那个结果，参数页上看得见、能改
+            boolean isIf = FlowBlocks.IF.equals(d.id);
+            if (!isIf && !FlowBlocks.LOGIC.equals(d.id)) return;
+            // 「如果」「并且 / 或者」先接上最近的那个结果，参数页上看得见、能改
             List<SpecScope.Ref> refs = SpecScope.refs(reg, s, addAt);
             if (refs.isEmpty()) return;
             try {
-                e.setWhen(made[0], XinfaStepPage.defaultWhen(refs.get(refs.size() - 1)));
+                org.json.JSONObject w = XinfaStepPage.defaultWhen(refs.get(refs.size() - 1));
+                if (isIf) e.setWhen(made[0], w);
+                else e.setConds(made[0], new org.json.JSONArray().put(w));
             } catch (org.json.JSONException x) {
                 throw new SpecException(x.getMessage());
             }

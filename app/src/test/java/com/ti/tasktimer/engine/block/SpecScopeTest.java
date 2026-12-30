@@ -52,7 +52,7 @@ public class SpecScopeTest {
     /** 库里说能放的，放下去以后新的那块不能有「放错地方」这类毛病；列得出的引用，校验都得过。 */
     @Test public void agreesWithTheValidator() throws Exception {
         Random rnd = new Random(7);
-        SpecValidator v = new SpecValidator(REG, 1);
+        SpecValidator v = new SpecValidator(REG, Integer.MAX_VALUE);
         int placed = 0;
         for (int round = 0; round < 400; round++) {
             SpecEdit e = new SpecEdit(BuiltinSpecs.blank("u1", "x"));
@@ -81,6 +81,13 @@ public class SpecScopeTest {
                         default: w.put("value", ""); break;
                     }
                     e.setWhen(id, w);
+                } else if ("flow.logic".equals(d.id)) {
+                    org.json.JSONArray cs = new org.json.JSONArray();
+                    for (int c = 0, n = 1 + rnd.nextInt(3); c < n; c++) {
+                        SpecScope.Ref r = refs.get(rnd.nextInt(refs.size()));
+                        cs.put(XinfaStepPageless.defaultWhen(r));
+                    }
+                    e.setConds(id, cs);
                 } else if (!refs.isEmpty() && d.hasPrompt()) {
                     e.setPrompt(id, "{" + refs.get(rnd.nextInt(refs.size())).key() + "}");
                 }

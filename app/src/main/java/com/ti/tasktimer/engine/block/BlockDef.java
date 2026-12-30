@@ -159,6 +159,9 @@ public final class BlockDef {
 
     public static Builder check(String id) { return new Builder(id, Category.CONDITION, Role.CHECK); }
 
+    /** 条件一样的走法（不成立就停、能被「如果」引用），但放在别的类里（如流程里的「并且 / 或者」）。 */
+    public static Builder check(String id, Category c) { return new Builder(id, c, Role.CHECK); }
+
     public static Builder action(String id, Category c) { return new Builder(id, c, Role.ACTION); }
 
     public static Builder waiting(String id, Category c) { return new Builder(id, c, Role.WAIT); }

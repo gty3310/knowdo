@@ -81,6 +81,7 @@ public final class SpecReadback {
 
     /** 同 {@link #step(SpecStep)}，里面的变量也说成大白话，不让用户看见 {s2.text}（11.14）。 */
     public String step(SpecStep s, XinfaSpec spec) {
+        if (FlowBlocks.LOGIC.equals(s.block())) return logic(s, spec);
         return friendly(step(s), spec);
     }
 
@@ -153,8 +154,24 @@ public final class SpecReadback {
     }
 
     private String cond(SpecStep s, XinfaSpec spec) {
-        String head = en ? "If " : "如果";
-        JSONObject w = s.when();
+        return cond(s.when(), spec, en ? "If " : "如果");
+    }
+
+    /** 「并且 / 或者」那一句：都成立 / 任一成立，后面列出几个条件（4d）。 */
+    public String logic(SpecStep s, XinfaSpec spec) {
+        BlockDef d = registry.get(s.block());
+        boolean all = d == null || !"any".equals(d.value(s, "how"));
+        StringBuilder b = new StringBuilder(all ? (en ? "All of: " : "都成立：") : (en ? "Any of: " : "任一成立："));
+        java.util.List<JSONObject> cs = s.conds();
+        if (cs.isEmpty()) return b.append(en ? "(no condition yet)" : "（还没有条件）").toString();
+        for (int i = 0; i < cs.size(); i++) {
+            if (i > 0) b.append(en ? "; " : "；");
+            b.append(cond(cs.get(i), spec, ""));
+        }
+        return b.toString();
+    }
+
+    private String cond(JSONObject w, XinfaSpec spec, String head) {
         if (w == null) return head + (en ? "(condition not set)" : "（条件还没写好）");
         String ref = w.optString("ref", "");
         int dot = ref.indexOf('.');

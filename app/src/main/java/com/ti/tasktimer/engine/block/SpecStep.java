@@ -89,6 +89,30 @@ public final class SpecStep {
         return raw.has("when") && !raw.isNull("when");
     }
 
+    /** 「并且 / 或者」的几个条件，每个和 when 同样写法；没有回空表。坏的项（不是对象）跳过。 */
+    public List<JSONObject> conds() {
+        List<JSONObject> out = new ArrayList<>();
+        org.json.JSONArray a = raw.optJSONArray("conds");
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null) out.add(o);
+        }
+        return out;
+    }
+
+    public boolean hasCondsField() {
+        return raw.has("conds") && !raw.isNull("conds");
+    }
+
+    /** 这一步写的所有条件：「如果」的 when，加「并且 / 或者」的 conds。找引用、改引用都用这个。 */
+    public List<JSONObject> conditions() {
+        List<JSONObject> out = new ArrayList<>();
+        JSONObject w = when();
+        if (w != null) out.add(w);
+        out.addAll(conds());
+        return out;
+    }
+
     /** 写了但类型不对的字段：p / t / when 必须是对象，prompt 必须是文字。 */
     public List<String> badlyTypedFields() {
         List<String> out = new ArrayList<>();
@@ -96,6 +120,7 @@ public final class SpecStep {
             if (raw.has(k) && !raw.isNull(k) && raw.optJSONObject(k) == null) out.add(k);
         }
         if (raw.has("prompt") && !raw.isNull("prompt") && !(raw.opt("prompt") instanceof String)) out.add("prompt");
+        if (hasCondsField() && raw.optJSONArray("conds") == null) out.add("conds");
         return out;
     }
 

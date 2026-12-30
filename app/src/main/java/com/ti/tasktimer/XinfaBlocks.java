@@ -532,6 +532,23 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
             case "trigger.every":
                 at = Schedule.nextEvery(Param.asInt(d.value(t, "minutes")), now, tz());
                 break;
+            case "trigger.weekly": {
+                // 补弹规则同每天几点（11.16）：进程被杀、系统闹钟拉起来时刚过点没跑过的，先补上
+                String days = (String) d.value(t, "days");
+                String hhmm = (String) d.value(t, "at");
+                at = Schedule.nextWeekly(days, hhmm, now, tz());
+                long prev = Schedule.prevWeekly(days, hhmm, now, tz());
+                if (prev > 0 && now - prev < CATCHUP_MS && !firedPlanned(s, t, prev)) {
+                    if (catchUp) {
+                        at = now + 1000;
+                    } else {
+                        app.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+                                .putLong("planned:" + key(s, t), prev).apply();
+                    }
+                }
+                data.put("planned", at > now + 1000 ? at : prev);
+                break;
+            }
             case "trigger.window":
                 // 时段开始那一刻看一次；时段里另靠事件（换软件、计时、亮灭屏）重看（4.1 依赖唤醒）
                 at = Schedule.nextDaily((String) d.value(t, "from"), now, tz());
@@ -716,6 +733,29 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                     }
                 }
             }
+        } else if (EngineEvents.TASK_START.equals(type)) {
+            // 本机操作才触发：另一台设备开始、跟着同步过来的不算（11.16）
+            String how = data == null ? "" : data.optString("how", "");
+            if (!EngineEvents.HOW_MIRROR.equals(how)) {
+                String task = data == null ? null : data.optString("task", null);
+                for (XinfaSpec s : active()) {
+                    if (s.hasDrivenBy()) continue;
+                    for (SpecStep t : s.triggers()) {
+                        if (!"trigger.task_start".equals(t.block()) || !taskInScope(t, task)) continue;
+                        try {
+                            tryStart(s, t, new JSONObject().put("trigger", t.id()).put("task", task == null ? "" : task));
+                        } catch (Exception e) {
+                            fail("task_start", e);
+                        }
+                    }
+                }
+            }
+            probeAllWindows();
+        } else if (EngineEvents.UNLOCK.equals(type)) {
+            firstUnlock();
+        } else if (EngineEvents.APP_SWITCH.equals(type)) {
+            appOpened(pkg, data == null ? null : data.optString("from", null));
+            probeAllWindows();
         } else if (EngineEvents.CALENDAR_SYNC.equals(type)) {
             // 日程到了或改了：日历类触发重排（事件晚到但没开课就补弹，11.1）
             for (XinfaSpec s : active()) {
@@ -729,15 +769,105 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                     }
                 }
             }
-        } else if (EngineEvents.APP_SWITCH.equals(type) || EngineEvents.SCREEN_ON.equals(type)
-                || EngineEvents.SCREEN_OFF.equals(type) || type.startsWith("task_")) {
-            for (XinfaSpec s : active()) {
-                if (s.hasDrivenBy()) continue;
-                for (SpecStep t : s.triggers()) {
-                    if ("trigger.window".equals(t.block())) probeWindow(s, t, false);
+        } else if (EngineEvents.SCREEN_ON.equals(type) || EngineEvents.SCREEN_OFF.equals(type)
+                || type.startsWith("task_")) {
+            probeAllWindows();
+        }
+    }
+
+    private void probeAllWindows() {
+        for (XinfaSpec s : active()) {
+            if (s.hasDrivenBy()) continue;
+            for (SpecStep t : s.triggers()) {
+                if ("trigger.window".equals(t.block())) probeWindow(s, t, false);
+            }
+        }
+    }
+
+    // ---------------- 4d 的事件触发 ----------------
+
+    /** 离开这一类软件不到这么久又回来，不算新的一次（11.16）。 */
+    static final long APP_REOPEN_MS = 60_000L;
+    /** 「打开某类软件」：每个心法每个触发上一次离开那类软件的时刻。只在心跳线程上读写。 */
+    private final Map<String, Long> appLeftAt = new HashMap<>();
+
+    /** 换到 pkg（从 from 换过来）：类别对得上、又不是刚离开就回来，就开一次。 */
+    private void appOpened(String pkg, String from) {
+        if (pkg == null) return;
+        long now = System.currentTimeMillis();
+        String toClass = AppClass.of(app, pkg);
+        String fromClass = from == null || from.isEmpty() ? null : AppClass.of(app, from);
+        for (XinfaSpec s : active()) {
+            if (s.hasDrivenBy()) continue;
+            for (SpecStep t : s.triggers()) {
+                if (!"trigger.app_open".equals(t.block())) continue;
+                Object want = registry.get(t.block()).value(t, "class");
+                String k = key(s, t);
+                if (want.equals(fromClass)) appLeftAt.put(k, now);
+                if (!want.equals(toClass)) continue;
+                Long left = appLeftAt.get(k);
+                // 同一类里换来换去（从一个普通软件换到另一个）、或刚离开就回来：还是那一次
+                if (want.equals(fromClass) || left != null && now - left < APP_REOPEN_MS) continue;
+                try {
+                    tryStart(s, t, new JSONObject().put("trigger", t.id()));
+                } catch (Exception e) {
+                    fail("app_open", e);
                 }
             }
         }
+    }
+
+    /** 「早上第一次解锁」：几点之后的第一次解锁，按逻辑日每天一次（11.16）。 */
+    private void firstUnlock() {
+        long now = System.currentTimeMillis();
+        String day = Rollover.logicalToday(app);
+        SharedPreferences p = app.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+        for (XinfaSpec s : active()) {
+            if (s.hasDrivenBy()) continue;
+            for (SpecStep t : s.triggers()) {
+                if (!"trigger.first_unlock".equals(t.block())) continue;
+                int after = Schedule.minuteOfDay((String) registry.get(t.block()).value(t, "after"));
+                if (after < 0 || Schedule.minuteOfDay(now, tz()) < after) continue;
+                String k = "unlock:" + key(s, t);
+                if (day.equals(p.getString(k, ""))) continue;
+                p.edit().putString(k, day).apply();
+                try {
+                    tryStart(s, t, new JSONObject().put("trigger", t.id()));
+                } catch (Exception e) {
+                    fail("first_unlock", e);
+                }
+            }
+        }
+    }
+
+    /** 列表卡片上的「现在跑一次」（trigger.manual）：只在生效和只记录时有（11.16）。任意线程。 */
+    static void runNow(Context c, final String xinfaId) {
+        XinfaBlocks x = instance;
+        if (x == null) {
+            Engine.get(c);
+            x = instance;
+            if (x == null) return;
+        }
+        final XinfaBlocks xb = x;
+        xb.engine.post("xblocks_manual", () -> {
+            XinfaSpec s = xb.activeSpec(xinfaId);
+            if (s == null) return;
+            for (SpecStep t : s.triggers()) {
+                if (!"trigger.manual".equals(t.block())) continue;
+                try {
+                    xb.tryStart(s, t, new JSONObject().put("trigger", t.id()));
+                } catch (Exception e) {
+                    xb.fail("manual", e);
+                }
+                return;
+            }
+        });
+    }
+
+    /** 这条心法有没有「我点一下」触发（列表卡片据此出「现在跑一次」）。 */
+    static boolean hasManual(XinfaSpec s) {
+        for (SpecStep t : s.triggers()) if ("trigger.manual".equals(t.block())) return true;
+        return false;
     }
 
     /**
@@ -787,17 +917,23 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 Program.Ins ins = prog.at(i);
                 if (ins.step != null && ins.feedsIf) feedsIf.add(ins.step.id());
             }
+            List<SpecStep> lead = new ArrayList<>();
             for (SpecStep x : s.steps()) {
                 BlockDef xd = registry.get(x.block());
                 if (xd == null || xd.role != BlockDef.Role.CHECK) break;
+                lead.add(x);
                 if (feedsIf.contains(x.id())) continue;
                 gates.add(x);
             }
             if (gates.isEmpty() && !atStart) return;
             boolean ok = true;
             Run probe = BlockRunner.probeRun(s);
-            for (SpecStep g : gates) {
-                Result r = new Exec().run(g, registry.get(g.block()), probe);
+            // 被引用的条件也跑一遍、记下结果：后面的「并且 / 或者」当门槛时要看它们（11.16）。条件积木不动手
+            for (SpecStep g : lead) {
+                BlockDef gd = registry.get(g.block());
+                Result r = new Exec().run(g, gd, probe);
+                BlockRunner.probeRecord(probe, g, gd, r);
+                if (!gates.contains(g)) continue;
                 if (r.kind != Result.Kind.OK) {
                     ok = false;
                     if ("cond.lasted".equals(g.block())) scheduleLasted(s, t, g);
@@ -1190,7 +1326,48 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                     return off >= Param.asInt(d.value(step, "count"))
                             ? Result.ok(new JSONObject().put("count", off)) : Result.no("few_drifts");
                 }
+                case "cond.nth_today": {
+                    // 这一次是今天第几次：开始时记下来，等弹窗回来重查时不会把自己多数一次
+                    int n = run.trigger.optInt("_nth", 0);
+                    if (n <= 0) {
+                        // 这一次的 run_start 投到心跳线程队尾才写库，这时还没算进去，所以加一。
+                        // 时段探条件问的也是「要是现在开始，算第几次」
+                        n = engine.ledger().countXinfaOnDay("run_start", run.xinfa, Rollover.logicalToday(app)) + 1;
+                        if (!"probe".equals(run.runId)) run.trigger.put("_nth", n);
+                    }
+                    int want = Param.asInt(d.value(step, "count"));
+                    boolean ok = "ge".equals(d.value(step, "how")) ? n >= want : n <= want;
+                    JSONObject out = new JSONObject().put("n", n);
+                    return ok ? Result.ok(out) : Result.no("nth", out);
+                }
+                case "cond.in_call":
+                    return Engine.inCall(app) ? Result.ok() : Result.no("no_call");
+                case "cond.in_class": {
+                    long now = System.currentTimeMillis();
+                    String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(now));
+                    return CalendarMatch.inProgress(SyncManager.latestGcal(app), today,
+                            Schedule.minuteOfDay(now, tz()), (String) d.value(step, "title"))
+                            ? Result.ok() : Result.no("no_class");
+                }
                 // ---- 流程 ----
+                case "flow.logic":
+                    return Program.testAll(step.conds(), !"any".equals(d.value(step, "how")), run.outputs())
+                            ? Result.ok() : Result.no("logic");
+                // ---- 读数据 ----
+                case "data.vars": {
+                    String name = String.valueOf(d.value(step, "name")).trim();
+                    JSONObject out = new JSONObject();
+                    if ("yesterday".equals(d.value(step, "day"))) {
+                        Double v = store.varOnDay(run.xinfa, name, dayBefore(Rollover.logicalToday(app)));
+                        out.put("has", v != null);
+                        if (v != null) out.put("value", v);
+                    } else {
+                        boolean has = store.hasVar(run.xinfa, name);
+                        out.put("has", has);
+                        if (has) out.put("value", store.var(run.xinfa, name, 0));
+                    }
+                    return Result.ok(out); // 没有记录也照常往下走：「有记录」是否，由后面的「如果」分路
+                }
                 case "flow.cooldown":
                     return System.currentTimeMillis() - lastActed(run.xinfa)
                             < Param.asInt(d.value(step, "minutes")) * 60_000L
@@ -1260,6 +1437,19 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 return res;
             }
             return Result.fail("no_executor");
+        }
+    }
+
+    /** "yyyy-MM-dd" 的前一天；解析不了原样回。 */
+    private static String dayBefore(String day) {
+        try {
+            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTime(f.parse(day));
+            c.add(java.util.Calendar.DAY_OF_MONTH, -1);
+            return f.format(c.getTime());
+        } catch (Exception e) {
+            return day;
         }
     }
 

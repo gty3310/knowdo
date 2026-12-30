@@ -62,5 +62,29 @@ public final class CondBlocks {
                 .param(Param.minutes("window", "多长时间内", "Within", 60, 10, 24 * 60, 10))
                 .output(Output.bool("ok", "成立", "holds"))
                 .stage("B2").build());
+
+        // ---- 4d（11.16） ----
+        r.add(BlockDef.check("cond.nth_today")
+                .name("今天第几次", "Today's run count")
+                .say("今天第 {count} 次{how}", "Run {how} {count} times today")
+                .param(Param.choice("how", "怎么算", "How", "le", new String[][] {
+                        {"le", "以内", "at most"},
+                        {"ge", "以后", "at least"}}))
+                .param(Param.integer("count", "次数", "Times", 1, 1, 50))
+                .output(Output.bool("ok", "成立", "holds"))
+                .output(Output.number("n", "今天第几次", "run number today"))
+                .since(186).stage("B4").build());
+        r.add(BlockDef.check("cond.in_call")
+                .name("正在通话", "On a call")
+                .say("正在通话", "On a call")
+                .output(Output.bool("ok", "成立", "holds"))
+                .since(186).stage("B4").build());
+        r.add(BlockDef.check("cond.in_class")
+                .name("正在上课", "In a class")
+                .say("正在日程里[（标题含「{title}」）]", "During a calendar event[ titled \"{title}\"]")
+                .param(Param.text("title", "标题含", "Title has", "", 0, 30))
+                .output(Output.bool("ok", "成立", "holds"))
+                .permission("calendar")
+                .since(186).stage("B4").build());
     }
 }
