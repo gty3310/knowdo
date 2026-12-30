@@ -40,6 +40,14 @@ public final class AppBlocks {
                 .param(Param.minutes("minutes", "多久", "How long", 10, 1, 60, 1))
                 .effect(BlockDef.Effect.RELAX)
                 .since(186).stage("B4").build());
+        r.add(BlockDef.action("act.earn", BlockDef.Category.APPS)
+                .name("做事换时间", "Earn time by doing something")
+                .say("锁定页上可以「{task}」换 {minutes}（放在锁定或盖住后面）",
+                        "On the lock screen, \"{task}\" earns {minutes} (after a lock or cover)")
+                .param(Param.text("task", "做什么", "What to do", "起来走一圈", 1, 30))
+                .param(Param.minutes("minutes", "换多少", "How long", 10, 1, 30, 1))
+                .effect(BlockDef.Effect.RELAX)
+                .since(186).stage("B7").build());
         // 回桌面、跳回该用的软件：只做一次，不反复拉人
         r.add(BlockDef.action("act.home", BlockDef.Category.APPS)
                 .name("回到桌面", "Go to the home screen")

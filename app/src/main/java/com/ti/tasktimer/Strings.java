@@ -876,6 +876,17 @@ public final class Strings {
     public static String xinfaRestoredOff() { return s("恢复了，现在关着", "Restored, switched off"); }
     public static String xinfaNewBlank() { return s("空白", "Blank"); }
     public static String xinfaNewFromTemplate() { return s("从模板开始", "Start from a template"); }
+    public static String xinfaAsk() { return s("跟 AI 说", "Tell AI"); }
+    public static String xinfaAskHint() { return s("用一句话说你想要的心法，比如：每晚十点半提醒我放下手机", "Describe the rule in one sentence"); }
+    public static String xinfaAskWriting() { return s("AI 在写，另一个 AI 复查…", "Writing and reviewing…"); }
+    public static String xinfaAskOffline() { return s("AI 没连上，过一会儿再试", "Couldn't reach AI. Try again later"); }
+    public static String xinfaAskFailed() { return s("AI 没写出能用的，换个说法试试", "AI couldn't write a usable rule. Try rephrasing"); }
+    public static String xinfaAskNoReview() { return s("这次复查没做成，请自己看清楚。", "The review didn't run. Check it yourself."); }
+    public static String xinfaAskReview() { return s("复查：", "Review: "); }
+    public static String xinfaAskDoubt() { return s("复查有疑问：", "The reviewer has a concern: "); }
+    public static String xinfaAskOpen() { return s("打开看看", "Open it"); }
+    public static String xinfaEarn(String task, int min) { return s("做完「" + task + "」，换 " + min + " 分钟", "Did \"" + task + "\": get " + min + " min"); }
+    public static String xinfaEarnConfirm(int min) { return s("确认做完了，放开 " + min + " 分钟", "Yes, I did it: unlock " + min + " min"); }
     public static String xinfaPickTemplate() { return s("选一个模板", "Pick a template"); }
     public static String xinfaLimits() { return s("次数", "How often"); }
     public static String xinfaMaxPerDay() { return s("每天最多几次", "At most per day"); }
@@ -931,6 +942,8 @@ public final class Strings {
             case "overlay": return s("悬浮窗", "Display over apps");
             case "notification": return s("通知", "Notifications");
             case "calendar": return s("日历同步", "Calendar sync");
+            case "dnd": return s("勿扰权限", "Do Not Disturb access");
+            case "notify_read": return s("读通知", "Notification access");
             case "float_window": return s("悬浮小窗（设置里打开）", "the floating window (in Settings)");
             case "one_video": return s("「一次只看一个」（要先开无障碍）", "\"One video at a time\" (needs Accessibility)");
             case "idle_nag": return s("空档催促（设置里「守卫」组，不能是温和档）", "idle nudges (Settings, Guard group, not Gentle)");
@@ -1001,6 +1014,15 @@ public final class Strings {
     public static String xinfaCondRemove() { return s("去掉这个条件", "Remove this condition"); }
     public static String xinfaRunNow() { return s("现在跑一次", "Run now"); }
     /** 心法新建的任务，说明里写上是哪条心法建的（11.16）。 */
+    // 试运行（第 5 步）
+    public static String xinfaReplaySummary(int days, int ifIgnored, int ifPassed, int acts, String guessed) {
+        if (days <= 0) return s("试运行：还没有记录可以拿来算（装上新版后攒几天就有）。", "Trial run: nothing recorded yet to replay (a few days after updating).");
+        String head = s("试运行：按过去 " + days + " 天，你都不理的话会出手 " + ifIgnored + " 次，你都过关的话出手 " + ifPassed + " 次（一共 " + acts + " 个动作和弹窗）。",
+                "Trial run over the past " + days + " days: " + ifIgnored + " times if you ignore it, " + ifPassed + " if you pass every card (" + acts + " actions and cards in all).");
+        if (guessed == null || guessed.isEmpty()) return head;
+        return head + s("这几步猜不出来，照成立算的：" + guessed + "。", " These steps can't be replayed and were counted as holding: " + guessed + ".");
+    }
+    public static String xinfaReplayFailed() { return s("试运行没算出来。", "The trial run didn't work out."); }
     public static String xinfaSyncConflict() { return s("另一台设备也改过，可以退回：点这里，在「历史」里选", "Another device changed this too. Tap to pick a version in History"); }
     // 心法积木的盖屏和锁定（4f）
     public static String xinfaCoverTitle(String name, String app) { return s("心法「" + name + "」盖住了「" + app + "」", "The rule \"" + name + "\" covers " + app); }
@@ -1046,6 +1068,8 @@ public final class Strings {
         switch (code) {
             case "MISSING_FIELD":
                 return "name".equals(detail) ? s("还没起名字", "No name yet") : s("少了内容：" + detail, "Missing: " + detail);
+            case "PRIVATE_STAYS_LOCAL":
+                return s("通知内容只能显示在手机上，不能给 AI、写进笔记或任务", "Notification text can only be shown on the phone");
             case "NO_TRIGGER": return s("还没说什么时候", "No trigger yet");
             case "NO_STEP": return s("还没说然后做什么", "Nothing to do yet");
             case "NOT_A_TRIGGER": return xinfaPlaceProblem("NOT_A_TRIGGER", "");

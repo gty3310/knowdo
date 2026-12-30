@@ -64,7 +64,9 @@ public final class SpecValidator {
         /** 「接着跑」绕成了圈，或接得超过 FlowBlocks.MAX_CHAIN 层（4e）。 */
         CHAIN_LOOP,
         /** 动任务（修改、开始、暂停、完成、加时）之前，这一次运行里没有一定会被用户答过的弹窗（11.16）。 */
-        NEEDS_USER_TAP
+        NEEDS_USER_TAP,
+        /** 只能留在本机的内容（通知）被写进了给 AI 或会上云的积木里。 */
+        PRIVATE_STAYS_LOCAL
     }
 
     public static final class Issue {
@@ -223,6 +225,7 @@ public final class SpecValidator {
         tapGate(spec.steps(), false, out);
 
         checkUntrusted(spec, byId, out);
+        checkLocalOnly(spec, out);
         return new Result(out);
     }
 
@@ -479,6 +482,24 @@ public final class SpecValidator {
         return d.effect == BlockDef.Effect.RESTRICT || d.effect == BlockDef.Effect.RELAX
                 || (d.effect == BlockDef.Effect.WRITE && d.category == BlockDef.Category.TASK);
     }
+
+    /** 通知内容只进本机显示的积木：引用它的其它步骤（给 AI 的话、笔记、任务）一律不让保存。 */
+    private void checkLocalOnly(XinfaSpec spec, List<Issue> out) {
+        Set<String> kept = new HashSet<>();
+        for (SpecStep s : spec.allSteps()) {
+            BlockDef d = registry.get(s.block());
+            if (d.localOnly) {
+                kept.add(s.id());
+                continue;
+            }
+            if (FlowBlocks.IF.equals(d.id) || FlowBlocks.LOGIC.equals(d.id) || !textRefsTainted(s, kept)) continue;
+            if (!LOCAL_SHOW.contains(d.id)) out.add(new Issue(Code.PRIVATE_STAYS_LOCAL, s.id(), d.id));
+            else if (d.role == BlockDef.Role.WAIT) kept.add(s.id()); // 卡片的回答里可能带着原文
+        }
+    }
+
+    private static final Set<String> LOCAL_SHOW = new HashSet<>(java.util.Arrays.asList(
+            "ui.card", "ui.options", "phone.notify", "phone.float"));
 
     private static boolean refsTainted(SpecStep s, Set<String> tainted) {
         return whenTainted(s, tainted) || textRefsTainted(s, tainted);

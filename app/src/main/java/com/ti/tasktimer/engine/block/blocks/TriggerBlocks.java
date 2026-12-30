@@ -119,6 +119,29 @@ public final class TriggerBlocks {
                         {"any", "不管人还在不在那个软件上", "whether or not I'm still on that app"},
                         {"stayed", "人还在那个软件上", "I'm still on that app"}}))
                 .since(186).stage("B4").build());
+        r.add(BlockDef.trigger("trigger.streak")
+                .name("连续几天", "Days in a row")
+                .say("习惯「{habit}」连续 {days} 天达标（{at} 看）",
+                        "The habit \"{habit}\" is met {days} days in a row (checked at {at})")
+                .param(Param.text("habit", "习惯名", "Habit name", "早起", 1, 20))
+                .param(Param.integer("days", "几天", "Days", 3, 2, 100))
+                .param(Param.time("at", "几点看", "Checked at", "09:00"))
+                .since(186).stage("B5").build());
+        r.add(BlockDef.trigger("trigger.var_changed")
+                .name("某个数字变了", "A number changes")
+                .say("别的心法把「{name}」{how} {value}", "Another rule brings \"{name}\" {how} {value}")
+                .param(Param.var("name", "名字", "Name", "次数"))
+                .param(Param.choice("how", "怎么算", "How", "up", new String[][] {
+                        {"up", "加到", "up to"},
+                        {"down", "降到", "down to"}}))
+                .param(Param.integer("value", "多少", "Value", 5, 0, 100000))
+                .since(186).stage("B5").build());
+        r.add(BlockDef.trigger("trigger.notification")
+                .name("收到某个通知", "A notification arrives")
+                .say("收到「{app}」的通知", "A notification from \"{app}\"")
+                .param(Param.text("app", "软件名", "App name", "微信", 1, 30))
+                .permission("notify_read")
+                .since(186).stage("B7").build());
         r.add(BlockDef.trigger("trigger.manual")
                 .name("我点一下", "When I tap")
                 .say("在心法列表上点「现在跑一次」", "When I tap \"Run now\" in the list")
