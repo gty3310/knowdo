@@ -184,7 +184,7 @@ public class XinfaActivity extends Activity {
     private void addUsageLine(LinearLayout card, String xinfaId) {
         if (!XinfaUsage.shown(this)) return;
         XinfaUsage.Sum s = XinfaUsage.total(this, xinfaId);
-        TextView t = tv(Strings.xinfaUsageLine(s.tokens, XinfaUsage.money(s.usd), s.web), 13, Ui.sub(this));
+        TextView t = tv(Strings.xinfaUsageLine(s.usd, s.web), 13, Ui.sub(this));
         t.setPadding(0, 0, 0, dp(6));
         card.addView(t);
     }

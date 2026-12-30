@@ -9,17 +9,20 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 每条心法调 AI 用了多少 token、花了多少钱、付费查了几次网页（2026-12-30）。
- * token 和钱来自 OpenRouter 回复流末尾的 usage（cost 是实际扣的额度，单位美元），不记价目表、不改云端；
- * 网页查询走 Exa，云端函数不回价钱，这里只记次数。
+ * 每条心法调 AI 花了多少钱、付费查了几次网页（2026-12-30）。
+ * 钱来自 OpenRouter 回复流末尾的 usage.cost（实际扣的额度，单位美元），不记价目表、不改云端；
+ * 中文界面按 {@link #CNY_PER_USD} 折成人民币（约数），英文界面显示美元。
+ * 网页查询走 Exa，云端函数不回价钱，这里只记次数，用来注明「不含」。
  *
- * 存法：每台设备只写自己那一格 {@code d_<设备号>} = {"<心法id>": {"t":token,"c":美元,"w":查询次数}}，
+ * 存法：每台设备只写自己那一格 {@code d_<设备号>} = {"<心法id>": {"c":美元,"w":查询次数}}，
  * 每一格各自跟账号同步（{@link SettingsCatalog}），显示时各格相加，所以两台手机不会互相盖掉。
  * 这一格改了不单独催一次同步（见 {@link SettingsSync#watch}），搭下一次平常的同步走，省流量。
  */
 final class XinfaUsage {
 
     static final String PREF = "xinfa_usage";
+    /** 1 美元折多少人民币（2026-12-30 查的市场价约 6.63）。汇率变多了只改这一行。 */
+    static final double CNY_PER_USD = 6.63;
     private static final String PREFIX = "d_";
     private static final String SHOW_PREF = "xinfa_prefs";
     private static final String SHOW = "show_usage";
@@ -27,18 +30,16 @@ final class XinfaUsage {
     private XinfaUsage() {}
 
     static final class Sum {
-        long tokens;
         double usd;
         long web;
 
         void add(Sum o) {
-            tokens += o.tokens;
             usd += o.usd;
             web += o.web;
         }
 
         boolean empty() {
-            return tokens <= 0 && usd <= 0 && web <= 0;
+            return usd <= 0 && web <= 0;
         }
     }
 
@@ -79,8 +80,6 @@ final class XinfaUsage {
         JSONObject u = chunk == null ? null : chunk.optJSONObject("usage");
         if (u == null) return null;
         Sum s = new Sum();
-        s.tokens = u.optLong("total_tokens", 0);
-        if (s.tokens <= 0) s.tokens = u.optLong("prompt_tokens", 0) + u.optLong("completion_tokens", 0);
         double cost = u.optDouble("cost", 0);
         s.usd = cost > 0 ? cost : 0;
         return s;
@@ -96,7 +95,7 @@ final class XinfaUsage {
         Sum s = read(o.optJSONObject(xinfaId));
         s.add(used);
         try {
-            o.put(xinfaId, new JSONObject().put("t", s.tokens).put("c", s.usd).put("w", s.web));
+            o.put(xinfaId, new JSONObject().put("c", s.usd).put("w", s.web));
         } catch (Exception ignored) { }
         return o.toString();
     }
@@ -116,17 +115,18 @@ final class XinfaUsage {
         return sum;
     }
 
-    /** 美元数字：免费的写 0，零头很小的也看得出不是 0。 */
-    static String money(double usd) {
-        if (usd <= 0) return "0";
-        if (usd < 0.0001) return "<0.0001";
-        return String.format(Locale.US, usd < 1 ? "%.4f" : "%.2f", usd);
+    /** 带币种的金额：中文折人民币，英文美元。免费的写 0，零头很小的也看得出不是 0。 */
+    static String money(double usd, boolean en) {
+        String sign = en ? "$" : "¥";
+        double v = en ? usd : usd * CNY_PER_USD;
+        if (v <= 0) return sign + "0";
+        if (v < 0.0001) return "<" + sign + "0.0001";
+        return sign + String.format(Locale.US, v < 1 ? "%.4f" : "%.2f", v);
     }
 
     private static Sum read(JSONObject o) {
         Sum s = new Sum();
         if (o == null) return s;
-        s.tokens = o.optLong("t", 0);
         s.usd = o.optDouble("c", 0);
         s.web = o.optLong("w", 0);
         return s;

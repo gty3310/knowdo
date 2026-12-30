@@ -66,7 +66,7 @@ public final class ChatClient {
         sendRouted(ctx, messages, cb, taskParsing, null);
     }
 
-    /** 同上；xinfaId 非 null 时把这一次用掉的 token 和钱记到这条心法头上（{@link XinfaUsage}）。 */
+    /** 同上；xinfaId 非 null 时把这一次用掉的 钱记到这条心法头上（{@link XinfaUsage}）。 */
     public static void sendRouted(Context ctx, JSONArray messages, Callback cb,
                                   boolean taskParsing, String xinfaId) {
         JSONObject route = new JSONObject();
