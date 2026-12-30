@@ -195,6 +195,6 @@ public final class AppClass {
             @Override public void onDelta(String fullText) { }
             @Override public void onDone(String fullText) { cb.on(AiReply.allow(fullText, apps.size())); }
             @Override public void onError(String friendlyMsg) { cb.on(null); }
-        }, false);
+        }, false, BedtimeLock.XINFA_ID);
     }
 }

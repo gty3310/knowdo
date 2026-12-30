@@ -54,6 +54,9 @@ final class SettingsCatalog {
             {"xinfa_prefs", "lock_*", BOOL},
             // 心法弹页上自己改过的标题、问句、提示词
             {"xinfa_prefs", "text_*", TEXT},
+            // 心法卡片上显不显示花了多少；用量每台设备各记自己那一格，相加显示
+            {"xinfa_prefs", "show_usage", BOOL},
+            {"xinfa_usage", "d_*", TEXT},
     };
 
     /** 上面那些存储里，只留本机的键：{存储名/键（* 结尾＝前缀）, 原因}。 */

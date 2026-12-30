@@ -876,6 +876,12 @@ public final class Strings {
     public static String xinfaRestoredOff() { return s("恢复了，现在关着", "Restored, switched off"); }
     public static String xinfaNewBlank() { return s("空白", "Blank"); }
     public static String xinfaNewFromTemplate() { return s("从模板开始", "Start from a template"); }
+    public static String xinfaUsageSwitch() { return s("显示每条心法花了多少", "Show what each rule costs"); }
+    public static String xinfaUsageLine(long tokens, String usd, long web) {
+        String t = String.format(java.util.Locale.US, "%,d", tokens);
+        return s("AI 用了 " + t + " token，花费 " + usd + " 美元", "AI: " + t + " tokens, $" + usd)
+                + (web > 0 ? s("；上网查了 " + web + " 次（另计费）", "; " + web + " web lookups (billed separately)") : "");
+    }
     public static String xinfaAsk() { return s("跟 AI 说", "Tell AI"); }
     public static String xinfaAskHint() { return s("用一句话说你想要的心法，比如：每晚十点半提醒我放下手机", "Describe the rule in one sentence"); }
     public static String xinfaAskWriting() { return s("AI 在写，另一个 AI 复查…", "Writing and reviewing…"); }
