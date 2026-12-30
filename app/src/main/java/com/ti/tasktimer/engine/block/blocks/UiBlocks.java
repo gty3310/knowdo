@@ -14,6 +14,8 @@ import com.ti.tasktimer.engine.block.Rules;
 public final class UiBlocks {
 
     public static final String CHAT_HALF = "ui.chat_half";
+    /** 打给我：像来电一样响，点了接听才出声、开麦（只在软件里打，不打真电话）。 */
+    public static final String CALL = "ui.call";
 
     /** 两种聊天框在过关、审理由、试运行这些规矩上一样。 */
     public static boolean isChat(String block) {
@@ -61,6 +63,20 @@ public final class UiBlocks {
                 .offline(BlockDef.Offline.FAIL)
                 .permission("overlay")
                 .since(186).stage("B7").build());
+        // 打给我：响 30 秒没接就算了，全程不出声不开麦；接起来才连语音。接了并聊过 → ok=true
+        r.add(BlockDef.waiting(CALL, BlockDef.Category.UI)
+                .name("打给我", "Call me")
+                .say("给我打个电话，最多聊 {minutes} 分钟，一天最多 {per_day} 次",
+                        "Call me, up to {minutes} min, {per_day} times a day")
+                .param(Param.integer("minutes", "最长几分钟", "Max minutes", 3, 1, 10))
+                .param(Param.integer("per_day", "一天最多几次", "Calls per day", 3, 1, 10))
+                .text("title", "知行来电", "KnowDo calling", 20)
+                .text("opening", "嗨，是我。刚才在忙什么呢？", "Hi, it's me. What were you up to?", 100)
+                .prompt("他刚才可能分神了。像朋友打电话一样，温和地聊几句，帮他想清楚现在要做哪件事", 800)
+                .output(Output.bool("ok", "接了电话", "answered"))
+                .effect(BlockDef.Effect.SHOW)
+                .permission("overlay")
+                .since(187).stage("B7").build());
         // AI 说一句（11.11）：必须有兜底句；AI 报错、回空或超过 20 秒就用兜底句；生成完重查前面的条件，
         // 任务已经停了或换了就不弹；最多 200 字。产出按提示词有没有引用外来内容标外来（校验器按引用传染）
         r.add(BlockDef.waiting("ui.ai_line", BlockDef.Category.UI)

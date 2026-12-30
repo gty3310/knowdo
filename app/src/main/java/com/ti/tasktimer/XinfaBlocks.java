@@ -6,6 +6,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.Log;
 
+import com.ti.tasktimer.engine.block.blocks.UiBlocks;
 import com.ti.tasktimer.engine.BlockStore;
 import com.ti.tasktimer.engine.Engine;
 import com.ti.tasktimer.engine.EngineEvents;
@@ -64,6 +65,8 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
     static final long SHOW_DEADLINE_MS = 30 * 60_000L;
     /** 弹窗显示出来以后等用户多久（4.2 第 2 条），每次用户动一下重新算。 */
     static final long ANSWER_MS = 10 * 60_000L;
+    /** 「打给我」最多等这么久出来电页：过了就当没打，免得半小时后才响一通过时的电话。 */
+    static final long CALL_SHOW_MS = 2 * 60_000L;
     /** 到点那一刻进程刚被拉起、错过了排时：这么久以内的补跑（只补一次）。 */
     static final long CATCHUP_MS = 15 * 60_000L;
     /** AI 审理由最多等多久，过了走断网退路。 */
@@ -1323,7 +1326,9 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         if (d.hasPrompt()) {
             String user = step.prompt() != null ? step.prompt() : d.prompt;
             card.put("prompt", TextVars.render(Program.fillRefs(user, r.outputs()), vars));
-            card.put("fixed", BuiltinSpecs.fixedChatPrompt(s, SpecScope.chatRounds(d, step), bedtimeNote()));
+            card.put("fixed", UiBlocks.CALL.equals(d.id)
+                    ? XinfaCall.fixedPrompt(en, Param.asInt(d.value(step, "minutes")))
+                    : BuiltinSpecs.fixedChatPrompt(s, SpecScope.chatRounds(d, step), bedtimeNote()));
         }
         String intentId = "xb:" + r.runId + ":" + step.id();
         if ("ui.ai_line".equals(d.id)) {
@@ -1433,8 +1438,10 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 if (d.hasPrompt()) {
                     String user = ins.step.prompt() != null ? ins.step.prompt() : d.prompt;
                     card.put("prompt", TextVars.render(Program.fillRefs(user, sample), vars));
-                    card.put("fixed", BuiltinSpecs.fixedChatPrompt(draft, SpecScope.chatRounds(d, ins.step),
-                            bedtimeNote()));
+                    card.put("fixed", UiBlocks.CALL.equals(d.id)
+                            ? XinfaCall.fixedPrompt(en, Param.asInt(d.value(ins.step, "minutes")))
+                            : BuiltinSpecs.fixedChatPrompt(draft, SpecScope.chatRounds(d, ins.step),
+                                    bedtimeNote()));
                 }
             } else if (d.id.startsWith("write.") || d.id.startsWith("phone.") || d.id.startsWith("act.")
                     || d.id.startsWith("task.")) {
@@ -2279,6 +2286,20 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 case "act.hold":
                     if (shadow) return would(run, step);
                     return manageApps(step, d, run);
+                // ---- 打给我：能不能打在这里挡，能打再走下面「等用户答」 ----
+                case "ui.call": {
+                    if (shadow) return would(run, step);
+                    if (Engine.inCall(app)) return Result.no("in_call");
+                    if (AlarmRing.isRinging()) return Result.no("already_ringing");
+                    if (!screenOn()) {
+                        ScreenOffPolicy.Decision q = ScreenOffPolicy.forNow(app, false);
+                        if (!q.sound && !q.vibrate) return Result.no("screen_off_quiet");
+                    }
+                    if (XinfaCall.countToday(app, run.xinfa) >= Param.asInt(d.value(step, "per_day"))) {
+                        return Result.no("call_cap");
+                    }
+                    break;
+                }
                 // ---- AI ----
                 case "ai.review_reason":
                     if (shadow) return Result.ok(new JSONObject().put("ok", true));
@@ -2289,7 +2310,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
             if (d.role == BlockDef.Role.WAIT && d.category == BlockDef.Category.UI || "write.diary".equals(d.id)) {
                 if (shadow) return would(run, step);
                 long now = System.currentTimeMillis();
-                long until = now + SHOW_DEADLINE_MS;
+                long until = now + (UiBlocks.CALL.equals(d.id) ? CALL_SHOW_MS : SHOW_DEADLINE_MS);
                 long deadline = run.trigger.optLong("deadline", 0);
                 if (deadline > now) until = Math.min(until, deadline); // 课前自勉：上课时刻过期（11.1）
                 Result res = Result.waitAnswer("ui", until);
