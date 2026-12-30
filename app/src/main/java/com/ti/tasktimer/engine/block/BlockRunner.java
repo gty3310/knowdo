@@ -326,6 +326,18 @@ public final class BlockRunner {
         r.waitUntil = until;
     }
 
+    /**
+     * 正在等的那一步自己失败了（AI 总结断网等，离线做法是 FAIL 的积木）：记下这一步失败，整次运行算失败。
+     * 只对正在等 stepId 的运行生效。
+     */
+    public void failWait(Run r, String stepId, String why) {
+        if (r.state != State.WAITING || stepId == null || !stepId.equals(r.waitStep)) return;
+        Program p = program(r);
+        if (p != null && listener != null) listener.onStep(r, p.at(r.pc).step, Result.fail(why));
+        clearWait(r);
+        end(r, State.FAILED, stepId, why);
+    }
+
     /** 用户或系统收掉这次运行（心法被关、改版等）。 */
     public void stop(Run r, String why) {
         if (r.finished()) return;

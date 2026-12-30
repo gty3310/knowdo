@@ -62,7 +62,9 @@ public final class SpecValidator {
         /** 拿「聊完了」当放行关口：聊天的 ok 是用户点的，不是 AI 认可，放行前必须先审理由（11.8）。 */
         CHAT_NOT_A_GATE,
         /** 「接着跑」绕成了圈，或接得超过 FlowBlocks.MAX_CHAIN 层（4e）。 */
-        CHAIN_LOOP
+        CHAIN_LOOP,
+        /** 动任务（修改、开始、暂停、完成、加时）之前，这一次运行里没有一定会被用户答过的弹窗（11.16）。 */
+        NEEDS_USER_TAP
     }
 
     public static final class Issue {
@@ -218,6 +220,7 @@ public final class SpecValidator {
         for (SpecStep s : spec.allSteps()) byId.put(s.id(), s);
         walk(spec.steps(), 0, new HashSet<String>(), byId, out);
         chatGate(spec.steps(), false, out);
+        tapGate(spec.steps(), false, out);
 
         checkUntrusted(spec, byId, out);
         return new Result(out);
@@ -392,6 +395,29 @@ public final class SpecValidator {
             }
         }
         return pending;
+    }
+
+    /**
+     * 动任务要先有人点过（11.16）：修改、开始、暂停、完成、加时前面，必须有一定跑过、等用户答了才往下走的弹窗
+     * （大窗、选项、理由、选时间、自问一句）。聊天不算，理由同 6.3。「如果」的两路各自从进来时的状态走；
+     * 走完两路都答过才算答过（保守）。
+     * @return 走完这一串后是否一定答过
+     */
+    private boolean tapGate(List<SpecStep> steps, boolean answered, List<Issue> out) {
+        for (SpecStep st : steps) {
+            BlockDef bd = registry.get(st.block());
+            if (bd == null) continue;
+            if (com.ti.tasktimer.engine.block.blocks.TaskBlocks.NEEDS_TAP.contains(bd.id) && !answered) {
+                out.add(new Issue(Code.NEEDS_USER_TAP, st.id(), bd.id));
+            }
+            if (com.ti.tasktimer.engine.block.blocks.TaskBlocks.USER_TAPS.contains(bd.id)) answered = true;
+            if (FlowBlocks.IF.equals(bd.id)) {
+                boolean a = tapGate(st.thenSteps(), answered, out);
+                boolean b = tapGate(st.elseSteps(), answered, out);
+                answered = a && b;
+            }
+        }
+        return answered;
     }
 
     private void checkTextRefs(SpecStep s, Set<String> avail, Map<String, SpecStep> byId, List<Issue> out) {

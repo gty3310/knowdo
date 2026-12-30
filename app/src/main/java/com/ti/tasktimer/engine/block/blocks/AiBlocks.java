@@ -22,5 +22,23 @@ public final class AiBlocks {
                 .offline(BlockDef.Offline.TEMPLATE)
                 .needs("ui.reason")
                 .stage("B2").build());
+        // 4e 后半：只读最近一次已有的屏幕判定，超过 10 分钟算没有，不为它截图（11.16）
+        r.add(BlockDef.check("ai.screen_drift", BlockDef.Category.AI)
+                .name("屏幕内容是不是分神", "Is the screen a drift")
+                .say("最近一次屏幕判定是分神", "The last screen check says drifting")
+                .output(Output.bool("ok", "是分神", "drifting"))
+                .output(Output.bool("has", "10 分钟内有判定", "checked in the last 10 minutes"))
+                .output(Output.text("kind", "哪一类", "what kind"))
+                .permission("accessibility")
+                .since(186).stage("B4").build());
+        // 总结一段字：产出跟着输入走外来标记（校验器按引用传染）；断网就失败，不编
+        r.add(BlockDef.waiting("ai.summary", BlockDef.Category.AI)
+                .name("AI 总结一段", "AI sums up")
+                .say("让 AI 总结「{t.input}」", "Let AI sum up \"{t.input}\"")
+                .text("input", "", "", 300)
+                .prompt("用一两句话总结要点", 800)
+                .output(Output.text("summary", "总结", "summary"))
+                .offline(BlockDef.Offline.FAIL)
+                .since(186).stage("B4").build());
     }
 }

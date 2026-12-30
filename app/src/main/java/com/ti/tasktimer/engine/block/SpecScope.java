@@ -48,7 +48,9 @@ public final class SpecScope {
         /** 前面要先有某一块（BlockDef.needs）。 */
         NEEDS_BLOCK,
         /** 「如果」前面还没有能用来判断的结果。 */
-        NOTHING_TO_TEST
+        NOTHING_TO_TEST,
+        /** 动任务的积木前面还没有一张用户答的弹窗（11.16）。 */
+        NEEDS_TAP
     }
 
     /** 全局文字变量，编辑器按这个顺序列。 */
@@ -127,6 +129,13 @@ public final class SpecScope {
         if (d.needs != null) {
             for (SpecStep s : before(spec, at)) if (d.needs.equals(s.block())) return null;
             return Problem.NEEDS_BLOCK;
+        }
+        if (com.ti.tasktimer.engine.block.blocks.TaskBlocks.NEEDS_TAP.contains(d.id)) {
+            // 动任务要先有人点过（11.16）：前面一定跑过的步骤里要有一张用户答的弹窗
+            for (SpecStep s : before(spec, at)) {
+                if (com.ti.tasktimer.engine.block.blocks.TaskBlocks.USER_TAPS.contains(s.block())) return null;
+            }
+            return Problem.NEEDS_TAP;
         }
         return null;
     }
