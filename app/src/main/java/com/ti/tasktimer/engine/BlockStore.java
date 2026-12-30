@@ -195,6 +195,21 @@ public final class BlockStore {
                 new String[] {String.valueOf(cutoff)});
     }
 
+    /** 把一版没存成现行的改动直接放进历史（两边都改了、用户选了另一版时，11.14）。 */
+    public void addRev(String xinfa, int rev, String json, String why) {
+        SQLiteDatabase d = db();
+        ContentValues h = new ContentValues();
+        h.put("xinfa", xinfa);
+        h.put("rev", rev);
+        h.put("json", json);
+        h.put("saved_at", System.currentTimeMillis());
+        h.put("why", why);
+        d.insert("spec_revs", null, h);
+        d.execSQL("DELETE FROM spec_revs WHERE xinfa=? AND id NOT IN "
+                + "(SELECT id FROM spec_revs WHERE xinfa=? ORDER BY id DESC LIMIT " + KEEP_REVS + ")",
+                new Object[] {xinfa, xinfa});
+    }
+
     /** 历史：最近 20 版，新的在前。每项 {rev, json, saved_at, why}。 */
     public List<String[]> revs(String xinfa) {
         List<String[]> out = new ArrayList<>();

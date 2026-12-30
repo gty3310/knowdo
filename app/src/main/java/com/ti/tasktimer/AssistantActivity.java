@@ -250,9 +250,25 @@ public class AssistantActivity extends Activity {
             content.addView(row);
             divider();
         }
+        for (final com.ti.tasktimer.engine.block.XinfaSpec sp : XinfaBlocks.userSpecs(this)) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(4), dp(11), dp(4), dp(11));
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            texts.addView(tv(sp.name(), 14.5f, Ui.text(this)));
+            texts.addView(tv(Strings.xinfaState(sp.mode()), 12, Ui.sub(this)));
+            row.addView(texts);
+            row.addView(tv("›", 15, Ui.sub(this)));
+            row.setOnClickListener(v -> XinfaEditActivity.open(this, sp.id()));
+            content.addView(row);
+            divider();
+        }
         TextView add = tv(Strings.xinfaAddRow(), 12.5f, Ui.accent(this));
         add.setPadding(dp(4), dp(11), dp(4), 0);
-        add.setOnClickListener(v -> toast(Strings.xinfaAddToast()));
+        add.setOnClickListener(v -> XinfaEditActivity.create(this));
         content.addView(add);
     }
 

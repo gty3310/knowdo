@@ -118,4 +118,24 @@ public class SpecDiffTest {
         assertEquals(SpecDiff.canonical(new JSONObject("{\"a\":1,\"b\":{\"c\":2.0,\"d\":[1,\"x\"]}}")),
                 SpecDiff.canonical(new JSONObject("{\"b\":{\"d\":[1.0,\"x\"],\"c\":2},\"a\":1.0}")));
     }
+
+    /** 改了又改回去、按两下「＋」「−」回到原处：执行起来一样，不该过门（#41 复查留给 4b）。 */
+    @Test public void changedAndChangedBackIsNotAChange() throws Exception {
+        SpecDiff d = new SpecDiff(BlockRegistry.standard(), null);
+        SpecEdit e = new SpecEdit(LIVE);
+        e.setParam("s2", "min_chars", 9);
+        e.setParam("s2", "min_chars", null);
+        assertEquals(SpecDiff.Verdict.OK, d.check(LIVE, e.json(), false));
+        e.setParam("s2", "min_chars", 5); // 明写出来的默认值
+        assertEquals(SpecDiff.Verdict.OK, d.check(LIVE, e.json(), false));
+        e.setParam("s2", "min_chars", 4);
+        assertEquals(SpecDiff.Verdict.GATE, d.check(LIVE, e.json(), false));
+        // 往分叉里加一块又删掉，留下空的 else
+        String noElse = LIVE.replace(",\"else\":[{\"id\":\"s6\",\"b\":\"act.cover\",\"p\":{\"minutes\":30}}]", "")
+                .replace("phone.notify\",\"t\":{\"text\":\"给你 10 分钟\"}", "act.cover\"");
+        SpecEdit f = new SpecEdit(noElse);
+        f.remove(f.add(SpecEdit.Pos.branch("s4", SpecEdit.ELSE, 0), "phone.vibrate"));
+        assertTrue(f.json(), f.json().contains("\"else\":[]"));
+        assertEquals(SpecDiff.Verdict.OK, d.check(noElse, f.json(), false));
+    }
 }

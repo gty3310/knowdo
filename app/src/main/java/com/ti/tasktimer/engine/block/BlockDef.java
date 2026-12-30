@@ -84,6 +84,9 @@ public final class BlockDef {
     /** 前面必须有一定会跑到的哪块积木（如审理由要先写理由）；不需要为 null。 */
     public final String needs;
 
+    /** 执行代码做好了没有；没做好的不进积木库（11.12：库里看见的每一块都真的能用）。 */
+    public final boolean ready;
+
     private final Map<String, Param> params;
     private final Map<String, TextSlot> texts;
     private final Map<String, Output> outputs;
@@ -106,6 +109,7 @@ public final class BlockDef {
         this.since = b.since;
         this.stage = b.stage;
         this.needs = b.needs;
+        this.ready = b.ready;
         this.rules = Collections.unmodifiableList(new ArrayList<>(b.rules));
         this.params = Collections.unmodifiableMap(new LinkedHashMap<>(b.params));
         this.texts = Collections.unmodifiableMap(new LinkedHashMap<>(b.texts));
@@ -178,6 +182,7 @@ public final class BlockDef {
         private int since;
         private String stage = "";
         private String needs;
+        private boolean ready = true;
         private final List<Rule> rules = new ArrayList<>();
         private final Map<String, Param> params = new LinkedHashMap<>();
         private final Map<String, TextSlot> texts = new LinkedHashMap<>();
@@ -225,6 +230,8 @@ public final class BlockDef {
         public Builder stage(String s) { stage = s; return this; }
 
         public Builder needs(String blockId) { needs = blockId; return this; }
+
+        public Builder notReady() { ready = false; return this; }
 
         public Builder rule(Rule r) { rules.add(r); return this; }
 

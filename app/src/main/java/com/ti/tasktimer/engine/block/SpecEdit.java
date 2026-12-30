@@ -9,8 +9,12 @@ import org.json.JSONObject;
 import java.security.SecureRandom;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 
 /**
  * 编辑一条心法的草稿副本（XINFA-BLOCKS 11.14，4a 的底子）：增、删、复制、上下移、进出分叉、改旋钮和文字。
@@ -107,6 +111,36 @@ public final class SpecEdit {
         }
     }
 
+    /** 改一项次数限制（limits）；0 或负数＝不限，去掉这一项，一项都不剩就去掉整个 limits。 */
+    public void setLimit(String key, int value) throws SpecException {
+        remember();
+        try {
+            JSONObject l = doc.optJSONObject("limits");
+            if (l == null) l = new JSONObject();
+            if (value > 0) l.put(key, value);
+            else l.remove(key);
+            if (l.length() == 0) doc.remove("limits");
+            else doc.put("limits", l);
+        } catch (JSONException e) {
+            undoLast();
+            throw new SpecException(e.getMessage());
+        }
+    }
+
+    /** 整份换掉（「恢复成自带的样子」）；能撤销。 */
+    public void replaceAll(String json) throws SpecException {
+        JSONObject next;
+        try {
+            next = new JSONObject(json);
+        } catch (JSONException e) {
+            throw new SpecException("not json: " + e.getMessage());
+        }
+        remember();
+        doc = next;
+        collectIds(doc.optJSONArray("triggers"));
+        collectIds(doc.optJSONArray("steps"));
+    }
+
     // ---------------- 增删移 ----------------
 
     /** 在 at 加一块积木，返回新步骤的 id。 */
@@ -134,14 +168,19 @@ public final class SpecEdit {
         return true;
     }
 
-    /** 复制一块放在它后面，返回新 id；里面的分叉步骤也换新 id。 */
+    /**
+     * 复制一块放在它后面，返回新 id；里面的分叉步骤也换新 id，复制出来的这一份里互相的引用
+     * （条件、参数、文字、提示词）跟着指到新 id。指向外面的引用不动。
+     */
     public String duplicate(String id) throws SpecException {
         Loc l = locate(id);
         if (l == null) throw new SpecException("no step " + id);
         try {
             JSONObject copy = new JSONObject(l.list.getJSONObject(l.index).toString());
             String prefix = "triggers".equals(l.listName) ? "t" : "s";
-            reId(copy, prefix);
+            Map<String, String> ids = new HashMap<>();
+            reId(copy, prefix, ids);
+            remapRefs(copy, ids);
             remember();
             insert(l.list, l.index + 1, copy);
             return copy.getString("id");
@@ -267,6 +306,8 @@ public final class SpecEdit {
             }
             if (value == null) b.remove(name);
             else b.put(name, value);
+            // 恢复默认后不留空的 {}：和没改过的那版比要一样，不该多问一次理由（#41 复查）
+            if (b.length() == 0) o.remove(bag);
         } catch (JSONException e) {
             undoLast();
             throw new SpecException(e.getMessage());
@@ -375,13 +416,51 @@ public final class SpecEdit {
         }
     }
 
-    private void reId(JSONObject o, String prefix) throws JSONException {
-        o.put("id", newId(prefix));
+    private void reId(JSONObject o, String prefix, Map<String, String> ids) throws JSONException {
+        String fresh = newId(prefix);
+        ids.put(o.optString("id"), fresh);
+        o.put("id", fresh);
         for (String br : new String[] {THEN, ELSE}) {
             JSONArray b = o.optJSONArray(br);
             if (b == null) continue;
-            for (int i = 0; i < b.length(); i++) reId(b.getJSONObject(i), "s");
+            for (int i = 0; i < b.length(); i++) reId(b.getJSONObject(i), "s", ids);
         }
+    }
+
+    private static void remapRefs(JSONObject o, Map<String, String> ids) throws JSONException {
+        JSONObject w = o.optJSONObject("when");
+        if (w != null) {
+            String ref = w.optString("ref", "");
+            int dot = ref.indexOf('.');
+            String to = dot > 0 ? ids.get(ref.substring(0, dot)) : null;
+            if (to != null) w.put("ref", to + ref.substring(dot));
+        }
+        for (String bag : new String[] {"p", "t"}) {
+            JSONObject b = o.optJSONObject(bag);
+            if (b == null) continue;
+            Set<String> names = new HashSet<>();
+            for (Iterator<String> it = b.keys(); it.hasNext(); ) names.add(it.next());
+            for (String k : names) {
+                if (b.opt(k) instanceof String) b.put(k, remapText(b.getString(k), ids));
+            }
+        }
+        if (o.opt("prompt") instanceof String) o.put("prompt", remapText(o.getString("prompt"), ids));
+        for (String br : new String[] {THEN, ELSE}) {
+            JSONArray a = o.optJSONArray(br);
+            for (int i = 0; a != null && i < a.length(); i++) remapRefs(a.getJSONObject(i), ids);
+        }
+    }
+
+    private static String remapText(String text, Map<String, String> ids) {
+        Matcher m = SpecValidator.REF.matcher(text);
+        StringBuffer b = new StringBuffer();
+        while (m.find()) {
+            String to = ids.get(m.group(1));
+            m.appendReplacement(b, Matcher.quoteReplacement(
+                    to == null ? m.group(0) : "{" + to + "." + m.group(2) + "}"));
+        }
+        m.appendTail(b);
+        return b.toString();
     }
 
     private static final String ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";

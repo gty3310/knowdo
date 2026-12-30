@@ -87,4 +87,20 @@ public class SpecReadbackTest {
         assertTrue(night, night.contains("当 每天 22:00\n1. 弹出聊天，最多 3 个来回\n2. 如果「弹出聊天框」聊完了"));
         assertTrue(night, night.endsWith("每天最多 1 次"));
     }
+
+    @Test public void variablesAreReadInPlainWords() throws Exception {
+        XinfaSpec s = XinfaSpec.parse("{\"mode\":\"live\",\"steps\":["
+                + "{\"id\":\"a\",\"b\":\"ui.reason\"},{\"id\":\"b\",\"b\":\"ui.reason\"},"
+                + "{\"id\":\"c\",\"b\":\"ui.card\",\"t\":{\"title\":\"{now} 你说 {b.text}\"}},"
+                + "{\"id\":\"d\",\"b\":\"phone.notify\",\"t\":{\"text\":\"{gone.text} {body}\"}},"
+                + "{\"id\":\"e\",\"b\":\"ui.options\",\"t\":{\"o2\":\"歇会儿\"}},"
+                + "{\"id\":\"f\",\"b\":\"flow.if\",\"when\":{\"ref\":\"e.choice\",\"op\":\"==\",\"value\":2}},"
+                + "{\"id\":\"g\",\"b\":\"flow.if\",\"when\":{\"ref\":\"b.chars\",\"op\":\">=\",\"value\":2}}]}");
+        String t = new SpecReadback(BlockRegistry.standard(), false).text(s);
+        assertTrue(t, t.contains("弹出大窗「〔现在几点〕 你说 〔写一句理由 2：理由〕」"));
+        assertTrue(t, t.contains("发一条通知「〔引用断了〕 〔心法文字〕」"));
+        assertTrue(t, t.contains("如果「选项按钮」选了第 2 个「歇会儿」"));
+        assertTrue(t, t.contains("如果「写一句理由 2」的字数至少 2"));
+        assertFalse(t, t.contains("{"));
+    }
 }

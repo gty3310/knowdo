@@ -770,8 +770,6 @@ public final class Strings {
     }
     public static String xinfaNowAuto() { return s("现在能自动触发了，打开试试", "It can now trigger on its own, try turning it on"); }
     public static String xinfaTriggerNoteLabel() { return s("你以前写的触发说明（实际按下面的积木触发）", "Your earlier trigger note (it actually runs by the blocks below)"); }
-    public static String xinfaBlocksLabel() { return s("实际怎么触发", "How it actually runs"); }
-    public static String xinfaNightLockNote() { return s("到点锁软件由「到点睡觉」负责", "Locking apps at bedtime is handled by Bedtime lock"); }
     public static String xinfaClassTitleLabel() { return s("日历标题含", "Calendar title has"); }
     public static String xinfaMinutesBefore() { return s("提前几分钟", "Minutes before"); }
     public static String xinfaAtTime() { return s("几点", "Time"); }
@@ -793,6 +791,211 @@ public final class Strings {
         }
         return null;
     }
+    // ---------------- 心法编辑器（XINFA-BLOCKS 11.14，第 4 步 4b） ----------------
+    public static String xinfaNew() { return s("新建心法", "New rule"); }
+    public static String xinfaNewName() { return s("新心法", "New rule"); }
+    public static String xinfaCopyName(String n) {
+        String t = n.length() > 17 ? n.substring(0, 17) : n;
+        return s(t + " 副本", t + " 2");
+    }
+    public static String xinfaNameLabel() { return s("名字", "Name"); }
+    public static String xinfaLegacyNote() { return s("这条现在是一整块，以后可以拆开改", "This one is a single piece for now; later it can be taken apart"); }
+    public static String xinfaNoTrigger() { return s("还没有触发", "No trigger yet"); }
+    public static String xinfaState(String mode) {
+        switch (mode) {
+            case "live": return s("生效", "On");
+            case "shadow": return s("只记录", "Log only");
+            case "off": return s("关掉", "Off");
+            default: return s("草稿", "Draft");
+        }
+    }
+    public static String xinfaStateTitle() { return s("状态", "Status"); }
+    public static String xinfaNotSaved() { return s("有没存的改动", "unsaved changes"); }
+    public static String xinfaResumed() { return s("接着上次没存完的改", "Picking up your unsaved changes"); }
+    public static String xinfaTimerHint() { return s("任务还在计时，改心法也算在里面", "Your task timer is still running while you edit"); }
+    public static String xinfaUndo() { return s("撤销", "Undo"); }
+    public static String xinfaBack() { return s("返回", "Back"); }
+    public static String xinfaBackToChain() { return s("回到整条", "Whole rule"); }
+    public static String xinfaBodyEmpty() { return s("写一句提醒自己的话", "Write something to remind yourself"); }
+    public static String xinfaWhen() { return s("什么时候", "When"); }
+    public static String xinfaThen() { return s("然后", "Then"); }
+    public static String xinfaThenBranch() { return s("成立时", "If so"); }
+    public static String xinfaElseBranch() { return s("否则", "Otherwise"); }
+    public static String xinfaAddTrigger() { return s("加一个触发", "Add a trigger"); }
+    public static String xinfaAddStep() { return s("加一块", "Add a block"); }
+    public static String xinfaMenu() { return s("更多操作", "More actions"); }
+    public static String xinfaMoveUp() { return s("上移", "Move up"); }
+    public static String xinfaMoveDown() { return s("下移", "Move down"); }
+    public static String xinfaCantMove() { return s("已经到头了", "Can't move any further"); }
+    public static String xinfaCopy() { return s("复制", "Duplicate"); }
+    public static String xinfaInsertAbove() { return s("在上面加一块", "Add a block above"); }
+    public static String xinfaDelete() { return s("删除", "Delete"); }
+    public static String xinfaDeleteTitle(String n) { return s("删掉「" + n + "」？", "Delete \"" + n + "\"?"); }
+    public static String xinfaDiscardTitle(String n) { return s("放弃「" + n + "」？还没存过，放弃就没了", "Discard \"" + n + "\"? It was never saved"); }
+    public static String xinfaDeleted() { return s("删掉了", "Deleted"); }
+    public static String xinfaLimits() { return s("次数", "How often"); }
+    public static String xinfaMaxPerDay() { return s("每天最多几次", "At most per day"); }
+    public static String xinfaCooldownMin() { return s("两次之间至少隔", "Quiet time between"); }
+    public static String xinfaNoLimit() { return s("不限", "No limit"); }
+    public static String xinfaLess(String what) { return s(what + " 减少", "Less: " + what); }
+    public static String xinfaMore(String what) { return s(what + " 增加", "More: " + what); }
+    public static String xinfaGoShadow() { return s("先只记录", "Log only first"); }
+    public static String xinfaToShadow() { return s("改成只记录", "Switch to log only"); }
+    public static String xinfaGoLive() { return s("直接生效", "Turn on"); }
+    public static String xinfaTurnOff() { return s("关掉", "Turn off"); }
+    public static String xinfaShadowNote() { return s("只记录：照样跑，只记下本来会做什么，不弹窗、不动手", "Log only: it runs and notes what it would have done, without showing or doing anything"); }
+    public static String xinfaRestoreBuiltin() { return s("恢复成自带的样子", "Restore the original"); }
+    public static String xinfaRestored() { return s("换回来了，按保存才算", "Restored; tap Save to keep it"); }
+    public static String xinfaLeaveTitle() { return s("改动还没存", "You have unsaved changes"); }
+    public static String xinfaDiscard() { return s("放弃", "Discard"); }
+    public static String xinfaKeepEditing() { return s("继续改", "Keep editing"); }
+    public static String xinfaInvalidTitle() { return s("还有地方没填好", "Some parts aren't ready"); }
+    public static String xinfaSaveDraft() { return s("存成草稿，先不跑", "Save as a draft (won't run)"); }
+    public static String xinfaConflictTitle() { return s("这条在别处改过了", "This was changed elsewhere"); }
+    public static String xinfaConflictMsg() { return s("你打开之后，它又被改了一次。没选的那版会留在历史里", "It changed after you opened it. The version you don't pick stays in history"); }
+    public static String xinfaUseMine() { return s("用我这版", "Use mine"); }
+    public static String xinfaUseOther() { return s("看那一版", "Open the other"); }
+    public static String xinfaSavedAs(String mode) {
+        switch (mode) {
+            case "live": return s("存好了，已生效", "Saved and on");
+            case "shadow": return s("存好了，只记录", "Saved, log only");
+            case "off": return s("存好了，关着", "Saved, off");
+            default: return s("存成草稿了", "Saved as a draft");
+        }
+    }
+    /** 存不了、改不了的原因（XinfaBlocks.ERR_* 和别的）。 */
+    public static String xinfaSaveError(String err, int max) {
+        switch (err) {
+            case "locked": return s("现在锁着，改不了", "It's locked right now");
+            case "gate_required": return s("这次改动要先写理由，再试一次", "This change needs a reason first; please try again");
+            case "too_many": return s("自己建的最多 " + max + " 条，先删掉一条", "Up to " + max + " rules of your own; delete one first");
+            case "not_found": return s("找不到这条心法了", "This rule is gone");
+            case "builtin": return s("自带的不能删，可以关掉", "Built-in rules can't be deleted, only turned off");
+            default: return s("没存成：" + err, "Not saved: " + err);
+        }
+    }
+    public static String xinfaNeedsUpdate() { return s("这条是新版软件写的，更新软件才能改", "Written by a newer version; update the app to edit it"); }
+    public static String xinfaGateTitle() { return s("改松这条心法？", "Loosen this rule?"); }
+    public static String xinfaGateHint() { return s("为什么要改", "Why change it"); }
+    /** 给 AI 看的，固定中文。 */
+    public static String xinfaGateAction(String from, String to) {
+        return to.isEmpty() ? "删掉这条心法。原来：「" + from + "」" : "改这条心法。原来：「" + from + "」，改成：「" + to + "」";
+    }
+    public static String xinfaPermName(String p) {
+        switch (p) {
+            case "accessibility": return s("无障碍", "Accessibility");
+            case "overlay": return s("悬浮窗", "Display over apps");
+            case "notification": return s("通知", "Notifications");
+            case "calendar": return s("日历同步", "Calendar sync");
+            default: return p;
+        }
+    }
+    public static String xinfaMissingPerm(String names) { return s("现在不起作用：没开" + names + "，点这里去开", "Not working yet: " + names + " is off. Tap to turn it on"); }
+    public static String xinfaGoGrant() { return s("去开", "Open settings"); }
+    public static String xinfaLater() { return s("以后再说", "Later"); }
+    public static String xinfaLibSearch() { return s("搜积木", "Search blocks"); }
+    public static String xinfaLibNone() { return s("没有这样的积木", "No such block"); }
+    public static String xinfaLibPerm(String name) { return s("要开" + name, "Needs " + name); }
+    /** 断网时怎样；照常的不提，回 null。 */
+    public static String xinfaOffline(String kind) {
+        if ("TEMPLATE".equals(kind)) return s("断网时用备用的办法", "Falls back when offline");
+        if ("FAIL".equals(kind)) return s("要联网才行", "Needs a connection");
+        return null;
+    }
+    public static String xinfaPlaceProblem(String code, String need) {
+        switch (code) {
+            case "NOT_A_TRIGGER": return s("要放在「然后」里", "Goes under Then");
+            case "TRIGGER_IN_STEPS": return s("要放在「什么时候」里", "Goes under When");
+            case "IF_TOO_DEEP": return s("「如果」里面不能再放「如果」", "An If can't go inside another If");
+            case "NEEDS_BLOCK": return s("前面要先有「" + need + "」", "Needs \"" + need + "\" before it");
+            default: return s("前面还没有能用来判断的积木", "Nothing before it to test yet");
+        }
+    }
+    public static String xinfaOnlyOnceHint() { return s("只会在触发的那一刻看一次，要一直留意请用「每天某段时间」", "Checked only once when triggered. To keep watching, use \"Every day between\""); }
+    public static String xinfaParams() { return s("参数", "Settings"); }
+    public static String xinfaWords() { return s("文字", "Words"); }
+    public static String xinfaNothingToSet() { return s("这一块没有要填的", "Nothing to set here"); }
+    public static String xinfaPromptLabel() { return s("给 AI 的要求", "Instructions for the AI"); }
+    public static String xinfaPromptNotice() { return s("这段话，还有里面插入的内容，会发给 AI", "This text and anything inserted in it is sent to the AI"); }
+    public static String xinfaTextKey(String k) {
+        switch (k) {
+            case "title": return s("标题", "Title");
+            case "body": return s("正文", "Body");
+            case "button": return s("按钮", "Button");
+            case "opening": return s("开场的话", "Opening line");
+            case "done": return s("聊完的按钮", "Done button");
+            case "skip": return s("不聊的按钮", "Skip button");
+            case "fallback": return s("AI 不通时说的话", "Line when the AI is unreachable");
+            case "text": return s("通知内容", "Notification text");
+            default:
+                if (k.matches("[ao][1-9]")) return s("第 " + k.charAt(1) + " 个回答", "Answer " + k.charAt(1));
+                return k;
+        }
+    }
+    public static String xinfaPreview() { return s("预览", "Preview"); }
+    public static String xinfaTextWrite() { return s("怎么写", "Text"); }
+    public static String xinfaInsertVar() { return s("能插入的内容", "Things you can insert"); }
+    public static String xinfaTextCount(int n, int max) { return s(n + " 字，最多 " + max + " 字", n + " / " + max); }
+    public static String xinfaEmptyText() { return s("（空着）", "(empty)"); }
+    public static String xinfaNotEmpty() { return s("不能空着", "Can't be empty"); }
+    public static String xinfaPickOneDay() { return s("至少选一天", "Pick at least one day"); }
+    public static String xinfaWeekday(int d) {
+        String[] zh = {"周一", "周二", "周三", "周四", "周五", "周六", "周日"};
+        String[] enDays = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+        return s(zh[d - 1], enDays[d - 1]);
+    }
+    public static String xinfaCondTitle() { return s("看什么来决定", "What decides it"); }
+    public static String xinfaCondWhich() { return s("哪个结果", "Which result"); }
+    public static String xinfaCondIs() { return s("是不是", "Is it"); }
+    public static String xinfaCondHow() { return s("怎么比", "Compare"); }
+    public static String xinfaCondWhat() { return s("比什么", "With"); }
+    public static String xinfaCondPick() { return s("选一个", "Pick one"); }
+    public static String xinfaBrokenRef() { return s("引用的积木不在前面了", "The block it used is no longer before it"); }
+    public static String xinfaNot(String what) { return s("没有" + what, "not " + what); }
+    public static String xinfaOp(String op) {
+        switch (op) {
+            case "==": return s("是", "is");
+            case "!=": return s("不是", "is not");
+            case "<": return s("低于", "below");
+            case "<=": return s("不超过", "at most");
+            case ">": return s("高于", "above");
+            default: return s("至少", "at least");
+        }
+    }
+    /** 校验没过的一处，说成大白话。code＝SpecValidator.Code 的名字。 */
+    public static String xinfaIssue(String code, String detail) {
+        switch (code) {
+            case "MISSING_FIELD":
+                return "name".equals(detail) ? s("还没起名字", "No name yet") : s("少了内容：" + detail, "Missing: " + detail);
+            case "NO_TRIGGER": return s("还没说什么时候", "No trigger yet");
+            case "NO_STEP": return s("还没说然后做什么", "Nothing to do yet");
+            case "NOT_A_TRIGGER": return xinfaPlaceProblem("NOT_A_TRIGGER", "");
+            case "TRIGGER_IN_STEPS": return xinfaPlaceProblem("TRIGGER_IN_STEPS", "");
+            case "IF_TOO_DEEP": return xinfaPlaceProblem("IF_TOO_DEEP", "");
+            case "TOO_MANY_STEPS": return s("积木太多了", "Too many blocks");
+            case "BAD_REF": return xinfaBrokenRef();
+            case "BAD_WHEN": return s("条件还没写好", "The condition isn't finished");
+            case "MISSING_INPUT": return s("前面要先有「写一句理由」", "Needs \"Write a reason\" before it");
+            case "TEXT_TOO_LONG": return s("字太多了", "Text is too long");
+            case "PROMPT_TOO_LONG": return s("给 AI 的要求太长了", "Instructions are too long");
+            case "BAD_PARAM": return s("有个参数不对", "A setting is out of range");
+            case "BAD_LIMIT": return s("次数写得不对", "The limits aren't right");
+            case "BLOCK_RULE":
+                if (detail != null && detail.endsWith("empty")) return s("有一段字空着", "Some text is empty");
+                if (detail != null && detail.contains("equals")) return s("起止时间不能一样", "Start and end can't be the same");
+                return s("这一块没填好", "This block isn't ready");
+            case "UNTRUSTED_DRIVES_ACTION": return s("AI 或外面来的内容不能直接决定锁、放行这类动作", "AI or outside content can't directly drive locking or releasing");
+            case "CHAT_NOT_A_GATE": return s("放行之前要先审理由，聊完不算", "Releasing needs a reviewed reason; chatting isn't enough");
+            case "NEEDS_UPDATE":
+            case "UNKNOWN_BLOCK":
+            case "UNKNOWN_PARAM":
+            case "UNKNOWN_TEXT":
+            case "UNKNOWN_CHOICE":
+            case "BAD_MODE":
+                return xinfaNeedsUpdate();
+            default: return s("这一块没填好", "This block isn't ready");
+        }
+    }
     public static String xinfaCardTapToOpen() { return s("点开看看", "Tap to open"); }
     public static String xinfaOk() { return s("好", "OK"); }
     public static String xinfaReadDone() { return s("读完了", "Done reading"); }
@@ -811,7 +1014,7 @@ public final class Strings {
     /** 开场时发给 AI 的那句（不显示）：请它按心法先开口。 */
     public static String xinfaChatStart() { return "请按这条心法先开口问我"; }
     public static String xinfaRowSub() { return s("给助理预装的法则 · 先看样子", "Rules preloaded for the assistant · demo"); }
-    public static String xinfaDemoNote() { return s("有启用开关的几条会真出手（默认关，打开才生效）；其余是 demo，先看样子、改文字", "Items with an on switch really act (off by default, on only when you turn them on); the rest are demos: preview and edit the words"); }
+    public static String xinfaDemoNote() { return s("打开才会真出手，默认都关着；点「改一改」能换触发、加积木、改文字", "Rules act only when turned on, and start off. Tap Edit to change triggers, blocks and words"); }
     public static String xinfaDemo() { return s("演示", "Preview"); }
     public static String xinfaEdit() { return s("改一改", "Edit"); }
     public static String xinfaBodyLabel() { return s("心法文字", "Words"); }
@@ -948,7 +1151,6 @@ public final class Strings {
     public static String promptPreviewTitle() { return s("他跟你说话的规矩 · 原文", "The rules he speaks by · full text"); }
     public static String cellEditTitle() { return s("改这一格", "Edit this cell"); }
     public static String xinfaAddRow() { return s("＋ 新添一条心法", "＋ Add an inner rule"); }
-    public static String xinfaAddToast() { return s("心法先用这三条，新添在后续版本", "Three rules for now — adding more comes in a later version"); }
     public static String peixiuHead() { return s("你立的规矩，他陪你一起守", "Rules you set — he keeps them with you"); }
     public static String peixiuItemEvening() { return s("每晚 22:00，一起对一下今晚几点睡", "Every evening at 22:00, settle tonight's bedtime together"); }
     public static String peixiuItemMorning() { return s("每天晨间打卡，十分钟一起填完", "Morning check-in every day, ten minutes together"); }

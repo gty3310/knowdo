@@ -149,7 +149,12 @@ public final class XinfaCardContent implements BigOverlay.Content {
                 buildTryDistract(c, root);
                 break;
             case "ui.ai_line": {
-                String line = text("line");
+                if (trial && tryLine == null) {
+                    // 试的时候没有事先生成好的那一句：现场调，和正式的一样 20 秒没回就用兜底句（11.14）
+                    addSmall(c, root, Strings.xinfaChatThinking());
+                    break;
+                }
+                String line = trial ? tryLine : text("line");
                 if (line.isEmpty()) line = text("fallback");
                 addBody(c, root, line);
                 final String said = line;
@@ -220,7 +225,11 @@ public final class XinfaCardContent implements BigOverlay.Content {
         if (trial) {
             // 试一下：不震动、不计时限，聊天和 AI 话照常真调
             if ("ui.chat".equals(block) && history.isEmpty() && !aiBusy) askAi(null);
-            if ("try.distract".equals(block) && !aiBusy && distractLine == null) askDistract();
+            if ("try.distract".equals(block) && !aiBusy && tryLine == null) askDistract();
+            if ("ui.ai_line".equals(block) && !aiBusy && tryLine == null) {
+                askTryLine(card.optString("prompt", "") + "\n\n" + Strings.xinfaAiLineFixed(),
+                        Strings.xinfaAiLineAsk(), text("fallback"));
+            }
             return;
         }
         Vibrator vib = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
@@ -502,7 +511,8 @@ public final class XinfaCardContent implements BigOverlay.Content {
 
     // ---------------- 「试一下」：三条旧心法只看样子 ----------------
 
-    private String distractLine;
+    /** 试的卡上 AI 说的那一句（分神提醒、AI 说一句）；还没回来是 null。 */
+    private String tryLine;
     private static final long TRY_AI_TIMEOUT_MS = 20_000L;
 
     private void addSmall(Context c, LinearLayout root, String s) {
@@ -570,65 +580,54 @@ public final class XinfaCardContent implements BigOverlay.Content {
     }
 
     private void buildTryDistract(Context c, LinearLayout root) {
-        if (distractLine == null) {
+        if (tryLine == null) {
             addSmall(c, root, Strings.xinfaChatThinking());
         } else {
-            addBody(c, root, distractLine);
+            addBody(c, root, tryLine);
         }
         root.addView(inert(c, text(XinfaTexts.DI_RIGHT), false));
         root.addView(inert(c, text(XinfaTexts.DI_GOT), true));
     }
 
-    /** 分神提醒试卡：真调 AI，提示词和正式的一样（说明＋固定那一句）；20 秒没回或报错用兜底句。 */
+    /** 分神提醒试卡：真调 AI，提示词和正式的一样（说明＋固定那一句）。 */
     private void askDistract() {
+        final Context c = ctx;
+        if (c == null) return;
+        String task = TimerState.isRunning(c) ? TimerState.taskTitle(c) : "";
+        askTryLine(card.optString("prompt", "") + card.optString("fixed", ""),
+                BgPatrol.userMessage(c, text("body"), task, Strings.xinfaTryPatrolDetail()),
+                text(XinfaTexts.DI_FALLBACK));
+    }
+
+    /** 试卡上请 AI 说一句，最多 200 字；20 秒没回、报错或回空用兜底句。 */
+    private void askTryLine(String system, String user, final String fallback) {
         final Context c = ctx;
         if (c == null) return;
         aiBusy = true;
         final boolean[] done = {false};
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
-        h.postDelayed(() -> {
+        final java.util.function.Consumer<String> finishLine = line -> {
             if (done[0]) return;
             done[0] = true;
             aiBusy = false;
-            distractLine = text(XinfaTexts.DI_FALLBACK);
+            String t = line == null ? "" : line.trim();
+            if (t.length() > 200) t = t.substring(0, 200);
+            tryLine = t.isEmpty() ? fallback : t;
             rebuild();
-        }, TRY_AI_TIMEOUT_MS);
-        String system = card.optString("prompt", "") + card.optString("fixed", "");
-        String task = TimerState.isRunning(c) ? TimerState.taskTitle(c) : "";
-        String user = BgPatrol.userMessage(c, text("body"), task, Strings.xinfaTryPatrolDetail());
+        };
+        h.postDelayed(() -> finishLine.accept(null), TRY_AI_TIMEOUT_MS);
         JSONArray msgs;
         try {
             msgs = ChatClient.toMessagesJson(system, new ArrayList<ChatStore.Msg>(), user);
         } catch (Exception e) {
-            done[0] = true;
-            aiBusy = false;
-            distractLine = text(XinfaTexts.DI_FALLBACK);
-            rebuild();
+            finishLine.accept(null);
             return;
         }
         ChatClient.sendRouted(c, msgs, new ChatClient.Callback() {
             @Override public void onModel(String modelId) { }
             @Override public void onDelta(String fullText) { }
-            @Override public void onDone(String fullText) {
-                h.post(() -> {
-                    if (done[0]) return;
-                    done[0] = true;
-                    aiBusy = false;
-                    String t = fullText == null ? "" : fullText.trim();
-                    if (t.length() > 200) t = t.substring(0, 200);
-                    distractLine = t.isEmpty() ? text(XinfaTexts.DI_FALLBACK) : t;
-                    rebuild();
-                });
-            }
-            @Override public void onError(String friendlyMsg) {
-                h.post(() -> {
-                    if (done[0]) return;
-                    done[0] = true;
-                    aiBusy = false;
-                    distractLine = text(XinfaTexts.DI_FALLBACK);
-                    rebuild();
-                });
-            }
+            @Override public void onDone(String fullText) { h.post(() -> finishLine.accept(fullText)); }
+            @Override public void onError(String friendlyMsg) { h.post(() -> finishLine.accept(null)); }
         }, false);
     }
 

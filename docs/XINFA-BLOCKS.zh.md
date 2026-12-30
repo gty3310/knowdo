@@ -579,6 +579,16 @@ r.add(BlockDef.action("phone.vibrate", PHONE)
 
 **模板（4c）**：模板是写好的 `XinfaSpec`，新建时拷一份、换新 `id`、默认草稿。首批：课前自勉、晚间收束、刷久了提醒（时段 → 正在用普通软件 → 已持续 20 分钟 → 自问一句）、任务到点收尾、每周回顾（4d 后）、到点放下手机（4f 后）。用到的积木没做好，那个模板不出现。每个模板都有单测保证校验通过。
 
+4b 写下来补充定的（代码在 `XinfaEditActivity`、`XinfaStepPage`、`XinfaTextPage`、`XinfaLibrary`、`XinfaSaver`、`XinfaDrafts`、`XinfaPerms`，纯逻辑在 `SpecScope`）：
+
+- 库里只列执行代码做好的：`BlockDef.ready`，没做好的在定义处标 `.notReady()`，现在只有 `act.cover`（4f）
+- `lock_while` 在编辑器里不出现；已经写了的原样留着，改别的不会弄丢
+- 每存一次都升一版 `rev`，列表开关、数字也算，编辑器才看得出别处改过
+- 文字里存的一直是 `{积木.结果}` 原文，输入框只是画成小块；引用断了显示〔引用断了〕并标红
+- 新建了没存过的也列在心法页，点开接着改，或者放弃；和存过的一起算进 30 条
+- 列表开关打开时没填好，说明哪里没填好并直接带进编辑器
+- 比较改动时，明写出来的默认值、空的 `p`、`t`、`then`、`else`、`limits` 都当没写，改了又改回去不过门
+
 ### 11.15 改动过门（4a）
 
 `SpecDiff` 只回答一件事：这次保存要不要过 `XinfaGate`。

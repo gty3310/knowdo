@@ -77,13 +77,26 @@ public class XinfaActivity extends Activity {
         String itemId = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_ITEM);
         if (itemId != null) {
             Xinfa.Item it = Xinfa.byId(itemId);
-            if (it != null) showDetail(it);
+            if (XinfaBlocks.editable(itemId)) {
+                // 课前自勉、晚间收束和自建的都进编辑器；通知点进来时那条可能已经删了，就停在列表
+                if (XinfaBlocks.spec(this, itemId) != null) XinfaEditActivity.open(this, itemId);
+            } else if (it != null) showDetail(it);
         }
     }
+
+    /** 从编辑器、系统设置回来：列表上的状态、数字、权限可能都变了。详情页不重画，免得丢了正在写的字。 */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (onList) showList();
+    }
+
+    private boolean onList;
 
     // ---------------- 列表 ----------------
 
     private void showList() {
+        onList = true;
         draftBody = null;
         draftId = null;
         textDraft.clear();
@@ -98,16 +111,21 @@ public class XinfaActivity extends Activity {
         note.setPadding(0, dp(6), 0, dp(12));
         col.addView(note);
         addStrictRow();
+        Button create = new Button(this);
+        create.setText(Strings.xinfaNew());
+        create.setOnClickListener(v -> XinfaEditActivity.create(this));
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        np.bottomMargin = dp(12);
+        col.addView(create, np);
 
         for (final Xinfa.Item it : Xinfa.STARTERS) {
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(16), dp(14), dp(16), dp(12));
-            card.setBackground(roundBg(Ui.surface(this), Ui.line(this), 12));
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cp.bottomMargin = dp(12);
-            card.setLayoutParams(cp);
+            if (XinfaBlocks.isBlockXinfa(it.id)) {
+                com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(this, it.id);
+                if (sp != null) addSpecCard(sp);
+                continue;
+            }
+            LinearLayout card = listCard();
 
             card.addView(serif(Strings.en() ? it.nameEn : it.nameZh, 19, Ui.text(this), true));
             TextView desc = tv(Xinfa.desc(this, it), 14, Ui.sub(this));
@@ -116,7 +134,9 @@ public class XinfaActivity extends Activity {
             TextView trig = tv(s("触发：", "Trigger: ") + Xinfa.trigger(this, it), 13, Ui.sub(this));
             trig.setPadding(0, dp(4), 0, dp(10));
             card.addView(trig);
-            if (XinfaBlocks.isBlockXinfa(it.id)) addBlockControls(card, it, false);
+            TextView whole = tv(Strings.xinfaLegacyNote(), 12, Ui.sub(this));
+            whole.setPadding(0, 0, 0, dp(8));
+            card.addView(whole);
 
             LinearLayout btnRow = new LinearLayout(this);
             btnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -133,11 +153,124 @@ public class XinfaActivity extends Activity {
             card.setOnClickListener(v -> showDetail(it));
             col.addView(card);
         }
+        for (com.ti.tasktimer.engine.block.XinfaSpec sp : XinfaBlocks.userSpecs(this)) addSpecCard(sp);
+        for (XinfaDrafts.Draft d : XinfaDrafts.unsaved(this)) addUnsavedCard(d);
+    }
+
+    private LinearLayout listCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(12));
+        card.setBackground(roundBg(Ui.surface(this), Ui.line(this), 12));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cp.bottomMargin = dp(12);
+        card.setLayoutParams(cp);
+        return card;
+    }
+
+    private Button smallButton(String text, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    /**
+     * 积木心法的一张卡（11.14）：名字、状态、什么时候触发、下一次什么时候弹、上次怎么结束的。
+     * 课前自勉、晚间收束和自建的共用；自带的不能删。
+     */
+    private void addSpecCard(final com.ti.tasktimer.engine.block.XinfaSpec sp) {
+        final String id = sp.id();
+        final Xinfa.Item it = Xinfa.byId(id);
+        LinearLayout card = listCard();
+        String name = it == null ? sp.name() : Xinfa.nameOf(this, id);
+        card.addView(serif(name, 19, Ui.text(this), true));
+        String body = it == null ? sp.body().trim() : Xinfa.desc(this, it);
+        int nl = body.indexOf('\n');
+        if (nl >= 0) body = body.substring(0, nl);
+        if (!body.isEmpty()) {
+            TextView desc = tv(body, 14, Ui.sub(this));
+            desc.setPadding(0, dp(4), 0, 0);
+            card.addView(desc);
+        }
+        TextView trig = tv(triggerText(sp), 13, Ui.sub(this));
+        trig.setPadding(0, dp(4), 0, dp(6));
+        card.addView(trig);
+        addBlockControls(card, sp);
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnRow.addView(smallButton(Strings.xinfaTry(), v -> {
+            if (!XinfaTry.show(this, id, XinfaBlocks.tryCardFor(this, sp, null))) toast(Strings.xinfaTryNoCard());
+        }));
+        btnRow.addView(smallButton(Strings.xinfaEdit(), v -> XinfaEditActivity.open(this, id)));
+        card.addView(btnRow);
+        if (it == null) {
+            LinearLayout own = new LinearLayout(this);
+            own.setOrientation(LinearLayout.HORIZONTAL);
+            own.addView(smallButton(Strings.xinfaCopy(), v -> XinfaEditActivity.copy(this, sp)));
+            own.addView(smallButton(Strings.xinfaDelete(), v -> new android.app.AlertDialog.Builder(this)
+                    .setTitle(Strings.xinfaDeleteTitle(name))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(Strings.xinfaDelete(), (d, w) -> XinfaSaver.delete(this, id, err -> {
+                        if (err == null) {
+                            XinfaDrafts.clear(this, id);
+                            toast(Strings.xinfaDeleted());
+                        }
+                        showList();
+                    }))
+                    .show()));
+            card.addView(own);
+        }
+        card.setOnClickListener(v -> XinfaEditActivity.open(this, id));
+        col.addView(card);
+    }
+
+    /** 「当 每天 22:00，或 任何任务到点」：回读里说什么时候的那一句。 */
+    private static String triggerText(com.ti.tasktimer.engine.block.XinfaSpec sp) {
+        if (sp.triggers().isEmpty()) return Strings.xinfaNoTrigger();
+        com.ti.tasktimer.engine.block.SpecReadback rb = new com.ti.tasktimer.engine.block.SpecReadback(
+                com.ti.tasktimer.engine.block.BlockRegistry.standard(), Strings.en());
+        StringBuilder b = new StringBuilder();
+        for (com.ti.tasktimer.engine.block.SpecStep t : sp.triggers()) {
+            if (b.length() > 0) b.append(s("，或 ", ", or "));
+            b.append(rb.step(t, sp));
+        }
+        return s("触发：", "Trigger: ") + b;
+    }
+
+    /** 新建了还没存过的：列表上看得见，点开接着改；不想要就放弃。 */
+    private void addUnsavedCard(final XinfaDrafts.Draft d) {
+        String n = Strings.xinfaNewName();
+        try {
+            n = com.ti.tasktimer.engine.block.XinfaSpec.parse(d.json).name();
+        } catch (com.ti.tasktimer.engine.block.SpecException e) {
+            android.util.Log.w("XinfaActivity", "unsaved draft unreadable: " + d.id, e);
+        }
+        final String name = n;
+        LinearLayout card = listCard();
+        card.addView(serif(name, 19, Ui.text(this), true));
+        card.addView(tv(Strings.xinfaNotSaved(), 13, Ui.sub(this)));
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnRow.addView(smallButton(Strings.xinfaKeepEditing(), v -> XinfaEditActivity.open(this, d.id)));
+        btnRow.addView(smallButton(Strings.xinfaDiscard(), v -> new android.app.AlertDialog.Builder(this)
+                .setTitle(Strings.xinfaDiscardTitle(name))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(Strings.xinfaDiscard(), (x, w) -> {
+                    XinfaDrafts.clear(this, d.id);
+                    showList();
+                })
+                .show()));
+        card.addView(btnRow);
+        col.addView(card);
     }
 
     // ---------------- 详情（可编辑） ----------------
 
     private void showDetail(final Xinfa.Item it) {
+        onList = false;
         col.removeAllViews();
         TextView back = tv("‹ " + Strings.xinfaTitle(), 15, Ui.sub(this));
         back.setPadding(0, 0, 0, dp(8));
@@ -174,14 +307,7 @@ public class XinfaActivity extends Activity {
         trigIn.setTextSize(16);
         trigIn.setTextColor(Ui.text(this));
         trigIn.setHintTextColor(Ui.sub(this));
-        final boolean blocks = XinfaBlocks.isBlockXinfa(it.id);
-        if (blocks) {
-            // 积木心法：触发由积木定，改旋钮就行；以前写的触发文字原样显示、不参与执行（11.4）
-            trigLabel.setText(Strings.xinfaBlocksLabel());
-            addBlockControls(col, it, true);
-        } else {
-            col.addView(trigIn);
-        }
+        col.addView(trigIn);
 
         // 「分神提醒」已接真触发（后台分神巡查）：多一行启用开关，关了巡查不弹
         final boolean oneVideo = WechatVideoWatch.XINFA_ID.equals(it.id);
@@ -302,11 +428,6 @@ public class XinfaActivity extends Activity {
         TextView lockNote = tv(Strings.xinfaLockNote(), 12, Ui.sub(this));
         lockNote.setPadding(0, dp(4), 0, dp(20));
         col.addView(lockNote);
-        if (com.ti.tasktimer.engine.block.BuiltinSpecs.NIGHT.equals(it.id)) {
-            // 晚间收束不锁软件：到点锁软件归「到点睡觉」，不能有两套锁（11.2）；原来存的值保留不动
-            lockRow.setVisibility(View.GONE);
-            lockNote.setText(Strings.xinfaNightLockNote());
-        }
 
         LinearLayout btnRow = new LinearLayout(this);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -344,10 +465,6 @@ public class XinfaActivity extends Activity {
 
     private void clearBedSnapshot() {
         getSharedPreferences("xinfa_prefs", MODE_PRIVATE).edit().remove(BED_SNAPSHOT).apply();
-    }
-
-    private static boolean isLegacy(String id) {
-        return BedtimeLock.XINFA_ID.equals(id) || WechatVideoWatch.XINFA_ID.equals(id) || "distract".equals(id);
     }
 
     /** 旋钮（改的是「触发时机」那段草稿里的数字）＋开放的文字。锁定时段里都不能动。 */
@@ -525,13 +642,11 @@ public class XinfaActivity extends Activity {
 
     private void doSave(Xinfa.Item it, String body, String trigger, boolean lock) {
         Xinfa.save(this, it, body, trigger, lock);
-        if (isLegacy(it.id)) {
-            for (java.util.Map.Entry<String, String> e : textDraft.entrySet()) {
-                XinfaTexts.Slot slot = XinfaTexts.slot(e.getKey());
-                if (slot == null || !slot.xinfaId.equals(it.id)) continue;
-                if (e.getValue() == null) XinfaTexts.reset(this, e.getKey());
-                else XinfaTexts.set(this, e.getKey(), e.getValue());
-            }
+        for (java.util.Map.Entry<String, String> e : textDraft.entrySet()) {
+            XinfaTexts.Slot slot = XinfaTexts.slot(e.getKey());
+            if (slot == null || !slot.xinfaId.equals(it.id)) continue;
+            if (e.getValue() == null) XinfaTexts.reset(this, e.getKey());
+            else XinfaTexts.set(this, e.getKey(), e.getValue());
         }
         toast(Strings.xinfaSaved());
         showList();
@@ -539,99 +654,89 @@ public class XinfaActivity extends Activity {
 
     /** 「试一下」：用眼前的草稿真弹一次（11.10）。 */
     private void tryNow(Xinfa.Item it, String body, String trigger) {
-        org.json.JSONObject card;
-        if (isLegacy(it.id)) {
-            card = XinfaTry.legacyCard(this, it, body, trigger, textDraft);
-        } else if (XinfaBlocks.isBlockXinfa(it.id)) {
-            com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(this, it.id);
-            card = null;
-            if (sp != null) {
-                try {
-                    card = XinfaBlocks.tryCardFor(com.ti.tasktimer.engine.block.XinfaSpec.parse(sp.with("body", body)));
-                } catch (com.ti.tasktimer.engine.block.SpecException e) {
-                    card = null;
-                }
-            }
-        } else {
-            showDemo(it);
-            return;
-        }
+        org.json.JSONObject card = XinfaTry.legacyCard(this, it, body, trigger, textDraft);
         if (!XinfaTry.show(this, it.id, card)) toast(Strings.xinfaTryNoCard());
     }
 
     // ---------------- 积木心法：开关、数字、下一次（XINFA-BLOCKS 第 2 步） ----------------
 
     /**
-     * 课前自勉、晚间收束：开关＋能直接改的数字（列表卡片上就能改，设计 7 节第 3 条）＋下一次什么时候弹。
-     * detail＝详情页：再加上以前写的触发说明（原样显示）和整条的大白话回读。
+     * 列表卡片上的开关、能直接改的数字（设计 7 节第 3 条）、下一次什么时候弹、上次怎么结束的。
+     * 数字只在触发和第一步还是自带的那几块时出现；在编辑器里换过积木的，进编辑器改。
      */
-    private void addBlockControls(final LinearLayout parent, final Xinfa.Item it, final boolean detail) {
-        final com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(this, it.id);
-        if (sp == null) return;
-        if (detail && !sp.triggerNote().isEmpty()) {
-            TextView note = tv(Strings.xinfaTriggerNoteLabel() + "\n" + sp.triggerNote(), 12, Ui.sub(this));
-            note.setPadding(0, 0, 0, dp(8));
-            parent.addView(note);
-        }
-        if (detail) {
-            TextView rb = tv(new com.ti.tasktimer.engine.block.SpecReadback(
-                    com.ti.tasktimer.engine.block.BlockRegistry.standard(), Strings.en()).text(sp), 13, Ui.text(this));
-            rb.setPadding(0, 0, 0, dp(8));
-            parent.addView(rb);
-        }
-
+    private void addBlockControls(final LinearLayout parent, final com.ti.tasktimer.engine.block.XinfaSpec sp) {
+        final String id = sp.id();
+        final boolean live = com.ti.tasktimer.engine.block.XinfaSpec.MODE_LIVE.equals(sp.mode());
         LinearLayout onRow = new LinearLayout(this);
         onRow.setOrientation(LinearLayout.HORIZONTAL);
         onRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView onLabel = tv(Strings.xinfaOnLabel(), 15, Ui.text(this));
+        TextView onLabel = tv(Strings.xinfaState(sp.mode())
+                + (XinfaDrafts.has(this, id) ? " · " + Strings.xinfaNotSaved() : ""), 15, Ui.text(this));
         onLabel.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         onRow.addView(onLabel);
         final Switch sw = new Switch(this);
-        sw.setChecked(Xinfa.isOn(this, it));
+        sw.setContentDescription(Strings.xinfaOnLabel());
+        sw.setChecked(live);
         sw.setOnCheckedChangeListener((v, on) -> {
-            getSharedPreferences("xinfa_blocks", MODE_PRIVATE).edit().putBoolean("auto_hint_" + it.id, true).apply();
-            Xinfa.setOn(XinfaActivity.this, it, on);
-            if (detail) showDetail(it); else showList();
+            getSharedPreferences("xinfa_blocks", MODE_PRIVATE).edit().putBoolean("auto_hint_" + id, true).apply();
+            // 先拨回原位：可能要过门、可能锁着、可能没填好，存成了 showList 会按库里的画
+            v.setOnCheckedChangeListener(null);
+            v.setChecked(live);
+            // 打开给两个选择，不替用户选（11.14）；本来就在「只记录」的，拨开就是直接生效
+            if (on && !com.ti.tasktimer.engine.block.XinfaSpec.MODE_SHADOW.equals(sp.mode())) askHowToOpen(id);
+            else switchTo(id, on ? com.ti.tasktimer.engine.block.XinfaSpec.MODE_LIVE
+                    : com.ti.tasktimer.engine.block.XinfaSpec.MODE_OFF);
         });
         onRow.addView(sw);
         parent.addView(onRow);
 
         // 「现在能自动触发了」只提示一次（11.4）：用户动过一次开关就不再提
-        if (!Xinfa.isOn(this, it) && !getSharedPreferences("xinfa_blocks", MODE_PRIVATE)
-                .getBoolean("auto_hint_" + it.id, false)) {
+        if (XinfaBlocks.isBlockXinfa(id) && !live && !getSharedPreferences("xinfa_blocks", MODE_PRIVATE)
+                .getBoolean("auto_hint_" + id, false)) {
             TextView hint = tv(Strings.xinfaNowAuto(), 12, Ui.accent(this));
             hint.setPadding(0, dp(2), 0, dp(4));
             parent.addView(hint);
         }
-
-        if (com.ti.tasktimer.engine.block.BuiltinSpecs.PRECLASS.equals(it.id)) {
-            final String tid = sp.triggers().get(0).id();
-            Object title = sp.triggers().get(0).param("title");
-            addTextKnob(parent, Strings.xinfaClassTitleLabel(), title == null ? "" : String.valueOf(title),
-                    v -> saveKnob(it, sp, tid, "title", v, detail));
-            Object before = sp.triggers().get(0).param("before");
-            addStepper(parent, Strings.xinfaMinutesBefore(), before == null ? 10 : ((Number) before).intValue(),
-                    0, 240, 5, v -> saveKnob(it, sp, tid, "before", v, detail));
-        } else if (com.ti.tasktimer.engine.block.BuiltinSpecs.NIGHT.equals(it.id)) {
-            final String tid = sp.triggers().get(0).id();
-            Object at = sp.triggers().get(0).param("at");
-            addTimeKnob(parent, Strings.xinfaAtTime(), at == null ? "22:00" : String.valueOf(at),
-                    v -> saveKnob(it, sp, tid, "at", v, detail));
-            Object rounds = sp.steps().isEmpty() ? null : sp.steps().get(0).param("rounds");
-            final String sid = sp.steps().isEmpty() ? "s1" : sp.steps().get(0).id();
-            addStepper(parent, Strings.xinfaChatRounds(), rounds == null ? 3 : ((Number) rounds).intValue(),
-                    1, 5, 1, v -> saveKnob(it, sp, sid, "rounds", v, detail));
+        if (live || com.ti.tasktimer.engine.block.XinfaSpec.MODE_SHADOW.equals(sp.mode())) {
+            for (final String p : XinfaPerms.missing(this, sp)) {
+                TextView w = tv(Strings.xinfaMissingPerm(Strings.xinfaPermName(p)), 12, Ui.accent(this));
+                w.setPadding(0, dp(4), 0, dp(4));
+                w.setOnClickListener(v -> XinfaPerms.open(this, p));
+                parent.addView(w);
+            }
         }
 
-        if (Xinfa.isOn(this, it)) {
-            String next = XinfaBlocks.nextText(this, it.id);
+        com.ti.tasktimer.engine.block.BlockRegistry reg = com.ti.tasktimer.engine.block.BlockRegistry.standard();
+        if (XinfaBlocks.isBlockXinfa(id) && !sp.triggers().isEmpty()) {
+            final com.ti.tasktimer.engine.block.SpecStep t = sp.triggers().get(0);
+            com.ti.tasktimer.engine.block.BlockDef d = reg.get(t.block());
+            if ("trigger.calendar".equals(t.block())) {
+                addTextKnob(parent, Strings.xinfaClassTitleLabel(), String.valueOf(d.value(t, "title")),
+                        v -> saveKnob(sp, t.id(), "title", v));
+                Integer before = com.ti.tasktimer.engine.block.Param.asInt(d.value(t, "before"));
+                addStepper(parent, Strings.xinfaMinutesBefore(), before == null ? 10 : before,
+                        0, 240, 5, v -> saveKnob(sp, t.id(), "before", v));
+            } else if ("trigger.daily".equals(t.block())) {
+                addTimeKnob(parent, Strings.xinfaAtTime(), String.valueOf(d.value(t, "at")),
+                        v -> saveKnob(sp, t.id(), "at", v));
+            }
+        }
+        if (XinfaBlocks.isBlockXinfa(id) && !sp.steps().isEmpty() && "ui.chat".equals(sp.steps().get(0).block())) {
+            final com.ti.tasktimer.engine.block.SpecStep c = sp.steps().get(0);
+            Integer rounds = com.ti.tasktimer.engine.block.Param.asInt(reg.get("ui.chat").value(c, "rounds"));
+            addStepper(parent, Strings.xinfaChatRounds(), rounds == null ? 3 : rounds,
+                    1, 5, 1, v -> saveKnob(sp, c.id(), "rounds", v));
+        }
+
+        if (live) {
+            String next = XinfaBlocks.nextText(this, id);
             if (next != null) {
                 TextView n = tv(next, 12, Ui.sub(this));
                 n.setPadding(0, dp(4), 0, 0);
                 parent.addView(n);
             }
         }
-        String last = XinfaBlocks.lastEnd.get(it.id);
+        String last = XinfaBlocks.lastEnd.get(id);
         String plain = last == null ? null : Strings.xinfaLastEnd(last.substring(0, last.indexOf('|')),
                 last.substring(last.indexOf('|') + 1));
         if (plain != null) {
@@ -640,17 +745,45 @@ public class XinfaActivity extends Activity {
         }
     }
 
+    private void askHowToOpen(final String id) {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(Xinfa.nameOf(this, id))
+                .setMessage(Strings.xinfaShadowNote())
+                .setPositiveButton(Strings.xinfaGoLive(),
+                        (d, w) -> switchTo(id, com.ti.tasktimer.engine.block.XinfaSpec.MODE_LIVE))
+                .setNeutralButton(Strings.xinfaGoShadow(),
+                        (d, w) -> switchTo(id, com.ti.tasktimer.engine.block.XinfaSpec.MODE_SHADOW))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void switchTo(String id, String mode) {
+        XinfaSaver.setMode(this, id, mode, "user_switch", err -> afterSave(id, err));
+        if (onList) showList();
+    }
+
     private interface Knob { void set(Object v); }
 
-    private void saveKnob(Xinfa.Item it, com.ti.tasktimer.engine.block.XinfaSpec sp, String stepId,
-                          String name, Object v, boolean detail) {
+    private void saveKnob(com.ti.tasktimer.engine.block.XinfaSpec sp, String stepId, String name, Object v) {
         try {
-            String err = XinfaBlocks.saveSpec(this, it.id, sp.withParam(stepId, name, v), "user_knob");
-            if (err != null) toast(err);
+            XinfaSaver.save(this, sp.id(), sp.withParam(stepId, name, v), "user_knob", XinfaBlocks.ANY_REV,
+                    err -> afterSave(sp.id(), err));
         } catch (com.ti.tasktimer.engine.block.SpecException e) {
-            toast(String.valueOf(e.getMessage()));
+            toast(Strings.xinfaSaveError(String.valueOf(e.getMessage()), 0));
         }
-        if (detail) showDetail(it); else showList();
+        showList();
+    }
+
+    /** 列表上改完：没填好的说清哪里、直接带进编辑器；其余原因 XinfaSaver 已经提示。 */
+    private void afterSave(String id, String err) {
+        if (err != null && err.startsWith(XinfaBlocks.ERR_INVALID)) {
+            com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(this, id);
+            boolean update = sp != null && XinfaBlocks.check(sp).needsUpdate();
+            toast(sp == null ? err : update ? Strings.xinfaNeedsUpdate()
+                    : Strings.xinfaInvalidTitle() + s("：", ": ") + XinfaSaver.firstIssue(sp));
+            if (sp != null && !update) XinfaEditActivity.open(this, id);
+        }
+        if (onList) showList();
     }
 
     private void addStepper(LinearLayout parent, String label, final int value, final int min, final int max,
@@ -766,6 +899,7 @@ public class XinfaActivity extends Activity {
 
     /** 软件分类页：每个软件一行，点一下在「放行」「普通」间切换；微信固定为「微信」。 */
     private void showApps(final Xinfa.Item it) {
+        onList = false;
         col.removeAllViews();
         TextView back = tv("‹ " + (Strings.en() ? it.nameEn : it.nameZh), 15, Ui.sub(this));
         back.setPadding(0, 0, 0, dp(8));

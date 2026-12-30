@@ -85,7 +85,14 @@ public final class SpecDiff {
 
     /** 去掉只管显示的部分后，两版还一样不一样。 */
     public boolean executionChanged(XinfaSpec a, XinfaSpec b) {
-        return !canonical(executionPart(a)).equals(canonical(executionPart(b)));
+        JSONObject x = executionPart(a);
+        JSONObject y = executionPart(b);
+        for (JSONObject o : new JSONObject[] {x, y}) {
+            stripDefaults(o.optJSONArray("triggers"));
+            stripDefaults(o.optJSONArray("steps"));
+            stripEmpty(o);
+        }
+        return !canonical(x).equals(canonical(y));
     }
 
     /** 只管显示的字段拿掉以后剩下的（给比较用）。 */
@@ -100,9 +107,63 @@ public final class SpecDiff {
             if (!bodyInPrompt(s)) o.remove("body");
             stripTexts(o.optJSONArray("triggers"), referenced);
             stripTexts(o.optJSONArray("steps"), referenced);
+            stripEmpty(o);
             return o;
         } catch (JSONException e) {
             return new JSONObject();
+        }
+    }
+
+    /** 参数、提示词写的就是默认值，和没写一样执行：去掉再比（按两下「＋」「−」回到原处不该过门）。 */
+    private void stripDefaults(JSONArray a) {
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject x = a.optJSONObject(i);
+            BlockDef d = x == null ? null : registry.get(x.optString("b"));
+            if (d == null) continue;
+            JSONObject p = x.optJSONObject("p");
+            if (p != null) {
+                for (String k : keys(p)) {
+                    Param def = d.param(k);
+                    if (p.isNull(k) || (def != null && canonical(def.def).equals(canonical(p.opt(k))))) p.remove(k);
+                }
+            }
+            if (d.prompt != null && d.prompt.equals(x.opt("prompt"))) x.remove("prompt");
+            stripDefaults(x.optJSONArray("then"));
+            stripDefaults(x.optJSONArray("else"));
+        }
+    }
+
+    /**
+     * 空的 p / t / then / else / limits 和没写是一回事，执行起来没有区别：去掉再比，
+     * 免得「改了又改回去」也要过门（#41 复查）。limits 里的 0 就是不限，也去掉。
+     */
+    private static void stripEmpty(JSONObject o) {
+        JSONObject l = o.optJSONObject("limits");
+        if (l != null) {
+            for (String k : new String[] {"cooldown_min", "max_per_day"}) {
+                Integer n = Param.asInt(l.opt(k));
+                if (n != null && n == 0) l.remove(k);
+            }
+            if (l.length() == 0) o.remove("limits");
+        }
+        stripEmptyIn(o.optJSONArray("triggers"));
+        stripEmptyIn(o.optJSONArray("steps"));
+    }
+
+    private static void stripEmptyIn(JSONArray a) {
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject x = a.optJSONObject(i);
+            if (x == null) continue;
+            for (String k : new String[] {"p", "t"}) {
+                JSONObject b = x.optJSONObject(k);
+                if (b != null && b.length() == 0) x.remove(k);
+            }
+            for (String k : new String[] {"then", "else"}) {
+                JSONArray b = x.optJSONArray(k);
+                if (b == null) continue;
+                if (b.length() == 0) x.remove(k);
+                else stripEmptyIn(b);
+            }
         }
     }
 
