@@ -171,8 +171,36 @@ public final class ScreenGuardPrefs {
         return prefs(c).getBoolean("diag_mode", false);
     }
 
+    /** 用户改开关（设置页 / 聊天提案）：记下时间并踢一脚同步，这个开关跟账号走。 */
     public static void setDiagMode(Context c, boolean on) {
-        prefs(c).edit().putBoolean("diag_mode", on).apply();
+        prefs(c).edit().putBoolean("diag_mode", on)
+                .putLong("diag_mode_at", System.currentTimeMillis()).apply();
+        GuardRules.kickSync(c);
+    }
+
+    /** 本机这一份（见 TesterModeSync）；从没设过回 null，不去盖云端。 */
+    static org.json.JSONObject diagModeValue(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!p.contains("diag_mode")) return null;
+        return TesterModeSync.value(p.getBoolean("diag_mode", false), p.getLong("diag_mode_at", 0));
+    }
+
+    /**
+     * 和云端 update_prefs 合并：云端更新就采用（并让测试小圆点跟着出现或收掉），
+     * 返回合并后该有的值。
+     */
+    static org.json.JSONObject mergeDiagMode(Context c, org.json.JSONObject updatePrefs) {
+        org.json.JSONObject local = diagModeValue(c);
+        org.json.JSONObject merged = TesterModeSync.merge(local, TesterModeSync.from(updatePrefs));
+        if (!TesterModeSync.sameAs(merged, local)) {
+            prefs(c).edit().putBoolean("diag_mode", merged.optBoolean("on"))
+                    .putLong("diag_mode_at", merged.optLong("set_at", 0)).apply();
+            final Context app = c.getApplicationContext();
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                try { TestPanel.ensure(app); } catch (Exception e) { android.util.Log.w("ScreenGuardPrefs", "test panel failed", e); }
+            });
+        }
+        return merged;
     }
 
     // ---- 任务软件名单（v1.26.0） ----
