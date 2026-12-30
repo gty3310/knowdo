@@ -36,6 +36,27 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e2_32_0 = new Entry("v2.32.0", "2026-12-30");
+        e2_32_0.add(new Group(s("新增", "Added"),
+                s("心法积木：可以一块一块自己拼心法，也可以「跟 AI 说」一句话生成；打开前按最近 7 天试运行",
+                  "Rule blocks: build a rule piece by piece, or describe it to AI; dry-run over the last 7 days before turning it on"),
+                s("积木能管住软件、动任务、读通知和电量、定闹钟、调振动和勿扰、上网查资料和天气、半屏聊天",
+                  "Blocks can limit apps, act on tasks, read notifications and battery, set alarms, switch vibrate and do-not-disturb, search the web and weather, and chat in half a screen"),
+                s("心法跟着账号走，换手机、重装都不丢",
+                  "Rules follow your account across phones and reinstalls")));
+        e2_32_0.add(new Group(s("修复", "Fixed"),
+                s("到点睡觉锁住时可以回桌面，电话和闹钟不会被盖住，第一次锁屏前先勾白名单",
+                  "Bedtime lock lets you go home, never covers calls or alarms, and asks for an allow list before the first lock"),
+                s("两台手机同时改不再整份互相盖掉",
+                  "Two phones editing at once no longer overwrite each other wholesale"),
+                s("设置和任务软件名单跟账号走",
+                  "Settings and the task-app list follow your account")));
+        e2_32_0.why = s("把心法从固定几条变成自己能拼的积木，并修掉锁屏出不来、多设备互相覆盖这两个大问题",
+                  "Turn fixed rules into blocks you can assemble, and fix being stuck on the lock screen and devices overwriting each other");
+        e2_32_0.tryIt = s("到「心法」页点「新建心法」，选「跟 AI 说」，说一句「每晚十点半提醒我放下手机」，看回读再打开",
+                  "Open Rules, tap New rule, choose Tell AI, say one sentence, check the readback and turn it on");
+        out.add(e2_32_0);
+
         Entry e23110 = new Entry("v2.31.1", "2026-12-28");
         e23110.add(new Group(s("修复", "Fixed"),
                 s("同步大幅省流量：以前每 30 秒把全部数据整份拉一遍，一天约 1.5GB，超了 Supabase 免费额度被限过一次；现在改动靠实时推送到达，推送连着时每 15 分钟补查一次、断开时每 3 分钟；任务只拉改过的、设置那一行没变就不重下，每天整份核对一次；写回云端不再整行回传，同步也不再反复重推同一批任务。合并规则不变",
