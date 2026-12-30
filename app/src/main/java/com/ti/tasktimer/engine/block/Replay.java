@@ -403,6 +403,7 @@ public final class Replay {
                         break;
                     }
                     case "ui.chat":
+                    case "ui.chat_half":
                         o.put("ok", true).put("summary", "");
                         report.guessed.add(block);
                         break;

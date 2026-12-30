@@ -386,7 +386,7 @@ public final class SpecValidator {
         for (SpecStep st : steps) {
             BlockDef bd = registry.get(st.block());
             if (bd == null) continue;
-            if ("ui.chat".equals(bd.id)) pending = true;
+            if (com.ti.tasktimer.engine.block.blocks.UiBlocks.isChat(bd.id)) pending = true;
             else if ("ai.review_reason".equals(bd.id)) pending = false;
             else if (bd.effect == BlockDef.Effect.RELAX && pending) {
                 out.add(new Issue(Code.CHAT_NOT_A_GATE, st.id(), "after ui.chat"));

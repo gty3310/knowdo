@@ -823,7 +823,7 @@ public class XinfaActivity extends Activity {
                         v -> saveKnob(sp, t.id(), "at", v));
             }
         }
-        if (XinfaBlocks.isBlockXinfa(id) && !sp.steps().isEmpty() && "ui.chat".equals(sp.steps().get(0).block())) {
+        if (XinfaBlocks.isBlockXinfa(id) && !sp.steps().isEmpty() && com.ti.tasktimer.engine.block.blocks.UiBlocks.isChat(sp.steps().get(0).block())) {
             final com.ti.tasktimer.engine.block.SpecStep c = sp.steps().get(0);
             Integer rounds = com.ti.tasktimer.engine.block.Param.asInt(reg.get("ui.chat").value(c, "rounds"));
             addStepper(parent, Strings.xinfaChatRounds(), rounds == null ? 3 : rounds,

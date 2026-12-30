@@ -13,6 +13,13 @@ import com.ti.tasktimer.engine.block.Rules;
  */
 public final class UiBlocks {
 
+    public static final String CHAT_HALF = "ui.chat_half";
+
+    /** 两种聊天框在过关、审理由、试运行这些规矩上一样。 */
+    public static boolean isChat(String block) {
+        return "ui.chat".equals(block) || CHAT_HALF.equals(block);
+    }
+
     private UiBlocks() {}
 
     public static void register(BlockRegistry r) {
@@ -40,6 +47,20 @@ public final class UiBlocks {
                 .offline(BlockDef.Offline.FAIL)
                 .permission("overlay")
                 .stage("B2").build());
+        r.add(BlockDef.waiting(CHAT_HALF, BlockDef.Category.UI)
+                .name("半屏聊天", "Half-screen chat")
+                .say("半屏聊天，最多 {rounds} 个来回", "Half-screen chat, up to {rounds} rounds")
+                .param(Param.integer("rounds", "来回次数", "Rounds", 3, 1, 5))
+                .text("opening", "我们聊一聊", "Let's talk", 200)
+                .text("done", "聊完了", "Done", 8)
+                .text("skip", "这次不聊", "Not now", 8)
+                .prompt("温和地问清他现在想做什么，最后给一句结论", 800)
+                .output(Output.bool("ok", "聊完了", "finished"))
+                .output(Output.text("summary", "结论", "summary"))
+                .effect(BlockDef.Effect.SHOW)
+                .offline(BlockDef.Offline.FAIL)
+                .permission("overlay")
+                .since(186).stage("B7").build());
         // AI 说一句（11.11）：必须有兜底句；AI 报错、回空或超过 20 秒就用兜底句；生成完重查前面的条件，
         // 任务已经停了或换了就不弹；最多 200 字。产出按提示词有没有引用外来内容标外来（校验器按引用传染）
         r.add(BlockDef.waiting("ui.ai_line", BlockDef.Category.UI)

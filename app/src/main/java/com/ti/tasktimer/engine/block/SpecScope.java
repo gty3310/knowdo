@@ -164,7 +164,7 @@ public final class SpecScope {
     /** 和校验器的 chatGate 同一个算法：走完这一串，是不是跑过聊天、后面还没审理由（分叉任一路欠着就算欠着）。 */
     private static boolean chatPending(BlockRegistry reg, List<SpecStep> steps, boolean pending) {
         for (SpecStep s : steps) {
-            if ("ui.chat".equals(s.block())) pending = true;
+            if (com.ti.tasktimer.engine.block.blocks.UiBlocks.isChat(s.block())) pending = true;
             else if ("ai.review_reason".equals(s.block())) pending = false;
             if (FlowBlocks.IF.equals(s.block())) {
                 boolean a = chatPending(reg, s.thenSteps(), pending);
