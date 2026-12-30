@@ -121,4 +121,9 @@ public class SettingsCatalogTest {
         assertTrue(!SettingsSync.known("app_class/a_com.example"));
         assertTrue(!SettingsSync.known("xinfa_prefs/on_bedtime"));
     }
+
+    @Test public void bedtimeWordingWaitsForTheLockToEnd() {
+        assertTrue(SettingsSync.heldWhileSleeping("xinfa_prefs/lock_bedtime"));
+        assertTrue(!SettingsSync.heldWhileSleeping("xinfa_prefs/lock_distract"));
+    }
 }

@@ -296,9 +296,16 @@ final class SettingsSync {
         // 守卫开关要先有识别模型，和设置页同一道门：没下好就先不开，下好后下次同步自动开
         if (id.equals("screenguard/enabled") && Boolean.TRUE.equals(v)
                 && !ModelManager.isReady(c, ModelManager.ID_NUDENET)) return false;
+        // 到点睡觉锁着时心法页本来就不让改；别的手机改的也等解锁后再落，不能隔空解锁
+        if (heldWhileSleeping(id) && BedtimeLock.lockedNow(c)) return false;
         e.apply();
         effects(c.getApplicationContext(), id, v);
         return true;
+    }
+
+    static boolean heldWhileSleeping(String id) {
+        return id.equals("xinfa_prefs/lock_bedtime") || id.equals("xinfa_prefs/trigger_bedtime")
+                || id.equals("xinfa_prefs/body_bedtime");
     }
 
     /** 有些开关光改值不够，得让正在跑的东西知道。 */
