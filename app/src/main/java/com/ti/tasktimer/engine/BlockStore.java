@@ -53,15 +53,30 @@ public final class BlockStore {
 
     /** 存一条心法（整份替换），旧版进 spec_revs；why 记为什么改（如 "seed" / "user"）。 */
     public void putSpec(String xinfa, String json, int rev, String why) {
+        // 本机改的：记下按保存的时刻、等着推；软件自己种的标种子，不推（11.17）
+        write(xinfa, json, rev, why, System.currentTimeMillis(), false, "seed".equals(why), null, false);
+    }
+
+    /**
+     * 云端拉来的这版换上（4g）：旧版照样进历史；记成已经和云端对上了，edited_at、cloud_at 用云端的。
+     */
+    public void applyRemote(String xinfa, String json, int rev, long editedAt, String cloudAt, String why) {
+        write(xinfa, json, rev, why, editedAt, true, false, cloudAt, true);
+    }
+
+    private void write(String xinfa, String json, int rev, String why, long editedAt, boolean synced,
+                       boolean seeded, String cloudAt, boolean setCloudAt) {
         SQLiteDatabase d = db();
         d.beginTransaction();
         try {
             String old = null;
             int oldRev = 0;
-            try (Cursor c = d.rawQuery("SELECT json, rev FROM specs WHERE xinfa=?", new String[] {xinfa})) {
+            String oldCloudAt = null;
+            try (Cursor c = d.rawQuery("SELECT json, rev, cloud_at FROM specs WHERE xinfa=?", new String[] {xinfa})) {
                 if (c.moveToFirst()) {
                     old = c.getString(0);
                     oldRev = c.getInt(1);
+                    oldCloudAt = c.isNull(2) ? null : c.getString(2);
                 }
             }
             long now = System.currentTimeMillis();
@@ -84,7 +99,13 @@ public final class BlockStore {
             v.put("updated_at", now);
             v.put("deleted", 0);
             v.putNull("deleted_at");
-            v.put("synced", 0);
+            v.put("synced", synced ? 1 : 0);
+            v.put("edited_at", editedAt);
+            v.put("seeded", seeded ? 1 : 0);
+            // 整行替换会清掉没给的列：上次见到的云端时刻要带过去，推的时候当条件用
+            String ca = setCloudAt ? cloudAt : oldCloudAt;
+            if (ca == null) v.putNull("cloud_at");
+            else v.put("cloud_at", ca);
             d.insertWithOnConflict("specs", null, v, SQLiteDatabase.CONFLICT_REPLACE);
             // 生效时每次保存都更新「最后一次生效的那版」；关掉、草稿、只记录不动它（11.15）
             if (isLive(json)) putLive(d, xinfa, json, now);
@@ -156,6 +177,8 @@ public final class BlockStore {
             v.put("deleted_at", now);
             v.put("updated_at", now);
             v.put("synced", 0);
+            v.put("edited_at", now);
+            v.put("seeded", 0);
             d.update("specs", v, "xinfa=?", new String[] {xinfa});
             d.setTransactionSuccessful();
             return true;
@@ -324,5 +347,118 @@ public final class BlockStore {
             h.put("ts", now);
             d.insert("var_history", null, h);
         }
+    }
+
+    // ---------------- 云端同步（4g，11.17） ----------------
+
+    /** specs 里一行同步要看的东西。 */
+    public static final class SyncRow {
+        public String xinfa;
+        public String json;
+        public int rev;
+        public long editedAt;
+        public boolean deleted;
+        public long deletedAt;
+        public boolean synced;
+        public boolean seeded;
+        public String cloudAt;
+    }
+
+    /** 全部行，墓碑也在（json 可能已清空）。 */
+    public List<SyncRow> syncRows() {
+        List<SyncRow> out = new ArrayList<>();
+        try (Cursor c = db().rawQuery("SELECT xinfa, json, rev, edited_at, deleted, deleted_at, synced, seeded, cloud_at "
+                + "FROM specs", null)) {
+            while (c.moveToNext()) out.add(row(c));
+        }
+        return out;
+    }
+
+    /** 一行；没有回 null。 */
+    public SyncRow syncRow(String xinfa) {
+        try (Cursor c = db().rawQuery("SELECT xinfa, json, rev, edited_at, deleted, deleted_at, synced, seeded, cloud_at "
+                + "FROM specs WHERE xinfa=?", new String[] {xinfa})) {
+            return c.moveToFirst() ? row(c) : null;
+        }
+    }
+
+    private static SyncRow row(Cursor c) {
+        SyncRow r = new SyncRow();
+        r.xinfa = c.getString(0);
+        r.json = c.getString(1);
+        r.rev = c.getInt(2);
+        r.editedAt = c.getLong(3);
+        r.deleted = c.getInt(4) != 0;
+        r.deletedAt = c.isNull(5) ? 0 : c.getLong(5);
+        r.synced = c.getInt(6) != 0;
+        r.seeded = c.getInt(7) != 0;
+        r.cloudAt = c.isNull(8) ? null : c.getString(8);
+        return r;
+    }
+
+    /** 推上去了（或云端和本机一样）：记成已对上，记下云端这次的 updated_at。本机在这期间又改了（edited_at 变了）就不记。 */
+    public void markSynced(String xinfa, long editedAt, String cloudAt) {
+        ContentValues v = new ContentValues();
+        v.put("synced", 1);
+        if (cloudAt != null) v.put("cloud_at", cloudAt);
+        db().update("specs", v, "xinfa=? AND edited_at=?", new String[] {xinfa, String.valueOf(editedAt)});
+    }
+
+    /** 云端来了墓碑：本机删掉（现版进历史），记成已对上。 */
+    public void applyRemoteDelete(String xinfa, long deletedAt, String cloudAt) {
+        if (deleteSpec(xinfa, "cloud_delete")) {
+            ContentValues v = new ContentValues();
+            v.put("synced", 1);
+            v.put("edited_at", deletedAt);
+            v.put("deleted_at", deletedAt);
+            if (cloudAt != null) v.put("cloud_at", cloudAt);
+            db().update("specs", v, "xinfa=?", new String[] {xinfa});
+        }
+    }
+
+    /** 换了账号：本机已有的都记成已对上、忘掉云端时刻，不把上一个人的心法推到这个账号上（11.17）。 */
+    public void resetSyncForNewAccount() {
+        ContentValues v = new ContentValues();
+        v.put("synced", 1);
+        v.putNull("cloud_at");
+        db().update("specs", v, null, null);
+        db().delete("spec_pending", null, null);
+    }
+
+    /** 锁着时云端来的新版先存着（deleted＝云端是墓碑）。 */
+    public void putPending(String xinfa, String json, int rev, long editedAt, String cloudAt, boolean deleted) {
+        ContentValues v = new ContentValues();
+        v.put("xinfa", xinfa);
+        v.put("json", json == null ? "" : json);
+        v.put("rev", rev);
+        v.put("edited_at", editedAt);
+        if (cloudAt == null) v.putNull("cloud_at");
+        else v.put("cloud_at", cloudAt);
+        v.put("deleted", deleted ? 1 : 0);
+        db().insertWithOnConflict("spec_pending", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    /** 存着的那些：每项 {xinfa, json, rev, edited_at, cloud_at, deleted}。 */
+    public List<String[]> pending() {
+        List<String[]> out = new ArrayList<>();
+        try (Cursor c = db().rawQuery("SELECT xinfa, json, rev, edited_at, cloud_at, deleted FROM spec_pending", null)) {
+            while (c.moveToNext()) {
+                out.add(new String[] {c.getString(0), c.getString(1), String.valueOf(c.getInt(2)),
+                        String.valueOf(c.getLong(3)), c.isNull(4) ? null : c.getString(4), String.valueOf(c.getInt(5))});
+            }
+        }
+        return out;
+    }
+
+    /** 只记下云端这一行现在的 updated_at（推的时候当条件），不动别的。 */
+    public void setCloudAt(String xinfa, String cloudAt) {
+        ContentValues v = new ContentValues();
+        if (cloudAt == null) v.putNull("cloud_at");
+        else v.put("cloud_at", cloudAt);
+        db().update("specs", v, "xinfa=?", new String[] {xinfa});
+    }
+
+    public void clearPending(String xinfa) {
+        db().delete("spec_pending", "xinfa=?", new String[] {xinfa});
     }
 }

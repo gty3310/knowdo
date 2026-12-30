@@ -1001,6 +1001,7 @@ public final class Strings {
     public static String xinfaCondRemove() { return s("去掉这个条件", "Remove this condition"); }
     public static String xinfaRunNow() { return s("现在跑一次", "Run now"); }
     /** 心法新建的任务，说明里写上是哪条心法建的（11.16）。 */
+    public static String xinfaSyncConflict() { return s("另一台设备也改过，可以退回：点这里，在「历史」里选", "Another device changed this too. Tap to pick a version in History"); }
     // 心法积木的盖屏和锁定（4f）
     public static String xinfaCoverTitle(String name, String app) { return s("心法「" + name + "」盖住了「" + app + "」", "The rule \"" + name + "\" covers " + app); }
     public static String xinfaLockTitle(String name, String until) { return s("心法「" + name + "」锁定到 " + until, "The rule \"" + name + "\" locks until " + until); }

@@ -454,6 +454,13 @@ public class XinfaActivity extends Activity {
                     : oneVideo ? Strings.oneVideoOnNote() : Strings.xinfaOnNote(), 12, Ui.sub(this));
             onNote.setPadding(0, dp(4), 0, 0);
             col.addView(onNote);
+            // 开关跟着账号同步，权限不会（4g）：别的设备上打开的，这台手机没开无障碍就说「现在不起作用」
+            if ((oneVideo || bedtime) && Xinfa.isOn(this, it) && !KnowDoAccessibilityService.isEnabled(this)) {
+                TextView w = tv(Strings.xinfaMissingPerm(Strings.xinfaPermName("accessibility")), 12, Ui.accent(this));
+                w.setPadding(0, dp(4), 0, dp(4));
+                w.setOnClickListener(v -> XinfaPerms.open(this, "accessibility"));
+                col.addView(w);
+            }
             if (bedtime) {
                 final TextView bedNow = tv(Strings.oneVideoRulesLabel()
                         + BedtimeRules.parse(trigIn.getText().toString()).summary(), 12, Ui.text(this));
@@ -780,6 +787,16 @@ public class XinfaActivity extends Activity {
             TextView hint = tv(Strings.xinfaNowAuto(), 12, Ui.accent(this));
             hint.setPadding(0, dp(2), 0, dp(4));
             parent.addView(hint);
+        }
+        // 云端同步时两边都改过（4g）：输的那版进了历史，点开编辑器的「历史」能退回
+        if (XinfaCloudSync.hadConflict(this, id)) {
+            TextView cf = tv(Strings.xinfaSyncConflict(), 12, Ui.accent(this));
+            cf.setPadding(0, dp(4), 0, dp(4));
+            cf.setOnClickListener(v -> {
+                XinfaCloudSync.clearConflict(this, id);
+                XinfaEditActivity.open(this, id);
+            });
+            parent.addView(cf);
         }
         if (live || com.ti.tasktimer.engine.block.XinfaSpec.MODE_SHADOW.equals(sp.mode())) {
             for (final String p : XinfaPerms.missing(this, sp)) {

@@ -84,4 +84,26 @@ public final class BlockSchema {
 
     /** 第 2 版新加的表名，给诊断和测试核对用。 */
     public static final String[] TABLES = {"specs", "spec_revs", "runs", "vars", "var_history", "notes"};
+
+    /**
+     * 库版本 4（4g，XINFA-BLOCKS 11.17）：云端同步要的列和表。
+     * specs 加 edited_at（用户按保存的时刻，两边都改了谁赢）、seeded（软件自己种的、用户没改过，不推）、
+     * cloud_at（上次见到的云端 updated_at，推的时候带着当条件）。列由 Ledger 先查有没有再加。
+     * spec_pending：锁着时云端来的新版先存这里，解开后再换上。
+     */
+    public static final String[][] V4_SPECS_COLUMNS = {
+            {"edited_at", "ALTER TABLE specs ADD COLUMN edited_at INTEGER NOT NULL DEFAULT 0"},
+            {"seeded", "ALTER TABLE specs ADD COLUMN seeded INTEGER NOT NULL DEFAULT 0"},
+            {"cloud_at", "ALTER TABLE specs ADD COLUMN cloud_at TEXT"},
+    };
+
+    public static final String[] V4 = {
+            "CREATE TABLE IF NOT EXISTS spec_pending ("
+                    + "xinfa TEXT PRIMARY KEY,"
+                    + "json TEXT NOT NULL,"
+                    + "rev INTEGER NOT NULL,"
+                    + "edited_at INTEGER NOT NULL,"
+                    + "cloud_at TEXT,"
+                    + "deleted INTEGER NOT NULL DEFAULT 0)",
+    };
 }
