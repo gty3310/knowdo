@@ -158,6 +158,7 @@ final class SettingsSync {
         Map<String, Boolean> stores = new LinkedHashMap<>();
         for (Object[] p : SettingsCatalog.PREFS) stores.put((String) p[0], true);
         for (String s : SPECIAL_STORES.keySet()) stores.put(s, true);
+        stores.remove(XinfaUsage.PREF); // 每调一次 AI 就改一次，不为它单独同步
         for (final String store : stores.keySet()) {
             SharedPreferences.OnSharedPreferenceChangeListener l = (prefs, key) -> {
                 if (key == null) return;

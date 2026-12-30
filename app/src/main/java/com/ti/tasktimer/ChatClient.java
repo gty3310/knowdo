@@ -48,7 +48,7 @@ public final class ChatClient {
 
     /** messages 是 [{role, content}] 的 JSONArray（system 在最前）。 */
     public static void send(Context ctx, JSONArray messages, Callback cb) {
-        sendInternal(ctx, messages, cb, null);
+        sendInternal(ctx, messages, cb, null, null);
     }
 
     /**
@@ -63,6 +63,12 @@ public final class ChatClient {
      */
     public static void sendRouted(Context ctx, JSONArray messages, Callback cb,
                                   boolean taskParsing) {
+        sendRouted(ctx, messages, cb, taskParsing, null);
+    }
+
+    /** 同上；xinfaId 非 null 时把这一次用掉的 钱记到这条心法头上（{@link XinfaUsage}）。 */
+    public static void sendRouted(Context ctx, JSONArray messages, Callback cb,
+                                  boolean taskParsing, String xinfaId) {
         JSONObject route = new JSONObject();
         try {
             route.put("model", taskParsing ? "qwen/qwen3-32b" : "openai/gpt-oss-120b");
@@ -76,12 +82,12 @@ public final class ChatClient {
             provider.put("data_collection", "deny");
             route.put("provider", provider);
         } catch (Exception ignored) { }
-        sendInternal(ctx, messages, cb, route);
+        sendInternal(ctx, messages, cb, route, xinfaId);
     }
 
     /** route 非 null 时把 model/provider 并入请求体（见 sendRouted 的说明）。 */
     private static void sendInternal(Context ctx, JSONArray messages, Callback cb,
-                                     JSONObject route) {
+                                     JSONObject route, final String xinfaId) {
         final Handler main = new Handler(Looper.getMainLooper());
         final Context app = ctx.getApplicationContext();
         new Thread(() -> {
@@ -140,7 +146,7 @@ public final class ChatClient {
                 boolean[] flags = new boolean[2]; // [0]=收到 [DONE]，[1]=收到正文
                 String fullText;
                 try {
-                    fullText = readSse(in, main, cb, flags);
+                    fullText = readSse(app, xinfaId, in, main, cb, flags);
                 } catch (Exception sseEx) {
                     ErrorReporter.report(app, src(), 0,
                             "SSE " + ErrorReporter.summarize(sseEx));
@@ -171,13 +177,14 @@ public final class ChatClient {
      * [DONE] 收尾，flags[1] 表示收到过正文——调用方据此识别「流结束却
      * 什么都没有」的解析异常（v1.24.1）。流中途读失败抛异常给调用方。
      */
-    private static String readSse(InputStream in, Handler main, Callback cb,
-                                  boolean[] flags) throws Exception {
+    private static String readSse(Context app, String xinfaId, InputStream in, Handler main,
+                                  Callback cb, boolean[] flags) throws Exception {
         BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
         StringBuilder full = new StringBuilder();
         boolean[] modelSent = {false};
         String event = "";
         String line;
+        XinfaUsage.Sum used = null;
         while ((line = r.readLine()) != null) {
             if (line.isEmpty()) { event = ""; continue; }
             if (line.startsWith("event:")) { event = line.substring(6).trim(); continue; }
@@ -196,6 +203,8 @@ public final class ChatClient {
                     }
                     continue;
                 }
+                XinfaUsage.Sum u = XinfaUsage.usageIn(j);
+                if (u != null) used = u; // 只有最后一块带；万一带了多次，取最后的总数，不累加
                 JSONArray choices = j.optJSONArray("choices");
                 if (choices != null && choices.length() > 0) {
                     JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
@@ -214,6 +223,7 @@ public final class ChatClient {
             }
         }
         r.close();
+        XinfaUsage.addAi(app, xinfaId, used);
         final String done = full.toString();
         main.post(() -> cb.onDone(done));
         return done;

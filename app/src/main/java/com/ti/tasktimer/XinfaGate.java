@@ -169,7 +169,7 @@ public final class XinfaGate {
                 done[0] = true;
                 cb.on(null, null);
             }
-        }, false);
+        }, false, xinfaId);
     }
 
     private static void log(Activity a, String type, String xinfaId, String reason, String reply) {

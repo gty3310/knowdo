@@ -167,7 +167,7 @@ public final class BgPatrol {
             @Override public void onError(String friendlyMsg) {
                 show(c, taskId, XinfaTexts.get(c, XinfaTexts.DI_FALLBACK), detail);
             }
-        }, false);
+        }, false, "distract");
     }
 
     /** 真出窗才记冷却；任务已经换了/停了就作罢，这一轮不算弹过。 */

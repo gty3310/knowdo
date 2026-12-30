@@ -186,7 +186,7 @@ final class XinfaAsk {
                 h.removeCallbacks(timeout);
                 if (!cancelled && !a.isFinishing() && !a.isDestroyed()) cb.on(text);
             }
-        }, false);
+        }, false, id);
     }
 
     private static JSONObject msg(String role, String content) {
