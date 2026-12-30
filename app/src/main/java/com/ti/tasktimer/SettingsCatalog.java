@@ -137,6 +137,8 @@ final class SettingsCatalog {
             {"xinfa_blocks", "心法积木，由心法同步管"},
             {"xinfa_cloud", "心法云同步的本机记录"},
             {"xinfa_drafts", "没存的心法草稿"},
+            {"xinfa_earn", "这把锁上「做事换时间」的提议"},
+            {"xinfa_phone", "静音、勿扰到点恢复用的原状态，只对这台手机有意义"},
             {"xinfa_lock", "进行中的锁定"},
             {"zhi_cache", "缓存"},
             {"zhi_photo_pick", "选照片的临时状态"},
