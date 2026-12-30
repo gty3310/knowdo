@@ -1374,15 +1374,18 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         JSONObject out = new JSONObject();
         String today = Rollover.logicalToday(app);
         String date = d.param("day") != null && "yesterday".equals(d.value(step, "day")) ? dayBefore(today) : today;
+        // 习惯页和日记页按日历日记（DayUtil.today），读也按它，免得凌晨读到前一天的
+        String calToday = DayUtil.today();
+        String calDate = date.equals(today) ? calToday : dayBefore(calToday);
         switch (d.id) {
             case "data.habit": {
                 JSONObject root = HabitData.load(app);
                 HabitData.Habit h = habitNamed(root, String.valueOf(d.value(step, "habit")));
-                Long v = h == null ? null : HabitData.logValue(root, date, h.id);
+                Long v = h == null ? null : HabitData.logValue(root, calDate, h.id);
                 out.put("has", v != null);
                 if (v != null) {
                     out.put("value", v);
-                    Integer rate = ZhixingCalc.habitDayRate(root, h, date);
+                    Integer rate = ZhixingCalc.habitDayRate(root, h, calDate);
                     out.put("done", rate != null && rate >= 100);
                 }
                 break;
@@ -1395,7 +1398,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 break;
             }
             case "data.diary": {
-                String t = HabitData.diary(HabitData.load(app), date);
+                String t = HabitData.diary(HabitData.load(app), calDate);
                 boolean has = t != null && !t.trim().isEmpty();
                 out.put("has", has);
                 if (has) {
