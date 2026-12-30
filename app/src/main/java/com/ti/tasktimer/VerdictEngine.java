@@ -29,6 +29,17 @@ public final class VerdictEngine {
     }
 
     /** 新计时开始时调用：清掉上一场的连续命中、宽限、放行与未授权提示标记。 */
+    /**
+     * 最近一次屏幕内容判定（心法积木 ai.screen_drift 读，4e）：{判定时刻毫秒, 类别}，类别空串＝没分神；
+     * 从没判过返回 null。只读已有的结果，不为它截图。
+     */
+    public static String[] lastVerdict(Context c) {
+        SharedPreferences p = prefs(c);
+        long at = p.getLong("xb_verdict_at", 0);
+        if (at <= 0) return null;
+        return new String[] {String.valueOf(at), p.getString("xb_verdict_cat", "")};
+    }
+
     public static void reset(Context c) {
         GraceEnforcer.cancel(c); // 上一场的宽限闹钟一并作废
         AppBlock.clearBlockExempt(c); // 申诉放行的按包豁免只限本次计时（issue #28）
@@ -83,6 +94,11 @@ public final class VerdictEngine {
         String fgExempt = currentForeground(c);
         if (fgExempt != null && AppBlock.isBlockExempt(c, fgExempt)) return;
         SharedPreferences p = prefs(c);
+        // 心法积木「屏幕内容是不是分神」只读这一条（4e）：最近一次判定的时刻和类别（空＝没分神）
+        if (r != null) {
+            p.edit().putLong("xb_verdict_at", System.currentTimeMillis())
+                    .putString("xb_verdict_cat", r.category == null ? "" : r.category).apply();
+        }
         if (r == null || r.category == null) {
             p.edit().remove("last_cat").remove("streak").apply();
             return;

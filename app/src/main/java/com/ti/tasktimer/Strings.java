@@ -951,6 +951,8 @@ public final class Strings {
             case "TRIGGER_IN_STEPS": return s("要放在「什么时候」里", "Goes under When");
             case "IF_TOO_DEEP": return s("「如果」里面不能再放「如果」", "An If can't go inside another If");
             case "NEEDS_BLOCK": return s("前面要先有「" + need + "」", "Needs \"" + need + "\" before it");
+            case "NEEDS_TAP": return s("前面要先有一张让我点的卡（大窗、选项、理由、选时间或自问一句）",
+                    "Needs a card I answer before it (card, options, reason, time or self-ask)");
             default: return s("前面还没有能用来判断的积木", "Nothing before it to test yet");
         }
     }
@@ -993,6 +995,11 @@ public final class Strings {
     public static String xinfaCondRemove() { return s("去掉这个条件", "Remove this condition"); }
     public static String xinfaRunNow() { return s("现在跑一次", "Run now"); }
     /** 心法新建的任务，说明里写上是哪条心法建的（11.16）。 */
+    public static String xinfaNoteBy(String name) { return s("【心法「" + name + "」】", "[Rule \"" + name + "\"] "); }
+    public static String xinfaNoteOutside() { return s("（里面有外来内容：日历标题或 AI 的话）", " (includes outside content: a calendar title or AI's words)"); }
+    public static String xinfaDiaryAsk() { return s("把这段写进今天的日记？", "Add this to today's diary?"); }
+    public static String xinfaDiaryAdd() { return s("写进日记", "Add to diary"); }
+    public static String xinfaDiarySkip() { return s("不要", "No"); }
     public static String xinfaTaskMadeBy(String name) { return s("由心法「" + name + "」建的", "Created by the rule \"" + name + "\""); }
     public static String xinfaChainPick() { return s("选一条心法", "Pick a rule"); }
     public static String xinfaChainNone() { return s("还没有别的心法可以接", "No other rule to run yet"); }
@@ -1040,6 +1047,8 @@ public final class Strings {
             case "CHAT_NOT_A_GATE": return s("放行之前要先审理由，聊完不算", "Releasing needs a reviewed reason; chatting isn't enough");
             case "CHAIN_LOOP": return s("「接着跑」绕回来了，或者接得太多层（最多 3 层）",
                     "\"Run another rule\" loops back or goes more than 3 deep");
+            case "NEEDS_USER_TAP": return s("动任务之前，要先弹一张让我点的卡（大窗、选项、理由、选时间或自问一句），聊天不算",
+                    "Before changing a task, show a card I answer (card, options, reason, time or self-ask); a chat doesn't count");
             case "NEEDS_UPDATE":
             case "UNKNOWN_BLOCK":
             case "UNKNOWN_PARAM":

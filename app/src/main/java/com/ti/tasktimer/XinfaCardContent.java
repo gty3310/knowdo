@@ -191,6 +191,13 @@ public final class XinfaCardContent implements BigOverlay.Content {
             case "ui.pick_time":
                 buildPickTime(c, root);
                 break;
+            case "write.diary":
+                // 写进日记自带的确认卡（11.16）：点了「写进日记」才追加，点「不要」这一步就不写
+                addSmall(c, root, Strings.xinfaDiaryAsk());
+                addBody(c, root, text("text"));
+                root.addView(primary(c, Strings.xinfaDiaryAdd(), v -> finish(json("added", true))));
+                root.addView(secondary(c, Strings.xinfaDiarySkip(), v -> finish(json("added", false))));
+                break;
             case "ui.read":
                 addBody(c, root, text("body"));
                 root.addView(primary(c, Strings.xinfaReadDone(), v -> finish(new JSONObject())));
