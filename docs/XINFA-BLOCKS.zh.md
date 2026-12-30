@@ -941,6 +941,8 @@ B2 的首批积木（`cond.timer_running` 正在计时做事 2026-12-27 从 B4 �
 | 全屏大窗 | `ui.card` | 标题、正文、按钮 | BigOverlay | B2 |
 | 弹出聊天框 | `ui.chat` | 来回次数、开场白、提示词 | ChatOverlay、ChatRoomModule | B2 |
 | 半屏聊天 | `ui.chat_half` | 同上 | 新做 | B7 |
+| 加时后又分神（条件） | `cond.extend_then_drift` | 加时几次、又分神几次 | 新做：读知页加时事件和守卫记录 | B7 |
+| 看任务名是不是一个人（AI） | `ai.task_solo` | 标准（提示词） | 新做：明摆着的关键词先挡，别的问一次模型，拿不准不过 | B7 |
 | 打给我 | `ui.call` | 最长几分钟、一天几次、开场白、提示词 | 新做：`XinfaCallActivity`，响 30 秒、点接听才开麦；语音走 ElevenLabs（云端函数 `call-token`），连不上换手机自带的听和说 | B7 |
 | AI 现场写一句 | `ui.ai_line` | 提示词 | ChatClient | B3 |
 | 选项按钮 | `ui.options` | 2 到 4 个 | DynUiCatalog 或原生按钮 | B2 |

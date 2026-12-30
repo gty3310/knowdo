@@ -63,6 +63,17 @@ public final class CondBlocks {
                 .output(Output.bool("ok", "成立", "holds"))
                 .stage("B2").build());
 
+        // 「打给我」实验心法用：手上这个任务今天加时到第 extends 次以后，又分神了 drifts 次以上
+        r.add(BlockDef.check("cond.extend_then_drift")
+                .name("加时后又分神", "Drifted after adding time")
+                .say("这个任务加时 {extends} 次以后又分神 {drifts} 次以上",
+                        "This task got {extends} extensions and then {drifts}+ drifts")
+                .param(Param.integer("extends", "加时几次", "Extensions", 2, 1, 10))
+                .param(Param.integer("drifts", "又分神几次", "Drifts after that", 3, 1, 20))
+                .output(Output.bool("ok", "成立", "holds"))
+                .permission("accessibility")
+                .since(187).stage("B7").build());
+
         // ---- 4d（11.16） ----
         r.add(BlockDef.check("cond.nth_today")
                 .name("今天第几次", "Today's run count")

@@ -106,6 +106,7 @@ public class XinfaCallActivity extends Activity {
         }
         if (!trial) XinfaCall.count(this, xinfa);
         ring();
+        touch(); // 响过就算出过手：心法的「间隔多久」从这里算起，没接也不会马上又打
         main.post(tick);
     }
 

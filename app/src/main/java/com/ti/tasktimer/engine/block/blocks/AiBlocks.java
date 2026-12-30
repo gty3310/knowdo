@@ -22,6 +22,14 @@ public final class AiBlocks {
                 .offline(BlockDef.Offline.TEMPLATE)
                 .needs("ui.reason")
                 .stage("B2").build());
+        // 只看任务名：像是一个人在做的事才过；像在上课、跟别人在一起，或拿不准、断网，都不过
+        r.add(BlockDef.waiting("ai.task_solo", BlockDef.Category.AI)
+                .name("看任务名是不是一个人", "Task name says I'm alone")
+                .say("从任务名看，我是一个人在做事", "The task name says I'm working alone")
+                .prompt("上课、开会、聚会、吃饭应酬、陪人、跟别人一起做事，都算不是一个人", 800)
+                .output(Output.bool("ok", "是一个人", "alone"))
+                .offline(BlockDef.Offline.FAIL)
+                .since(187).stage("B7").build());
         // 4e 后半：只读最近一次已有的屏幕判定，超过 10 分钟算没有，不为它截图（11.16）
         r.add(BlockDef.check("ai.screen_drift", BlockDef.Category.AI)
                 .name("屏幕内容是不是分神", "Is the screen a drift")
