@@ -8,7 +8,6 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -140,7 +139,9 @@ public final class HabitData {
                 DocMerge.remember(o);
                 return o;
             }
-        } catch (Exception ignored) { }
+        } catch (Exception broken) {
+            SyncBase.forget(c, "habit_data");
+        }
         return empty();
     }
 
@@ -150,9 +151,7 @@ public final class HabitData {
             ensureShape(root);
             rebase(c, root);
             root.put("updatedAtMs", System.currentTimeMillis());
-            FileOutputStream out = new FileOutputStream(file(c));
-            out.write(root.toString().getBytes(StandardCharsets.UTF_8));
-            out.close();
+            DocMerge.writeWhole(file(c), root.toString());
             prefs(c).edit().putBoolean("has_local", true).apply();
         } catch (Exception ignored) { }
         requestSync(c);
@@ -163,9 +162,7 @@ public final class HabitData {
         try {
             ensureShape(root);
             rebase(c, root);
-            FileOutputStream out = new FileOutputStream(file(c));
-            out.write(root.toString().getBytes(StandardCharsets.UTF_8));
-            out.close();
+            DocMerge.writeWhole(file(c), root.toString());
             prefs(c).edit().putBoolean("has_local", true).apply();
         } catch (Exception ignored) { }
     }
@@ -183,9 +180,7 @@ public final class HabitData {
         try {
             JSONObject o = new JSONObject(remote.toString());
             ensureShape(o);
-            FileOutputStream out = new FileOutputStream(file(c));
-            out.write(o.toString().getBytes(StandardCharsets.UTF_8));
-            out.close();
+            DocMerge.writeWhole(file(c), o.toString());
             prefs(c).edit().putBoolean("has_local", true).apply();
         } catch (Exception ignored) { }
     }

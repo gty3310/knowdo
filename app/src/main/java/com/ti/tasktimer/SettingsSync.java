@@ -218,6 +218,10 @@ final class SettingsSync {
         return plan.upload ? plan.cloud : null;
     }
 
+    static synchronized void forget(Context c, String uid) {
+        sp(c).edit().remove("base_" + uid).remove("changed").apply();
+    }
+
     /** 把要回写的 synced 并进这次的 upsert：保留本轮已经改过的别的键。 */
     static void putInto(JSONObject write, JSONObject column, JSONObject synced) {
         try {

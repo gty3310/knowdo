@@ -7,7 +7,6 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -55,7 +54,9 @@ public final class WeeklyData {
                 DocMerge.remember(o);
                 return o;
             }
-        } catch (Exception ignored) { }
+        } catch (Exception broken) {
+            SyncBase.forget(c, "weekly_data");
+        }
         return new JSONObject();
     }
 
@@ -84,9 +85,7 @@ public final class WeeklyData {
 
     private static void writeFile(Context c, JSONObject root) {
         try {
-            FileOutputStream out = new FileOutputStream(file(c));
-            out.write(root.toString().getBytes(StandardCharsets.UTF_8));
-            out.close();
+            DocMerge.writeWhole(file(c), root.toString());
             prefs(c).edit().putBoolean("has_local", true).apply();
         } catch (Exception ignored) { }
     }

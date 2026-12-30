@@ -3,6 +3,10 @@ package com.ti.tasktimer;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -64,6 +68,15 @@ final class DocMerge {
             if (v instanceof JSONArray && ((JSONArray) v).length() > 0) return true;
         }
         return false;
+    }
+
+    /** 整份写盘：先写临时文件再改名，写到一半进程没了也不会留下半份。 */
+    static void writeWhole(File f, String content) throws IOException {
+        File tmp = new File(f.getPath() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            out.write(content.getBytes(StandardCharsets.UTF_8));
+        }
+        if (!tmp.renameTo(f)) throw new IOException("rename failed: " + f.getName());
     }
 
     // ---------------- 页面拿着旧的一份存回来 ----------------

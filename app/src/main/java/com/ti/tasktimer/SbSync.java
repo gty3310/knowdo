@@ -100,6 +100,7 @@ public final class SbSync {
 
     private static String doSync(Context c, TaskStore store) throws Exception {
         String uid = Supa.userId(c);
+        SyncBase.checkAccount(c, uid);
         boolean hasExtra = probeExtraCols(c);
         boolean hasAlarm = probeAlarmCols(c);
         boolean hasSub = probeSubtaskCols(c);
@@ -622,85 +623,63 @@ public final class SbSync {
                 // 云端补丁（v1.52.0）：随行读出，只读不写；列未就绪/为 null 时为 null，下面两处应用自动跳过
                 JSONObject cloudPatch = (hasPatch && !urow.isNull("cloud_patch"))
                         ? urow.optJSONObject("cloud_patch") : null;
-                if (!HabitData.hasLocal(c) && remoteHabit != null) {
-                    SyncBase.merge(c, uid, "habit_data", null, remoteHabit, HabitData::merge, null);
-                    HabitData.adopt(c, applyCloudPatch(c, new JSONObject(remoteHabit.toString()), cloudPatch, true));
-                    HabitReminder.rescheduleAll(c);
-                } else if (HabitData.hasLocal(c)) {
-                    JSONObject localHabit = HabitData.load(c);
-                    JSONObject mergedHabit = SyncBase.merge(c, uid, "habit_data", localHabit, remoteHabit,
-                            HabitData::merge, DocMerge.habitCounter(localHabit, remoteHabit));
-                    mergedHabit = applyCloudPatch(c, mergedHabit, cloudPatch, false); // 合并后、落本地/回写前应用补丁（v1.52.0）
-                    if (!HabitData.contentEquals(mergedHabit, localHabit)) {
-                        HabitData.saveQuiet(c, mergedHabit);
-                        HabitReminder.rescheduleAll(c);
-                    }
-                    if (!HabitData.contentEquals(mergedHabit, remoteHabit)) {
+                if (HabitData.hasLocal(c) || remoteHabit != null) {
+                    boolean had = HabitData.hasLocal(c);
+                    JSONObject mergedHabit = mergeHabits(c, uid, remoteHabit, cloudPatch);
+                    if (had && !HabitData.contentEquals(mergedHabit, remoteHabit)) {
                         write.put("habit_data", mergedHabit);
                         needWrite = true;
                     }
                 }
             }
             if (hasWeekly) {
-                // 每周目标反思数据合并（v1.47.0，与 habit_data 同一套探测纪律，只动 weekly_data 一个键）：
-                // 本机从未存过且云端有值→整份采用；本机有值→WeeklyData.merge 并集（本机优先），
-                // 合并结果变了先落本地、与云端不同才回写。
+                // 每周目标反思数据（v1.47.0）：三方合并（见 SyncBase），与云端不同才回写
                 JSONObject remoteW = urow.isNull("weekly_data") ? null : urow.optJSONObject("weekly_data");
-                if (!WeeklyData.hasLocal(c) && remoteW != null) {
-                    WeeklyData.adopt(c, SyncBase.merge(c, uid, "weekly_data", null, remoteW, WeeklyData::merge, null));
-                } else if (WeeklyData.hasLocal(c)) {
-                    JSONObject localW = WeeklyData.load(c);
-                    JSONObject mergedW = SyncBase.merge(c, uid, "weekly_data", localW, remoteW, WeeklyData::merge, null);
-                    if (!HabitData.contentEquals(mergedW, localW)) {
-                        WeeklyData.saveQuiet(c, mergedW);
-                    }
-                    if (!HabitData.contentEquals(mergedW, remoteW)) {
+                if (WeeklyData.hasLocal(c) || remoteW != null) {
+                    boolean had = WeeklyData.hasLocal(c);
+                    JSONObject mergedW = mergeWeekly(c, uid, remoteW);
+                    if (had && !HabitData.contentEquals(mergedW, remoteW)) {
                         write.put("weekly_data", mergedW);
                         needWrite = true;
                     }
                 }
             }
             if (hasDiaryTitles) {
-                // 日记标题合并（v1.61.0，与 weekly_data 同一套探测纪律，只动 diary_titles 一个键）：
-                // 本机从未存过且云端有值→整份采用；本机有值→DiaryTitles.merge 并集（本机优先），
-                // 合并结果变了先落本地、与云端不同才回写。
+                // 日记标题（v1.61.0）：同上
                 JSONObject remoteT = urow.isNull("diary_titles") ? null : urow.optJSONObject("diary_titles");
-                if (!DiaryTitles.hasLocal(c) && remoteT != null) {
-                    DiaryTitles.adopt(c, SyncBase.merge(c, uid, "diary_titles", null, remoteT, DiaryTitles::merge, null));
-                } else if (DiaryTitles.hasLocal(c)) {
-                    JSONObject localT = DiaryTitles.load(c);
-                    JSONObject mergedT = SyncBase.merge(c, uid, "diary_titles", localT, remoteT, DiaryTitles::merge, null);
-                    if (!HabitData.contentEquals(mergedT, localT)) {
-                        DiaryTitles.saveQuiet(c, mergedT);
-                    }
-                    if (!HabitData.contentEquals(mergedT, remoteT)) {
+                if (DiaryTitles.hasLocal(c) || remoteT != null) {
+                    boolean had = DiaryTitles.hasLocal(c);
+                    JSONObject mergedT = mergeTitles(c, uid, remoteT);
+                    if (had && !HabitData.contentEquals(mergedT, remoteT)) {
                         write.put("diary_titles", mergedT);
                         needWrite = true;
                     }
                 }
             }
             if (hasHealth) {
-                // 健康数据合并（v2.0.0，与 weekly_data 同一套探测纪律，只动 health_data 一个键）：
-                // 单独拉这一列（不在 USER_STATE_COLS 里，理由见上方探测处注释）；
-                // 本机从未存过且云端有值→整份采用；本机有值→HealthStore.merge 键级
-                // 并集（本机优先），合并结果变了先落本地、与云端不同才回写。
+                // 健康数据（v2.0.0）：同上。单独拉这一列（不在 USER_STATE_COLS 里，理由见上方
+                // 探测处注释）；没拉到就整段跳过——当成「云端是空的」会拿本机整份盖上去
                 JSONObject remoteHealth = null;
+                boolean fetchedHealth = false;
                 try {
                     JSONArray hArr = usColumn(c, usCache, usFromCache, "health_data");
+                    fetchedHealth = true;
                     if (hArr.length() > 0 && !hArr.getJSONObject(0).isNull("health_data")) {
                         remoteHealth = hArr.getJSONObject(0).optJSONObject("health_data");
                     }
-                } catch (Exception ignored) { }
-                if (!HealthStore.hasLocal(c) && remoteHealth != null) {
-                    HealthStore.adopt(c, SyncBase.merge(c, uid, "health_data", null, remoteHealth, HealthStore::merge, null));
-                } else if (HealthStore.hasLocal(c)) {
-                    JSONObject localHealth = HealthStore.load(c);
-                    JSONObject mergedHealth = SyncBase.merge(c, uid, "health_data", localHealth, remoteHealth,
-                            HealthStore::merge, null);
-                    if (!HabitData.contentEquals(mergedHealth, localHealth)) {
-                        HealthStore.saveQuiet(c, mergedHealth);
-                    }
-                    if (!HabitData.contentEquals(mergedHealth, remoteHealth)) {
+                } catch (Exception e) {
+                    android.util.Log.w("SbSync", "fetch health_data failed", e);
+                }
+                if (fetchedHealth && (HealthStore.hasLocal(c) || remoteHealth != null)) {
+                    boolean had = HealthStore.hasLocal(c);
+                    JSONObject mergedHealth = SyncBase.merge(c, uid, "health_data",
+                            () -> HealthStore.hasLocal(c) ? HealthStore.load(c) : null,
+                            remoteHealth, HealthStore::merge, (merged, local) -> {
+                                if (local == null) HealthStore.adopt(c, merged);
+                                else if (!HabitData.contentEquals(merged, local)) HealthStore.saveQuiet(c, merged);
+                                return merged;
+                            });
+                    if (had && !HabitData.contentEquals(mergedHealth, remoteHealth)) {
                         write.put("health_data", mergedHealth);
                         needWrite = true;
                     }
@@ -714,15 +693,17 @@ public final class SbSync {
                 // 变了先落本地、与云端不同才回写。任务本体在 tasks 表，这里只存
                 // 非任务行与顺序，绝不碰任务行。
                 JSONObject remoteDoc = null;
+                boolean fetchedDoc = false;
                 try {
                     JSONArray dArr = usColumn(c, usCache, usFromCache, "act_doc");
+                    fetchedDoc = true;
                     if (dArr.length() > 0 && !dArr.getJSONObject(0).isNull("act_doc")) {
                         remoteDoc = dArr.getJSONObject(0).optJSONObject("act_doc");
                     }
                 } catch (Exception ignored) { }
                 if (!ActDoc.hasLocal(c) && remoteDoc != null) {
                     ActDoc.adopt(c, remoteDoc);
-                } else if (ActDoc.hasLocal(c)) {
+                } else if (fetchedDoc && ActDoc.hasLocal(c)) {
                     JSONObject localDoc = ActDoc.load(c);
                     JSONObject mergedDoc = ActDoc.merge(localDoc, remoteDoc);
                     if (!HabitData.contentEquals(mergedDoc, localDoc)) {
@@ -916,29 +897,45 @@ public final class SbSync {
     private static void applyRemoteDocs(Context c, JSONObject row) {
         String uid = Supa.userId(c);
         JSONObject rh = row.isNull("habit_data") ? null : row.optJSONObject("habit_data");
-        if (rh != null) {
-            JSONObject local = HabitData.hasLocal(c) ? HabitData.load(c) : null;
-            JSONObject merged = SyncBase.merge(c, uid, "habit_data", local, rh,
-                    HabitData::merge, DocMerge.habitCounter(local, rh));
-            if (local == null) HabitData.adopt(c, merged);
-            else if (!HabitData.contentEquals(merged, local)) HabitData.saveQuiet(c, merged);
-            try { HabitReminder.rescheduleAll(c); } catch (Exception ignored) { }
-        }
+        if (rh != null) mergeHabits(c, uid, rh, null);
         JSONObject rw = row.isNull("weekly_data") ? null : row.optJSONObject("weekly_data");
-        if (rw != null) {
-            JSONObject local = WeeklyData.hasLocal(c) ? WeeklyData.load(c) : null;
-            JSONObject merged = SyncBase.merge(c, uid, "weekly_data", local, rw, WeeklyData::merge, null);
-            if (local == null) WeeklyData.adopt(c, merged);
-            else if (!HabitData.contentEquals(merged, local)) WeeklyData.saveQuiet(c, merged);
-        }
+        if (rw != null) mergeWeekly(c, uid, rw);
         JSONObject rt = row.isNull("diary_titles") ? null : row.optJSONObject("diary_titles");
         if (rt != null) {
-            JSONObject local = DiaryTitles.hasLocal(c) ? DiaryTitles.load(c) : null;
-            JSONObject merged = SyncBase.merge(c, uid, "diary_titles", local, rt, DiaryTitles::merge, null);
-            if (local == null) DiaryTitles.adopt(c, merged);
-            else if (!HabitData.contentEquals(merged, local)) DiaryTitles.saveQuiet(c, merged);
+            mergeTitles(c, uid, rt);
             WikiLinks.noteDiaryChanged(c);   // 标题变了，已打开的编辑面重渲染显示名
         }
+    }
+
+    private static JSONObject mergeHabits(Context c, String uid, JSONObject remote, JSONObject cloudPatch) {
+        return SyncBase.merge(c, uid, "habit_data", () -> HabitData.hasLocal(c) ? HabitData.load(c) : null,
+                remote, HabitData::merge, (merged, local) -> {
+                    // 合并后、落本地/回写前应用云端补丁（v1.52.0）
+                    JSONObject m = applyCloudPatch(c, merged, cloudPatch, local == null);
+                    if (local == null) HabitData.adopt(c, m);
+                    else if (!HabitData.contentEquals(m, local)) HabitData.saveQuiet(c, m);
+                    else return m;
+                    try { HabitReminder.rescheduleAll(c); } catch (Exception ignored) { }
+                    return m;
+                });
+    }
+
+    private static JSONObject mergeWeekly(Context c, String uid, JSONObject remote) {
+        return SyncBase.merge(c, uid, "weekly_data", () -> WeeklyData.hasLocal(c) ? WeeklyData.load(c) : null,
+                remote, WeeklyData::merge, (merged, local) -> {
+                    if (local == null) WeeklyData.adopt(c, merged);
+                    else if (!HabitData.contentEquals(merged, local)) WeeklyData.saveQuiet(c, merged);
+                    return merged;
+                });
+    }
+
+    private static JSONObject mergeTitles(Context c, String uid, JSONObject remote) {
+        return SyncBase.merge(c, uid, "diary_titles", () -> DiaryTitles.hasLocal(c) ? DiaryTitles.load(c) : null,
+                remote, DiaryTitles::merge, (merged, local) -> {
+                    if (local == null) DiaryTitles.adopt(c, merged);
+                    else if (!HabitData.contentEquals(merged, local)) DiaryTitles.saveQuiet(c, merged);
+                    return merged;
+                });
     }
 
     /** 整份读写、要三方合并的几列。 */
@@ -1738,18 +1735,16 @@ public final class SbSync {
                 JSONArray rows = Supa.restGet(c, "tasks?select=*&id=eq." + taskId);
                 if (rows.length() > 0) {
                     // 另一台刚改过这个任务（比如改了名字）：先逐项合进本机，再整行推
-                    TaskItem both = SyncBase.mergeTask(
-                            SyncBase.taskBases(c, Supa.userId(c)).optJSONObject(taskId),
-                            local, SbMapper.fromRow(rows.getJSONObject(0), local));
-                    if (both != null) {
-                        synchronized (STORE_LOCK) {
-                            store.load();
-                            TaskItem cur = store.byId(taskId);
-                            if (cur != null) {
-                                store.tasks.set(store.tasks.indexOf(cur), both);
-                                store.save();
-                                local = both;
-                            }
+                    JSONObject taskBase = SyncBase.taskBases(c, Supa.userId(c)).optJSONObject(taskId);
+                    synchronized (STORE_LOCK) {
+                        store.load(); // 拉云端那一下用户可能又改过：拿最新的本机行来合
+                        TaskItem cur = store.byId(taskId);
+                        TaskItem both = cur == null ? null : SyncBase.mergeTask(taskBase, cur,
+                                SbMapper.fromRow(rows.getJSONObject(0), cur));
+                        if (both != null) {
+                            store.tasks.set(store.tasks.indexOf(cur), both);
+                            store.save();
+                            local = both;
                         }
                     }
                     TaskItem remote = SbMapper.fromRow(rows.getJSONObject(0), null);

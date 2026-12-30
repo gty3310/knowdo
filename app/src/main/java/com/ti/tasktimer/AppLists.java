@@ -9,7 +9,6 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -75,9 +74,7 @@ public final class AppLists {
 
     private static synchronized void saveAll(Context c, JSONObject all) {
         try {
-            FileOutputStream out = new FileOutputStream(file(c));
-            out.write(all.toString().getBytes(StandardCharsets.UTF_8));
-            out.close();
+            DocMerge.writeWhole(file(c), all.toString());
         } catch (Exception ignored) { }
     }
 

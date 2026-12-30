@@ -47,6 +47,11 @@ final class AppListsSync {
         } catch (Exception ignored) { }
     }
 
+    static void forget(Context c, String uid) {
+        File f = file(c, uid);
+        if (f.exists() && !f.delete()) android.util.Log.w("AppListsSync", "reset failed");
+    }
+
     /**
      * @param updColumn 云端 update_prefs 现值，没有传 null
      * @return 要传上云的整份名单；不用写回 null

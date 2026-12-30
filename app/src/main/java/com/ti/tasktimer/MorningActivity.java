@@ -67,6 +67,12 @@ public class MorningActivity extends Activity {
     private List<HabitData.Habit> habits;
     private final Map<String, Long> ynAnswers = new HashMap<>(); // min/max 的已答值（1/0）
     private final Map<String, EditText> numInputs = new HashMap<>(); // num/sum 的输入框
+    /**
+     * 数值框和日记框上次收进 root 时的字。没变过就不再写：页面开着的时候另一台手机
+     * 填的数可能已经同步进来了，拿屏上的旧字再写一遍会把它盖掉或删掉。
+     */
+    private final Map<String, String> numShown = new HashMap<>();
+    private String diaryShown = "";
     private EditText diaryInput;
     private TextView startBtn;
     private TextView startNote;
@@ -170,6 +176,8 @@ public class MorningActivity extends Activity {
             EditText in = numInputs.get(h.id);
             if (in == null) continue;
             String t = in.getText().toString().trim();
+            if (t.equals(numShown.get(h.id))) continue;
+            numShown.put(h.id, t);
             if (t.isEmpty()) {
                 HabitData.removeLog(root, logDate, h.id);
             } else {
@@ -180,7 +188,11 @@ public class MorningActivity extends Activity {
             }
         }
         if (diaryInput != null) {
-            HabitData.putDiary(root, session, WikiLinks.extractText(diaryInput).trim());
+            String text = WikiLinks.extractText(diaryInput).trim();
+            if (!text.equals(diaryShown)) {
+                diaryShown = text;
+                HabitData.putDiary(root, session, text);
+            }
         }
     }
 
@@ -972,6 +984,7 @@ public class MorningActivity extends Activity {
         });
         row.addView(hint);
         numInputs.put(h.id, input);
+        numShown.put(h.id, input.getText().toString().trim());
         return row;
     }
 
@@ -1060,6 +1073,7 @@ public class MorningActivity extends Activity {
         // 预填已存的日记（暂停回来/编辑版先填过/门模式接着填，都读同一处）
         String saved = HabitData.diary(root, session);
         if (!saved.isEmpty()) diaryField.setText(saved);
+        diaryShown = WikiLinks.extractText(diaryField).trim();
         // 双链（v1.61.0）：输入｛｛引用、点链接开浮窗改词条；浮窗改过数据后重读 root，防旧根整份回写盖掉浮窗的修改
         WikiLinks.attach(this, diaryField, () -> { root = HabitData.load(MorningActivity.this); });
         // 晨间卡区（v1.51.0）：插在日记框上方；编辑模式不拉卡、此区恒空，页面与改前一致
@@ -1569,24 +1583,15 @@ public class MorningActivity extends Activity {
 
     private void complete() {
         if (!aDone() || diaryInput == null || diaryInput.getText().toString().trim().isEmpty()) return;
-        flushDraft();
+        flushDraft(); // 数值框和日记：改过的才写
         for (HabitData.Habit h : habits) {
-            if (HabitData.TYPE_MIN.equals(h.type) || HabitData.TYPE_MAX.equals(h.type)
-                    || HabitData.TYPE_REMIND.equals(h.type)) {
-                Long v = ynAnswers.get(h.id);
-                if (v != null) HabitData.putLog(root, logDate, h.id, v);
-            } else {
-                EditText in = numInputs.get(h.id);
-                if (in != null) {
-                    try {
-                        long v = Long.parseLong(in.getText().toString().trim());
-                        HabitData.putLog(root, logDate, h.id, Math.max(0, v));
-                    } catch (Exception ignored) { }
-                }
+            // 是非题点的时候已经写进 root；只补还没记录的，别拿打开页面时的旧答案盖别的手机后来改的
+            Long v = ynAnswers.get(h.id);
+            if (v != null && HabitData.logValue(root, logDate, h.id) == null) {
+                HabitData.putLog(root, logDate, h.id, v);
             }
         }
         String diaryText = WikiLinks.extractText(diaryInput).trim();
-        HabitData.putDiary(root, session, diaryText);
         markCardReadSilentlyIfWriting(diaryText); // 输入监听一般已标过，这里兜底
         HabitData.markMorningDone(root, session);
         HabitData.save(this, root);
