@@ -164,19 +164,20 @@ public class XinfaActivity extends Activity {
         if (deleted > 0) col.addView(smallButton(Strings.xinfaRecentlyDeleted(deleted), v -> showDeleted()));
     }
 
-    /** 新建心法：「空白」和「从模板开始」，不替用户选（11.14）。 */
+    /** 新建心法：「空白」「跟 AI 说」「从模板开始」，不替用户选（11.14、B6）。 */
     private void pickNew() {
         final java.util.List<com.ti.tasktimer.engine.block.SpecTemplates.Template> ts =
                 com.ti.tasktimer.engine.block.SpecTemplates.available(
                         com.ti.tasktimer.engine.block.BlockRegistry.standard());
-        if (ts.isEmpty()) {
-            XinfaEditActivity.create(this);
-            return;
-        }
+        java.util.List<String> items = new java.util.ArrayList<>();
+        items.add(Strings.xinfaNewBlank());
+        items.add(Strings.xinfaAsk());
+        if (!ts.isEmpty()) items.add(Strings.xinfaNewFromTemplate());
         new android.app.AlertDialog.Builder(this)
                 .setTitle(Strings.xinfaNew())
-                .setItems(new String[] {Strings.xinfaNewBlank(), Strings.xinfaNewFromTemplate()}, (d, i) -> {
+                .setItems(items.toArray(new String[0]), (d, i) -> {
                     if (i == 0) XinfaEditActivity.create(this);
+                    else if (i == 1) XinfaAsk.start(this);
                     else pickTemplate(ts);
                 })
                 .show();

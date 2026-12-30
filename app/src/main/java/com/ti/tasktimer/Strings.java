@@ -872,6 +872,15 @@ public final class Strings {
     public static String xinfaRestoredOff() { return s("恢复了，现在关着", "Restored, switched off"); }
     public static String xinfaNewBlank() { return s("空白", "Blank"); }
     public static String xinfaNewFromTemplate() { return s("从模板开始", "Start from a template"); }
+    public static String xinfaAsk() { return s("跟 AI 说", "Tell AI"); }
+    public static String xinfaAskHint() { return s("用一句话说你想要的心法，比如：每晚十点半提醒我放下手机", "Describe the rule in one sentence"); }
+    public static String xinfaAskWriting() { return s("AI 在写，另一个 AI 复查…", "Writing and reviewing…"); }
+    public static String xinfaAskOffline() { return s("AI 没连上，过一会儿再试", "Couldn't reach AI. Try again later"); }
+    public static String xinfaAskFailed() { return s("AI 没写出能用的，换个说法试试", "AI couldn't write a usable rule. Try rephrasing"); }
+    public static String xinfaAskNoReview() { return s("这次复查没做成，请自己看清楚。", "The review didn't run. Check it yourself."); }
+    public static String xinfaAskReview() { return s("复查：", "Review: "); }
+    public static String xinfaAskDoubt() { return s("复查有疑问：", "The reviewer has a concern: "); }
+    public static String xinfaAskOpen() { return s("打开看看", "Open it"); }
     public static String xinfaPickTemplate() { return s("选一个模板", "Pick a template"); }
     public static String xinfaLimits() { return s("次数", "How often"); }
     public static String xinfaMaxPerDay() { return s("每天最多几次", "At most per day"); }

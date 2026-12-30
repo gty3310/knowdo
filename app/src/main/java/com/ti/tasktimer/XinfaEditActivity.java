@@ -156,7 +156,7 @@ public class XinfaEditActivity extends Activity implements XinfaStepPage.Host {
         open(a, id);
     }
 
-    private static boolean full(Activity a) {
+    static boolean full(Activity a) {
         if (XinfaBlocks.userSpecs(a).size() + XinfaDrafts.unsaved(a).size() < BlockRegistry.MAX_USER_SPECS) return false;
         Toast.makeText(a, Strings.xinfaSaveError(XinfaBlocks.ERR_TOO_MANY, BlockRegistry.MAX_USER_SPECS),
                 Toast.LENGTH_LONG).show();
