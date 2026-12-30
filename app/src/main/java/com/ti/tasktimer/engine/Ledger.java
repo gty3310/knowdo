@@ -96,6 +96,31 @@ public final class Ledger {
         return out;
     }
 
+    /**
+     * 试运行要放的事件（第 5 步）：[from, to) 之间感知层记的那些（软件切换、亮熄屏、计时、解锁……），按时刻排好。
+     * 心法自己记的（run_start、block_result 这些，xinfa 不空）不要。最多 limit 条。
+     */
+    public java.util.List<com.ti.tasktimer.engine.block.Replay.Event> senseEvents(long from, long to, int limit) {
+        java.util.List<com.ti.tasktimer.engine.block.Replay.Event> out = new java.util.ArrayList<>();
+        try (Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT ts,type,pkg,data FROM events WHERE xinfa IS NULL AND ts>=? AND ts<? ORDER BY ts LIMIT ?",
+                new String[] {String.valueOf(from), String.valueOf(to), String.valueOf(limit)})) {
+            while (c.moveToNext()) {
+                JSONObject d = null;
+                if (!c.isNull(3)) {
+                    try {
+                        d = new JSONObject(c.getString(3));
+                    } catch (Exception ignored) {
+                        // 坏的一行当没有附带数据
+                    }
+                }
+                out.add(new com.ti.tasktimer.engine.block.Replay.Event(c.getLong(0), c.getString(1),
+                        c.isNull(2) ? null : c.getString(2), d));
+            }
+        }
+        return out;
+    }
+
     /** 删掉 KEEP_DAYS 天以前的原始事件，返回删了几条。 */
     public int prune() {
         long cutoff = System.currentTimeMillis() - KEEP_DAYS * 24L * 60 * 60 * 1000;
