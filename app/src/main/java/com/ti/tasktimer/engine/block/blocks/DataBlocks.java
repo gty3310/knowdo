@@ -104,6 +104,26 @@ public final class DataBlocks {
                 .untrusted()
                 .permission("calendar")
                 .since(186).stage("B4").build());
+        r.add(BlockDef.action("data.device", BlockDef.Category.READ)
+                .name("读电量和网络", "Read battery and network")
+                .say("读电量、充电和网络", "Read battery, charging and network")
+                .output(Output.bool("has", "读到了", "got it"))
+                .output(Output.number("battery", "电量百分比", "battery percent"))
+                .output(Output.bool("charging", "在充电", "charging"))
+                .output(Output.bool("online", "有网", "online"))
+                .output(Output.bool("wifi", "连着 Wi‑Fi", "on Wi‑Fi"))
+                .since(186).stage("B7").build());
+        r.add(BlockDef.action("data.notification", BlockDef.Category.READ)
+                .name("读通知内容", "Read a notification")
+                .say("读「{app}」最近一条通知（内容不离开手机）", "Read the latest \"{app}\" notification (stays on the phone)")
+                .param(Param.text("app", "软件名", "App name", "微信", 1, 30))
+                .output(Output.bool("has", "有记录", "has one"))
+                .output(Output.text("title", "标题", "title"))
+                .output(Output.text("text", "内容", "text"))
+                .untrusted()
+                .localOnly()
+                .permission("notify_read")
+                .since(186).stage("B7").build());
     }
 
     /** 读哪天：今天或昨天，按逻辑日。 */

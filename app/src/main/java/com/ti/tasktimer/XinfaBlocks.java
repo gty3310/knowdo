@@ -134,6 +134,12 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
     private void install() {
         seed(app, engine);
         cleanupMarks();
+        // 静音、勿扰到点没恢复是最糟的静默失败（设计 6.4）：引擎每次启动都查一遍
+        XinfaPhone.restoreDue(app);
+        for (String kind : new String[] {"phone.silent", "phone.dnd"}) {
+            long until = XinfaPhone.pendingUntil(app, kind);
+            if (until > 0) engine.schedule("xq:" + kind, until, () -> XinfaPhone.restoreDue(app));
+        }
         try {
             store.purgeDeleted(); // 删掉满 30 天的只清 JSON，墓碑留着
         } catch (Exception e) {
@@ -906,6 +912,50 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
             Integer rate = ZhixingCalc.habitDayRate(root, h, day);
             return HabitData.logValue(root, day, h.id) != null && rate != null && rate >= 100;
         }, Param.asInt(d.value(t, "days")));
+    }
+
+    /** 读通知：只在内存里留每个盯着的软件最近一条 {标题, 内容}。只在心跳线程上读写。 */
+    private final Map<String, String[]> notifications = new HashMap<>();
+    private final Map<String, Long> notifyFiredAt = new HashMap<>();
+    static final long NOTIFY_FIRE_GAP_MS = 60_000L;
+
+    private String[] latestNotification(String want) {
+        return notifications.get(want.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /** 监听服务来的一条通知（任意线程）。没有心法在等这个软件的，当场丢掉，什么都不记。 */
+    static void onNotification(final String label, final String title, final String text) {
+        final XinfaBlocks x = instance;
+        if (x == null) return;
+        x.engine.post("xblocks_notify", () -> x.gotNotification(label, title, text));
+    }
+
+    private void gotNotification(String label, String title, String text) {
+        String have = label.toLowerCase(Locale.ROOT);
+        for (XinfaSpec s : active()) {
+            if (s.hasDrivenBy()) continue;
+            List<SpecStep> all = new ArrayList<>(s.triggers());
+            all.addAll(s.allSteps());
+            for (SpecStep t : all) {
+                if (!"trigger.notification".equals(t.block()) && !"data.notification".equals(t.block())) continue;
+                String want = String.valueOf(registry.get(t.block()).value(t, "app")).trim().toLowerCase(Locale.ROOT);
+                if (!want.isEmpty() && have.equals(want)) notifications.put(want, new String[] {title, text});
+            }
+            for (SpecStep t : s.triggers()) {
+                if (!"trigger.notification".equals(t.block())) continue;
+                if (!have.equals(String.valueOf(registry.get(t.block()).value(t, "app")).trim()
+                        .toLowerCase(Locale.ROOT))) continue;
+                long now = System.currentTimeMillis();
+                Long last = notifyFiredAt.get(key(s, t));
+                if (last != null && now - last < NOTIFY_FIRE_GAP_MS) continue;
+                notifyFiredAt.put(key(s, t), now);
+                try {
+                    tryStart(s, t, new JSONObject().put("trigger", t.id()));
+                } catch (Exception e) {
+                    fail("notification", e);
+                }
+            }
+        }
     }
 
     /** 「手上没任务」：空档提醒每轮到点报一次空了多久；够了就开，同一段空档只开一次。 */
@@ -1712,6 +1762,10 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                     return Result.no("nothing_locked");
                 }
                 break;
+            case "act.earn":
+                if (!XinfaEarn.put(app, run.xinfa, String.valueOf(d.value(step, "task")),
+                        Param.asInt(d.value(step, "minutes")))) return Result.no("nothing_locked");
+                break;
             case "act.home":
                 if (!GuardActions.pressHome(app)) return Result.fail("no_accessibility");
                 break;
@@ -1777,6 +1831,9 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 out.put("running", TimerState.isRunning(app));
                 break;
             }
+            case "data.device":
+                XinfaPhone.device(app, out);
+                break;
             case "data.diary": {
                 String t = HabitData.diary(HabitData.load(app), calDate);
                 boolean has = t != null && !t.trim().isEmpty();
@@ -1983,6 +2040,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 case "data.steps":
                 case "data.heart":
                 case "data.calendar":
+                case "data.device":
                     // 读数据只读不写；读不到就是「有记录」为否，照常往下走（11.16：没数据不当 0）
                     return Result.ok(readData(step, d));
                 case "cond.day_short": {
@@ -2127,7 +2185,32 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 // ---- 流程（4e） ----
                 case "flow.chain":
                     return chain(step, d, run, shadow);
+                case "data.notification": {
+                    String[] last = latestNotification(String.valueOf(d.value(step, "app")));
+                    JSONObject out = new JSONObject().put("has", last != null);
+                    if (last != null) out.put("title", last[0]).put("text", last[1]);
+                    return Result.ok(out);
+                }
                 // ---- 手机 ----
+                case "phone.alarm": {
+                    if (shadow) return would(run, step);
+                    String why = XinfaPhone.alarm(app, String.valueOf(d.value(step, "at")),
+                            XinfaSpec.parse(run.specJson).name());
+                    if (why != null) return Result.no(why);
+                    markActed(run.xinfa);
+                    return Result.ok();
+                }
+                case "phone.silent":
+                case "phone.dnd": {
+                    if (shadow) return would(run, step);
+                    long until = Schedule.nextDaily((String) d.value(step, "until"), System.currentTimeMillis(), tz());
+                    String why = "phone.dnd".equals(d.id) ? XinfaPhone.dnd(app, until)
+                            : XinfaPhone.silent(app, "silent".equals(d.value(step, "how")), until);
+                    if (why != null) return Result.no(why);
+                    engine.schedule("xq:" + d.id, until, () -> XinfaPhone.restoreDue(app));
+                    markActed(run.xinfa);
+                    return Result.ok();
+                }
                 case "phone.ring": {
                     if (shadow) return would(run, step);
                     if (Engine.inCall(app)) return Result.no("in_call"); // 通话中不响（11.16）
@@ -2155,6 +2238,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 case "act.cover":
                 case "act.lock_until":
                 case "act.grant":
+                case "act.earn":
                 case "act.home":
                 case "act.go_main":
                 case "act.breathe":

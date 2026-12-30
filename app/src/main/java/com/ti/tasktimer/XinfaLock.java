@@ -193,6 +193,7 @@ final class XinfaLock {
         e.timer = LockClock.Timer.start(ms, SystemClock.elapsedRealtime(), boot(c), now);
         list.add(e);
         save(c, list, ch);
+        XinfaEarn.clear(c, xinfa); // 新的一把锁：上一次挂的「做事换时间」作废，这次跑到那块才再挂
         log(c, KIND_COVER.equals(kind) ? "cover_start" : "lock_start", xinfa, String.valueOf(ms / 60_000L));
         refreshSoon();
         return null;
@@ -304,7 +305,8 @@ final class XinfaLock {
             return;
         }
         long left = hit.timer.remaining(SystemClock.elapsedRealtime(), boot(svc), now);
-        String key = hit.xinfa + "|" + hit.kind + "|" + (KIND_LOCK.equals(hit.kind) && !LockPass.picked(svc) ? "pick" : "card");
+        String key = hit.xinfa + "|" + hit.kind + "|" + (KIND_LOCK.equals(hit.kind) && !LockPass.picked(svc) ? "pick" : "card")
+                + (XinfaEarn.offer(svc, hit.xinfa) == null ? "" : "|earn");
         if (card != null && key.equals(cardFor)) {
             if (cardLeft != null) cardLeft.setText(Strings.xinfaLockLeft((int) Math.max(1, (left + 59_999L) / 60_000L)));
             return;
@@ -370,6 +372,20 @@ final class XinfaLock {
         root.addView(note);
 
         root.addView(button(svc, Strings.lockGoHome(), true, v -> goHome(svc)));
+        final XinfaEarn.Offer earn = XinfaEarn.offer(svc, e.xinfa);
+        if (earn != null) {
+            // 按两下：第一下换成确认字样，免得顺手一点就放开
+            root.addView(button(svc, Strings.xinfaEarn(earn.task, earn.minutes), false, v -> {
+                Button b = (Button) v;
+                String sure = Strings.xinfaEarnConfirm(earn.minutes);
+                if (!sure.contentEquals(b.getText())) {
+                    b.setText(sure);
+                    return;
+                }
+                XinfaEarn.clear(svc, e.xinfa); // 一把锁只换一次
+                grant(svc, e.xinfa, earn.minutes * 60_000L);
+            }));
+        }
         root.addView(button(svc, Strings.xinfaLockNeedIt(), false, v -> openEscape(svc, e)));
 
         android.widget.ScrollView sv = new android.widget.ScrollView(svc);

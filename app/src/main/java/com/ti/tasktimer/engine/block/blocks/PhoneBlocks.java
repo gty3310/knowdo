@@ -10,6 +10,28 @@ public final class PhoneBlocks {
     private PhoneBlocks() {}
 
     public static void register(BlockRegistry r) {
+        r.add(BlockDef.action("phone.alarm", BlockDef.Category.PHONE)
+                .name("定一个闹钟", "Set an alarm")
+                .say("在手机闹钟里定 {at} 的闹钟", "Set a phone alarm for {at}")
+                .param(Param.time("at", "时刻", "Time", "07:00"))
+                .effect(BlockDef.Effect.WRITE)
+                .permission("overlay")
+                .since(186).stage("B7").build());
+        r.add(BlockDef.action("phone.silent", BlockDef.Category.PHONE)
+                .name("铃声静音，到点恢复", "Silence the ringer until")
+                .say("铃声调成{how}，到 {until} 恢复", "Ringer to {how} until {until}")
+                .param(Param.choice("how", "怎么静", "How", "vibrate", new String[][] {
+                        {"vibrate", "振动", "vibrate"},
+                        {"silent", "完全静音", "silent"}}))
+                .param(Param.time("until", "到几点", "Until", "08:00"))
+                .permission("dnd")
+                .since(186).stage("B7").build());
+        r.add(BlockDef.action("phone.dnd", BlockDef.Category.PHONE)
+                .name("勿扰，到点恢复", "Do not disturb until")
+                .say("开勿扰到 {until}（电话和闹钟照常响）", "Do not disturb until {until} (calls and alarms still ring)")
+                .param(Param.time("until", "到几点", "Until", "08:00"))
+                .permission("dnd")
+                .since(186).stage("B7").build());
         r.add(BlockDef.action("phone.notify", BlockDef.Category.PHONE)
                 .name("发一条通知", "Send a notification")
                 .say("发一条通知「{t.text}」", "Notify \"{t.text}\"")

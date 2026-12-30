@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 心法积木：定闹钟、勿扰到点恢复（要用户在系统设置里手动给） -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 关键：持有此权限是官方认可的后台启动页面豁免之一，亮屏时可直接弹出全屏页，不必经通知 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -123,6 +126,17 @@
 
         <!-- 屏幕内容守卫无障碍通道（v1.21.0 首选，v1.26.0 起唯一通道）：一次性截图
              + 节点文字预筛，采样宿主也在这里；由用户在系统无障碍设置里手动开启，本应用无权代开 -->
+        <!-- 心法积木「收到某个通知」：默认关，用户在系统设置里手动开；内容只在内存里 -->
+        <service
+            android:name=".XinfaNotificationListener"
+            android:exported="false"
+            android:label="知行心法读通知"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".KnowDoAccessibilityService"
             android:exported="false"

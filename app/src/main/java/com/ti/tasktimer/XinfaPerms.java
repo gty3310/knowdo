@@ -42,6 +42,14 @@ final class XinfaPerms {
                 NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
                 return nm == null || nm.areNotificationsEnabled();
             }
+            case "dnd": {
+                NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+                return nm != null && nm.isNotificationPolicyAccessGranted();
+            }
+            case "notify_read": {
+                String on = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
+                return on != null && on.contains(c.getPackageName() + "/");
+            }
             default:
                 return true;
         }
@@ -77,6 +85,10 @@ final class XinfaPerms {
             // 无障碍没开先去开无障碍；开了就是「一次只看一个」关着，回心法列表去开
             i = KnowDoAccessibilityService.isEnabled(a)
                     ? new Intent(a, XinfaActivity.class) : new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        } else if ("dnd".equals(perm)) {
+            i = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+        } else if ("notify_read".equals(perm)) {
+            i = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
         } else if ("overlay".equals(perm)) {
             i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.getPackageName()));
         } else {

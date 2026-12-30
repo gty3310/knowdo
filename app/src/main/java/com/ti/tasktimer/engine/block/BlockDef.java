@@ -77,6 +77,8 @@ public final class BlockDef {
     public final String permission;
     public final Effect effect;
     public final Offline offline;
+    /** 产出只能留在本机显示，不能进给 AI 或会上云的积木（读通知内容，设计 6.4）。 */
+    public final boolean localOnly;
     /** 从哪个 versionCode 起支持（设计 5.4）；0＝引擎一出就有。 */
     public final int since;
     /** 计划在哪个阶段做好执行代码（"B2" 等），只作说明。 */
@@ -103,6 +105,7 @@ public final class BlockDef {
         this.prompt = b.prompt;
         this.promptMaxLen = b.promptMaxLen;
         this.untrusted = b.untrusted;
+        this.localOnly = b.localOnly;
         this.permission = b.permission;
         this.effect = b.effect;
         this.offline = b.offline;
@@ -179,6 +182,7 @@ public final class BlockDef {
         private String prompt;
         private int promptMaxLen = 500;
         private boolean untrusted;
+        private boolean localOnly;
         private String permission;
         private Effect effect = Effect.NONE;
         private Offline offline = Offline.NORMAL;
@@ -221,6 +225,7 @@ public final class BlockDef {
         }
 
         public Builder untrusted() { untrusted = true; return this; }
+        public Builder localOnly() { localOnly = true; return this; }
 
         public Builder permission(String p) { permission = p; return this; }
 

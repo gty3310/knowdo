@@ -881,6 +881,8 @@ public final class Strings {
     public static String xinfaAskReview() { return s("复查：", "Review: "); }
     public static String xinfaAskDoubt() { return s("复查有疑问：", "The reviewer has a concern: "); }
     public static String xinfaAskOpen() { return s("打开看看", "Open it"); }
+    public static String xinfaEarn(String task, int min) { return s("做完「" + task + "」，换 " + min + " 分钟", "Did \"" + task + "\": get " + min + " min"); }
+    public static String xinfaEarnConfirm(int min) { return s("确认做完了，放开 " + min + " 分钟", "Yes, I did it: unlock " + min + " min"); }
     public static String xinfaPickTemplate() { return s("选一个模板", "Pick a template"); }
     public static String xinfaLimits() { return s("次数", "How often"); }
     public static String xinfaMaxPerDay() { return s("每天最多几次", "At most per day"); }
@@ -936,6 +938,8 @@ public final class Strings {
             case "overlay": return s("悬浮窗", "Display over apps");
             case "notification": return s("通知", "Notifications");
             case "calendar": return s("日历同步", "Calendar sync");
+            case "dnd": return s("勿扰权限", "Do Not Disturb access");
+            case "notify_read": return s("读通知", "Notification access");
             case "float_window": return s("悬浮小窗（设置里打开）", "the floating window (in Settings)");
             case "one_video": return s("「一次只看一个」（要先开无障碍）", "\"One video at a time\" (needs Accessibility)");
             case "idle_nag": return s("空档催促（设置里「守卫」组，不能是温和档）", "idle nudges (Settings, Guard group, not Gentle)");
@@ -1060,6 +1064,8 @@ public final class Strings {
         switch (code) {
             case "MISSING_FIELD":
                 return "name".equals(detail) ? s("还没起名字", "No name yet") : s("少了内容：" + detail, "Missing: " + detail);
+            case "PRIVATE_STAYS_LOCAL":
+                return s("通知内容只能显示在手机上，不能给 AI、写进笔记或任务", "Notification text can only be shown on the phone");
             case "NO_TRIGGER": return s("还没说什么时候", "No trigger yet");
             case "NO_STEP": return s("还没说然后做什么", "Nothing to do yet");
             case "NOT_A_TRIGGER": return xinfaPlaceProblem("NOT_A_TRIGGER", "");

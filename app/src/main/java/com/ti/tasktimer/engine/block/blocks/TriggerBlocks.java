@@ -136,6 +136,12 @@ public final class TriggerBlocks {
                         {"down", "降到", "down to"}}))
                 .param(Param.integer("value", "多少", "Value", 5, 0, 100000))
                 .since(186).stage("B5").build());
+        r.add(BlockDef.trigger("trigger.notification")
+                .name("收到某个通知", "A notification arrives")
+                .say("收到「{app}」的通知", "A notification from \"{app}\"")
+                .param(Param.text("app", "软件名", "App name", "微信", 1, 30))
+                .permission("notify_read")
+                .since(186).stage("B7").build());
         r.add(BlockDef.trigger("trigger.manual")
                 .name("我点一下", "When I tap")
                 .say("在心法列表上点「现在跑一次」", "When I tap \"Run now\" in the list")
