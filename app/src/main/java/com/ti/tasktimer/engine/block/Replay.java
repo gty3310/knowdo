@@ -484,6 +484,10 @@ public final class Replay {
                 return Result.ok();
             }
             if (d.role == BlockDef.Role.WAIT) {
+                if (d.category == BlockDef.Category.NET) {
+                    report.guessed.add(d.id); // 上网：不知道那时查到什么，也不为试运行真去查
+                    return Result.ok();
+                }
                 if (d.category == BlockDef.Category.AI) report.guessed.add(d.id);
                 return Result.waitAnswer(d.category == BlockDef.Category.AI ? "ai" : "ui", now + 10 * 60_000L);
             }
