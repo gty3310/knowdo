@@ -186,6 +186,35 @@ public final class Xinfa {
     public static void setOn(Context c, Item it, boolean on) {
         if (XinfaBlocks.isBlockXinfa(it.id)) throw new IllegalArgumentException("use XinfaSaver: " + it.id);
         prefs(c).edit().putBoolean("on_" + it.id, on).apply();
+        // 同一账号的每台设备上一样（4g，用户 2026-12-30）：记下开关和时刻，跟着 user_state.xinfa_prefs 同步
+        XinfaPrefs.noteOn(c, it.id, on);
+    }
+
+    /** 同步前：这台设备上亲手开关过、还没记进同步那份的旧心法，先按很旧的时刻记进去（XinfaPrefs.seedOn）。 */
+    static void seedCloudOn(Context c) {
+        for (Item it : STARTERS) {
+            if (XinfaBlocks.isBlockXinfa(it.id)) continue;
+            SharedPreferences p = prefs(c);
+            XinfaPrefs.seedOn(c, it.id, p.contains("on_" + it.id), p.getBoolean("on_" + it.id, it.onDefault));
+        }
+    }
+
+    /**
+     * 同步后：按合并好的开关改本机的。正锁着的「到点睡觉」不在这时被另一台设备关掉，解开后下一次同步再换上
+     * （和心法云端表的锁定中先存着同一个道理，11.17）。返回改了几条。
+     */
+    static int applyCloudOn(Context c) {
+        org.json.JSONObject o = XinfaPrefs.load(c);
+        int changed = 0;
+        for (Item it : STARTERS) {
+            if (XinfaBlocks.isBlockXinfa(it.id)) continue;
+            Boolean want = XinfaPrefs.onOf(o, it.id);
+            if (want == null || want == isOn(c, it)) continue;
+            if (!want && BedtimeLock.XINFA_ID.equals(it.id) && BedtimeLock.lockedNow(c)) continue;
+            prefs(c).edit().putBoolean("on_" + it.id, want).apply();
+            changed++;
+        }
+        return changed;
     }
 
     /** 三条旧心法的保存；积木心法走编辑器（XinfaSaver.save），理由同上。 */

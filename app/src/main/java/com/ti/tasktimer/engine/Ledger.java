@@ -20,7 +20,7 @@ public final class Ledger {
     public static final int KEEP_DAYS = 30;
     private static final String DB = "xinfa_engine.db";
     /** 1：events；2：加心法积木的表（BlockSchema，XINFA-BLOCKS 5.1），events 不动。 */
-    static final int VERSION = 3;
+    static final int VERSION = 4;
 
     private final Context app;
     private final Helper helper;
@@ -121,6 +121,7 @@ public final class Ledger {
             db.execSQL("CREATE INDEX idx_events_ts ON events(ts)");
             createBlockTables(db);
             upgradeTo3(db);
+            upgradeTo4(db);
         }
 
         @Override
@@ -128,6 +129,20 @@ public final class Ledger {
             // 按版本号逐级加表，不删、不改旧数据（events 原样保留）
             if (oldV < 2) createBlockTables(db);
             if (oldV < 3) upgradeTo3(db);
+            if (oldV < 4) upgradeTo4(db);
+        }
+
+        /** 版本 4（4g）：云端同步的列和 spec_pending。能重复执行。种子先按 why 认不出来，留 0（推不推另有 synced 管）。 */
+        private static void upgradeTo4(SQLiteDatabase db) {
+            for (String[] col : com.ti.tasktimer.engine.block.BlockSchema.V4_SPECS_COLUMNS) {
+                if (!hasColumn(db, "specs", col[0])) db.execSQL(col[1]);
+            }
+            for (String sql : com.ti.tasktimer.engine.block.BlockSchema.V4) db.execSQL(sql);
+            // 升级前就有的心法：拿 updated_at 当 edited_at（两边都改过时才用得上）
+            db.execSQL("UPDATE specs SET edited_at=updated_at WHERE edited_at=0");
+            // 没改过的（没有历史版本、rev 还是 1 以内）多半是软件种的：先当种子，不推，云端有就听云端的。
+            // 用户一改就不是种子了（BlockStore.putSpec）
+            db.execSQL("UPDATE specs SET seeded=1 WHERE rev<=1 AND xinfa NOT IN (SELECT xinfa FROM spec_revs)");
         }
 
         /**
