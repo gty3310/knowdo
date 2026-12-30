@@ -20,6 +20,8 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import com.ti.tasktimer.engine.block.blocks.UiBlocks;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -178,6 +180,7 @@ public final class XinfaCardContent implements BigOverlay.Content {
                 }
                 break;
             case "ui.chat":
+            case "ui.chat_half":
                 buildChat(c, root);
                 break;
             case "ui.options":
@@ -227,11 +230,15 @@ public final class XinfaCardContent implements BigOverlay.Content {
         return page;
     }
 
+    boolean isHalf() {
+        return UiBlocks.CHAT_HALF.equals(block);
+    }
+
     @Override
     public void onShown(Context c) {
         if (trial) {
             // 试一下：不震动、不计时限，聊天和 AI 话照常真调
-            if ("ui.chat".equals(block) && history.isEmpty() && !aiBusy) askAi(null);
+            if (UiBlocks.isChat(block) && history.isEmpty() && !aiBusy) askAi(null);
             if ("try.distract".equals(block) && !aiBusy && tryLine == null) askDistract();
             if ("ui.ai_line".equals(block) && !aiBusy && tryLine == null) {
                 askTryLine(card.optString("prompt", "") + "\n\n" + Strings.xinfaAiLineFixed(),
@@ -243,7 +250,7 @@ public final class XinfaCardContent implements BigOverlay.Content {
         if (vib != null) vib.vibrate(VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE));
         // 等用户回应的时限从真正显示出来算起（11.5）
         touch();
-        if ("ui.chat".equals(block) && history.isEmpty() && !aiBusy) askAi(null);
+        if (UiBlocks.isChat(block) && history.isEmpty() && !aiBusy) askAi(null);
     }
 
     @Override

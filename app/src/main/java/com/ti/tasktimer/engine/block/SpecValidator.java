@@ -386,7 +386,7 @@ public final class SpecValidator {
         for (SpecStep st : steps) {
             BlockDef bd = registry.get(st.block());
             if (bd == null) continue;
-            if ("ui.chat".equals(bd.id)) pending = true;
+            if (com.ti.tasktimer.engine.block.blocks.UiBlocks.isChat(bd.id)) pending = true;
             else if ("ai.review_reason".equals(bd.id)) pending = false;
             else if (bd.effect == BlockDef.Effect.RELAX && pending) {
                 out.add(new Issue(Code.CHAT_NOT_A_GATE, st.id(), "after ui.chat"));
@@ -487,14 +487,24 @@ public final class SpecValidator {
     private void checkLocalOnly(XinfaSpec spec, List<Issue> out) {
         Set<String> kept = new HashSet<>();
         for (SpecStep s : spec.allSteps()) {
-            BlockDef d = registry.get(s.block());
-            if (d.localOnly) {
-                kept.add(s.id());
-                continue;
+            if (!mayUseLocal(s.block()) && textRefsTainted(s, kept)) {
+                out.add(new Issue(Code.PRIVATE_STAYS_LOCAL, s.id(), s.block()));
             }
-            if (FlowBlocks.IF.equals(d.id) || FlowBlocks.LOGIC.equals(d.id) || !textRefsTainted(s, kept)) continue;
-            if (!LOCAL_SHOW.contains(d.id)) out.add(new Issue(Code.PRIVATE_STAYS_LOCAL, s.id(), d.id));
-            else if (d.role == BlockDef.Role.WAIT) kept.add(s.id()); // 卡片的回答里可能带着原文
+            keep(registry, s, kept);
+        }
+    }
+
+    /** 这种积木能不能引用只许留在本机的内容。 */
+    static boolean mayUseLocal(String block) {
+        return FlowBlocks.IF.equals(block) || FlowBlocks.LOGIC.equals(block) || LOCAL_SHOW.contains(block);
+    }
+
+    /** s 的产出要不要也留在本机：它本身是通知内容，或是一张引用了通知内容的卡（回答里可能带着原文）。 */
+    static void keep(BlockRegistry reg, SpecStep s, Set<String> kept) {
+        BlockDef d = reg.get(s.block());
+        if (d == null) return;
+        if (d.localOnly || d.role == BlockDef.Role.WAIT && LOCAL_SHOW.contains(d.id) && textRefsTainted(s, kept)) {
+            kept.add(s.id());
         }
     }
 

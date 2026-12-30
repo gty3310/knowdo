@@ -225,6 +225,15 @@
             android:excludeFromRecents="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
+
+        <!-- 心法积木「半屏聊天」：同样的内容，只占下半屏 -->
+        <activity
+            android:name=".XinfaHalfActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.DeviceDefault.Light.Dialog.NoActionBar" />
         <activity
             android:name=".CheckActivity"
             android:exported="false"

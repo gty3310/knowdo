@@ -1676,6 +1676,32 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
      * AI 总结一段（4e 后半）：断网、报错或 AI_MS 没回就整次失败（离线做法 FAIL，不编）。
      * 输入是不是外来的由校验器按引用传染，这里不用管。
      */
+    /** 「上网」三块：调云端函数，回来了接着走；没查成按「上网类走失败」（附录）。 */
+    private Result web(SpecStep step, BlockDef d, Run run) {
+        final String xinfa = run.xinfa;
+        final String runId = run.runId;
+        final String sid = step.id();
+        final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        engine.schedule("xbn:" + runId, System.currentTimeMillis() + AI_MS, () -> {
+            if (done.compareAndSet(false, true)) failWait(xinfa, runId, sid, "web_timeout");
+        });
+        String kind = d.id.substring("net.".length());
+        String q = String.valueOf(d.value(step, d.params().get(0).name)).trim();
+        XinfaWeb.lookup(app, kind, q, (text, why) -> {
+            if (!done.compareAndSet(false, true)) return;
+            if (text == null) {
+                failWait(xinfa, runId, sid, why);
+                return;
+            }
+            try {
+                answer(xinfa, runId, sid, new JSONObject().put("has", !text.isEmpty()).put("text", text));
+            } catch (Exception ignored) {
+                // put 不会抛
+            }
+        });
+        return Result.waitAnswer("ai", System.currentTimeMillis() + AI_MS + 60_000L);
+    }
+
     private Result summarize(SpecStep step, BlockDef d, Run run) throws Exception {
         XinfaSpec s = XinfaSpec.parse(run.specJson);
         String input = TextVars.render(Program.fillRefs(d.textValue(step, "input", Strings.en()), run.outputs()),
@@ -2191,6 +2217,11 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                     if (last != null) out.put("title", last[0]).put("text", last[1]);
                     return Result.ok(out);
                 }
+                case "net.search":
+                case "net.page":
+                case "net.weather":
+                    if (shadow) return would(run, step);
+                    return web(step, d, run);
                 // ---- 手机 ----
                 case "phone.alarm": {
                     if (shadow) return would(run, step);

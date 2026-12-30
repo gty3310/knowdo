@@ -89,6 +89,19 @@ public final class BlockSurface implements Arbiter.Surface {
         main.post(() -> {
             XinfaCardContent content = content(x.id);
             if (content == null) return;
+            // 半屏聊天：用只占下半屏的页面。打电话中、锁着屏、没悬浮权限时走下面原来的路
+            if (content.isHalf() && screenUsable() && AlertHelper.canDrawOverlays(app)
+                    && !com.ti.tasktimer.engine.Engine.inCall(app) && !KnowDoApp.ownActivityVisible()) {
+                XinfaTry.closeAll();
+                try {
+                    app.startActivity(new Intent(app, XinfaHalfActivity.class)
+                            .putExtra(XinfaCardActivity.EXTRA_INTENT, x.id)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    return;
+                } catch (Exception e) {
+                    CrashReporter.crumb("xinfa_half_fail:" + e.getClass().getSimpleName());
+                }
+            }
             // 正式的弹窗优先，试的先作废（11.10）
             if (FloatingWindow.enabled(app) && AlertHelper.canDrawOverlays(app) && screenUsable()
                     && !KnowDoApp.ownActivityVisible()) {

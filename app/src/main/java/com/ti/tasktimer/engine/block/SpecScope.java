@@ -85,6 +85,17 @@ public final class SpecScope {
         return null;
     }
 
+    private static SpecStep stepAt(XinfaSpec spec, SpecEdit.Pos at) {
+        if (at == null || "triggers".equals(at.list)) return null;
+        List<SpecStep> list = spec.steps();
+        if (at.ifId != null) {
+            SpecStep s = find(spec, at.ifId);
+            if (s == null) return null;
+            list = SpecEdit.THEN.equals(at.list) ? s.thenSteps() : s.elseSteps();
+        }
+        return at.index >= 0 && at.index < list.size() ? list.get(at.index) : null;
+    }
+
     /** 走到 at 这个位置之前，每条路上都一定跑过的步骤，按先后。 */
     public static List<SpecStep> before(XinfaSpec spec, SpecEdit.Pos at) {
         List<SpecStep> out = new ArrayList<>();
@@ -106,9 +117,15 @@ public final class SpecScope {
     /** at 这个位置能用的前面的结果；types 为空＝不限类型。 */
     public static List<Ref> refs(BlockRegistry reg, XinfaSpec spec, SpecEdit.Pos at, Output.Type... types) {
         List<Ref> out = new ArrayList<>();
+        // at 上已经有一步、又是不许碰通知内容的积木（给 AI 的、写笔记的）：这些结果不列给它
+        SpecStep here = stepAt(spec, at);
+        boolean local = here == null || SpecValidator.mayUseLocal(here.block());
+        java.util.Set<String> kept = new java.util.HashSet<>();
         for (SpecStep s : before(spec, at)) {
             BlockDef d = reg.get(s.block());
             if (d == null) continue;
+            SpecValidator.keep(reg, s, kept);
+            if (!local && kept.contains(s.id())) continue;
             for (Output o : d.outputs()) {
                 boolean fits = types.length == 0;
                 for (Output.Type t : types) fits |= o.type == t;
@@ -147,7 +164,7 @@ public final class SpecScope {
     /** 和校验器的 chatGate 同一个算法：走完这一串，是不是跑过聊天、后面还没审理由（分叉任一路欠着就算欠着）。 */
     private static boolean chatPending(BlockRegistry reg, List<SpecStep> steps, boolean pending) {
         for (SpecStep s : steps) {
-            if ("ui.chat".equals(s.block())) pending = true;
+            if (com.ti.tasktimer.engine.block.blocks.UiBlocks.isChat(s.block())) pending = true;
             else if ("ai.review_reason".equals(s.block())) pending = false;
             if (FlowBlocks.IF.equals(s.block())) {
                 boolean a = chatPending(reg, s.thenSteps(), pending);
