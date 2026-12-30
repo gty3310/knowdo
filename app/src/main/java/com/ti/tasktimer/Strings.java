@@ -997,6 +997,15 @@ public final class Strings {
     public static String xinfaCondRemove() { return s("去掉这个条件", "Remove this condition"); }
     public static String xinfaRunNow() { return s("现在跑一次", "Run now"); }
     /** 心法新建的任务，说明里写上是哪条心法建的（11.16）。 */
+    // 试运行（第 5 步）
+    public static String xinfaReplaySummary(int days, int ifIgnored, int ifPassed, int acts, String guessed) {
+        if (days <= 0) return s("试运行：还没有记录可以拿来算（装上新版后攒几天就有）。", "Trial run: nothing recorded yet to replay (a few days after updating).");
+        String head = s("试运行：按过去 " + days + " 天，你都不理的话会出手 " + ifIgnored + " 次，你都过关的话出手 " + ifPassed + " 次（一共 " + acts + " 个动作和弹窗）。",
+                "Trial run over the past " + days + " days: " + ifIgnored + " times if you ignore it, " + ifPassed + " if you pass every card (" + acts + " actions and cards in all).");
+        if (guessed == null || guessed.isEmpty()) return head;
+        return head + s("这几步猜不出来，照成立算的：" + guessed + "。", " These steps can't be replayed and were counted as holding: " + guessed + ".");
+    }
+    public static String xinfaReplayFailed() { return s("试运行没算出来。", "The trial run didn't work out."); }
     public static String xinfaSyncConflict() { return s("另一台设备也改过，可以退回：点这里，在「历史」里选", "Another device changed this too. Tap to pick a version in History"); }
     // 心法积木的盖屏和锁定（4f）
     public static String xinfaCoverTitle(String name, String app) { return s("心法「" + name + "」盖住了「" + app + "」", "The rule \"" + name + "\" covers " + app); }

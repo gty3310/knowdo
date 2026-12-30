@@ -847,9 +847,21 @@ public class XinfaActivity extends Activity {
     }
 
     private void askHowToOpen(final String id) {
+        // 打开前先试运行（第 5 步）：要读 7 天的账本，放到后台算，算完再出确认框
+        final com.ti.tasktimer.engine.block.XinfaSpec sp = XinfaBlocks.spec(this, id);
+        new Thread(() -> {
+            final String trial = sp == null ? "" : XinfaReplay.summary(this, sp);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                showOpenDialog(id, trial);
+            });
+        }, "xinfa-replay").start();
+    }
+
+    private void showOpenDialog(final String id, String trial) {
         new android.app.AlertDialog.Builder(this)
                 .setTitle(Xinfa.nameOf(this, id))
-                .setMessage(Strings.xinfaShadowNote())
+                .setMessage(trial.isEmpty() ? Strings.xinfaShadowNote() : trial + "\n\n" + Strings.xinfaShadowNote())
                 .setPositiveButton(Strings.xinfaGoLive(),
                         (d, w) -> switchTo(id, com.ti.tasktimer.engine.block.XinfaSpec.MODE_LIVE))
                 .setNeutralButton(Strings.xinfaGoShadow(),
