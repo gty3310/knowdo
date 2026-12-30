@@ -9,10 +9,11 @@ package com.ti.tasktimer;
  * - 到点前：还没定时间、屏幕可用、没在通话 → 问几点睡；问卡开着但暂时不能出（灭屏/通话）→ 保持不动；其余收卡。
  * - 到点后、还没锁、没改过、允许改（最多推 &gt; 0）：不在放行页面 → 到点卡，否则收卡。
  * - 其余进入锁定（第一次进入时 markLocked）：不在放行页面 → 锁卡，否则收卡。
+ * - 要盖屏但用户还没选过白名单（needPick）：到点卡、锁卡换成白名单弹窗。
  */
 final class BedtimeDecision {
 
-    static final int NONE = 0, ASK = 1, CONFIRM = 2, LOCK = 3, KEEP = -1;
+    static final int NONE = 0, ASK = 1, CONFIRM = 2, LOCK = 3, PICK = 4, KEEP = -1;
 
     static final int ST_NONE = 0, ST_SET = 1, ST_CHANGED = 2, ST_LOCKED = 3;
 
@@ -24,6 +25,18 @@ final class BedtimeDecision {
         this.ui = ui;
         this.inWindow = inWindow;
         this.markLocked = markLocked;
+    }
+
+    /** 带白名单弹窗：本该出到点卡或锁卡、而白名单还没选过时，先出弹窗。 */
+    static BedtimeDecision decide(long now, long askAt, long bedAt, long unlockAt,
+                                  int stage, int maxDelay, boolean screenOk, boolean inCall,
+                                  boolean allowed, boolean askShowing, boolean needPick) {
+        BedtimeDecision d = decide(now, askAt, bedAt, unlockAt, stage, maxDelay, screenOk, inCall,
+                allowed, askShowing);
+        if (needPick && (d.ui == CONFIRM || d.ui == LOCK)) {
+            return new BedtimeDecision(PICK, d.inWindow, d.markLocked);
+        }
+        return d;
     }
 
     /**

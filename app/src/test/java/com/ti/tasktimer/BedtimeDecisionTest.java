@@ -56,4 +56,19 @@ public class BedtimeDecisionTest {
         // 灭屏时也要进入锁定状态
         assertTrue(d(2500, ST_CHANGED, 60, false, false, false, false).markLocked);
     }
+
+    private static BedtimeDecision pick(long now, int stage, boolean allowed, boolean needPick) {
+        return decide(now, ASK_AT, BED_AT, UNLOCK_AT, stage, 60, true, false, allowed, false, needPick);
+    }
+
+    @Test public void unpickedWhitelistComesBeforeAnyBlock() {
+        assertEquals(PICK, pick(2000, ST_SET, false, true).ui);
+        BedtimeDecision x = pick(2500, ST_CHANGED, false, true);
+        assertEquals(PICK, x.ui);
+        assertTrue(x.markLocked);
+        // 选过了直接锁；放行页面和问几点睡不受影响
+        assertEquals(LOCK, pick(2500, ST_LOCKED, false, false).ui);
+        assertEquals(NONE, pick(2500, ST_LOCKED, true, true).ui);
+        assertEquals(ASK, pick(1500, ST_NONE, false, true).ui);
+    }
 }
