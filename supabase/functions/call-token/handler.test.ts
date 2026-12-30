@@ -2,17 +2,17 @@
 // 注入假 fetch，不打真实上游。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agentConfig, DAILY_LIMIT, handle, MAX_SECONDS } from "./handler.ts";
+import { agentConfig, DAILY_LIMIT, handle, MAX_SECONDS, sha256 } from "./handler.ts";
 
-const env = { supabaseUrl: "http://sb", anonKey: "a", apiKey: "k", allowed: "me@example.com" };
+const env = { supabaseUrl: "http://sb", anonKey: "a", apiKey: "k", owner: await sha256("u1") };
 
-function fake(seen: string[], agents: unknown[] = [], email = "Me@example.com"): typeof fetch {
+function fake(seen: string[], agents: unknown[] = [], id = "u1"): typeof fetch {
   return (async (url: any, init: any = {}) => {
     const u = String(url);
     seen.push(u);
     if (u.endsWith("/auth/v1/user")) {
       return init.headers.Authorization === "Bearer good"
-        ? Response.json({ id: "u1", email })
+        ? Response.json({ id })
         : new Response("", { status: 401 });
     }
     if (u.includes("/agents/create")) return Response.json({ agent_id: "new" });
@@ -23,15 +23,14 @@ function fake(seen: string[], agents: unknown[] = [], email = "Me@example.com"):
 
 const toEleven = (seen: string[]) => seen.some((u) => u.includes("elevenlabs"));
 
-test("未登录、不在名单、没配置都不碰 ElevenLabs", async () => {
-  for (const [auth, e, f, status] of [
-    ["Bearer bad", env, "me@example.com", 401],
-    ["Bearer good", env, "other@example.com", 403],
-    ["Bearer good", { ...env, apiKey: "" }, "me@example.com", 500],
-    ["Bearer good", { ...env, allowed: "" }, "me@example.com", 500],
+test("未登录、别的账号、没配密匙都不碰 ElevenLabs", async () => {
+  for (const [auth, e, id, status] of [
+    ["Bearer bad", env, "u1", 401],
+    ["Bearer good", env, "u2", 403],
+    ["Bearer good", { ...env, apiKey: "" }, "u1", 500],
   ] as const) {
     const seen: string[] = [];
-    const out = await handle(e, auth, {}, fake(seen, [], f));
+    const out = await handle(e, auth, {}, fake(seen, [], id));
     assert.equal(out.status, status);
     assert.ok(!toEleven(seen));
   }

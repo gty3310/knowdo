@@ -1,11 +1,11 @@
 // 入口：逻辑和契约在 handler.ts。部署时网关保持 verify_jwt 打开。
-import { handle } from "./handler.ts";
+import { handle, OWNER_SHA256 } from "./handler.ts";
 
 const env = {
   supabaseUrl: Deno.env.get("SUPABASE_URL") ?? "",
   anonKey: Deno.env.get("SUPABASE_ANON_KEY") ?? "",
   apiKey: Deno.env.get("ELEVENLABS_API_KEY") ?? "",
-  allowed: Deno.env.get("CALL_ALLOWED_EMAILS") ?? "",
+  owner: OWNER_SHA256,
 };
 
 const json = (body: unknown, status: number) =>

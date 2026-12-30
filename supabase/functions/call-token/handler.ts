@@ -1,8 +1,9 @@
 // 知行 KnowDo · 心法「打给我」积木的云端函数：给手机签一个临时的 ElevenLabs 通话地址。
 //
 // 契约：
-// - 只给名单里的登录账号：拿调用者的令牌向 Auth 问是谁；邮箱不在 CALL_ALLOWED_EMAILS 里就 403。
-//   通话花的是配置密匙那个人的钱，所以默认谁都不给（名单没配＝not_configured）。
+// - 只给作者本人的账号：拿调用者的令牌向 Auth 问是谁，账号编号对不上 OWNER_SHA256 就 403。
+//   通话花的是配置密匙那个人的钱。软件里注册是开着的，所以不能「登录了就给」。
+//   本仓库公开，这里只放账号编号的摘要；作者换账号时改这一行。
 // - 入参 JSON: { lang: "zh" | "en" }
 // - 出参 200: { ok: true, url }（wss 临时地址，15 分钟内用来开一通）；做不了: { ok: false, reason }。
 // - 第一次用时在 ElevenLabs 账号里建一个助手 knowdo-call-<lang>，以后复用（声音等可以在它网页上改）。
@@ -11,20 +12,26 @@
 
 export const MAX_SECONDS = 600;
 export const DAILY_LIMIT = 10;
+export const OWNER_SHA256 = "1c8e27ac15fca79dabcc77b7073e0847ec20c7d8f25617cee80b0285279b4a02";
 const API = "https://api.elevenlabs.io/v1/convai";
 
-export type Env = { supabaseUrl: string; anonKey: string; apiKey: string; allowed: string };
+export type Env = { supabaseUrl: string; anonKey: string; apiKey: string; owner: string };
 type Out = { status: number; body: Record<string, unknown> };
 type Lang = "zh" | "en";
 
 const fail = (status: number, reason: string): Out => ({ status, body: { ok: false, reason } });
 
-async function userEmail(env: Env, auth: string, f: typeof fetch): Promise<string | null> {
+async function userId(env: Env, auth: string, f: typeof fetch): Promise<string | null> {
   if (!/^Bearer\s+\S+$/i.test(auth)) return null;
   const r = await f(`${env.supabaseUrl}/auth/v1/user`, { headers: { apikey: env.anonKey, Authorization: auth } });
   if (!r.ok) return null;
   const u = await r.json();
-  return typeof u?.email === "string" && u.email ? u.email.toLowerCase() : null;
+  return typeof u?.id === "string" && u.id ? u.id : null;
+}
+
+export async function sha256(s: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export function agentConfig(lang: Lang) {
@@ -77,11 +84,10 @@ async function agentId(env: Env, lang: Lang, f: typeof fetch): Promise<string | 
 }
 
 export async function handle(env: Env, auth: string, input: unknown, f: typeof fetch = fetch): Promise<Out> {
-  const email = await userEmail(env, auth, f);
-  if (!email) return fail(401, "unauthorized");
-  const allowed = env.allowed.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-  if (!env.apiKey || !allowed.length) return fail(500, "not_configured");
-  if (!allowed.includes(email)) return fail(403, "not_allowed");
+  const uid = await userId(env, auth, f);
+  if (!uid) return fail(401, "unauthorized");
+  if (await sha256(uid) !== env.owner) return fail(403, "not_allowed");
+  if (!env.apiKey) return fail(500, "not_configured");
   const lang: Lang = (input as { lang?: unknown } | null)?.lang === "en" ? "en" : "zh";
   const id = await agentId(env, lang, f);
   if (!id) return fail(502, "upstream_agent");
