@@ -657,7 +657,7 @@ public class SettingsActivity extends Activity {
                 accountStatusText(), null, null);
         row(Strings.rowAccount(), null, arrowBtn("›"),
                 v -> AccountUi.show(this, store, this::buildUi));
-        row(Strings.rowSyncNow(), null, arrowBtn("›"),
+        row(Strings.rowSyncNow(), Strings.rowSyncNowSub(), arrowBtn("›"),
                 v -> AccountUi.runSync(this, store, this::buildUi, true));
         // 「实时同步」开关已按用户定案去掉（v1.9.0）：云端实时推送常开，
         // 常开语义收进 SyncManager.realtimeEnabled。

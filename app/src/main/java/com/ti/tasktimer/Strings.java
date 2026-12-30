@@ -104,6 +104,10 @@ public final class Strings {
     public static String grpGeneral() { return s("通用", "General"); }
     public static String rowAccount() { return s("账号（登录 / 注册 / 退出）", "Account (sign in / up / out)"); }
     public static String rowSyncNow() { return s("立即同步", "Sync now"); }
+    public static String rowSyncNowSub() {
+        return s("设置都跟账号走；系统权限和模型，每台手机各开各下",
+                "Settings follow your account; permissions and models are per phone");
+    }
     public static String rowRealtime() { return s("实时同步", "Realtime sync"); }
     public static String rowColumns() { return s("显示哪些列", "Columns to show"); }
     public static String rowAppearance() { return s("外观", "Appearance"); }
