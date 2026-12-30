@@ -340,12 +340,13 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
             String live = st.liveSpec(x);
             return live != null ? live : st.spec(x);
         });
-        return d.check(st.liveSpec(id), next, lockedNow(st.spec(id)));
+        // 「盖住软件」「锁定到」正锁着的（4f）也算锁着：改松、关掉、删掉都过不去
+        return d.check(st.liveSpec(id), next, lockedNow(st.spec(id)) || XinfaLock.isLocking(c, id));
     }
 
     /**
      * 这条心法现在锁着改不了：生效中、写了 lock_while=window、正处在它的时段触发里。
-     * （「锁定到」这类积木在 4f 才有，到时也算在这里。）
+     * 「盖住软件」「锁定到」正锁着的另算（XinfaLock.isLocking，见 verdict）。
      */
     static boolean lockedNow(String json) {
         if (json == null) return false;
@@ -1616,6 +1617,69 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         });
     }
 
+    // ---------------- 4f 管住软件（11.16） ----------------
+
+    private Result manageApps(SpecStep step, BlockDef d, Run run) throws Exception {
+        XinfaSpec s = XinfaSpec.parse(run.specJson);
+        String name = s.name().isEmpty() ? Xinfa.nameOf(app, s.id()) : s.name();
+        switch (d.id) {
+            case "act.cover": {
+                // 无障碍没开就 FAIL 并上报（4.3），卡片上本来就标「现在不起作用」
+                if (!KnowDoAccessibilityService.isEnabled(app)) return Result.fail("no_accessibility");
+                String pkg = engine.foreground().pkg();
+                if (pkg == null || !screenOn()) return Result.no("no_app");
+                // 电话、桌面、放行的软件不盖（盖住它们会把人困住）
+                if (AppClass.ALLOW.equals(AppClass.of(app, pkg)) || pkg.equals(LockPass.dialer(app))
+                        || pkg.equals(AppLister.launcherPackage(app))) return Result.no("allowed_app");
+                String why = XinfaLock.cover(app, run.xinfa, name, pkg,
+                        Param.asInt(d.value(step, "minutes")) * 60_000L);
+                if (why != null) return Result.no(why);
+                break;
+            }
+            case "act.lock_until": {
+                if (!KnowDoAccessibilityService.isEnabled(app)) return Result.fail("no_accessibility");
+                String until = String.valueOf(d.value(step, "until"));
+                long ms = com.ti.tasktimer.engine.block.LockClock.untilMs(until, System.currentTimeMillis(), tz());
+                if (ms <= 0) return Result.no("bad_time");
+                String why = XinfaLock.lock(app, run.xinfa, name, until, ms);
+                if (why != null) return Result.no(why);
+                break;
+            }
+            case "act.grant":
+                // 只放开这条心法自己盖住或锁定的；别的心法、到点睡觉、屏幕守卫都不碰（11.16）
+                if (!XinfaLock.grant(app, run.xinfa, Param.asInt(d.value(step, "minutes")) * 60_000L)) {
+                    return Result.no("nothing_locked");
+                }
+                break;
+            case "act.home":
+                if (!GuardActions.pressHome(app)) return Result.fail("no_accessibility");
+                break;
+            case "act.go_main": {
+                TaskStore st = new TaskStore(app);
+                st.load();
+                TaskItem t = runningTask(st);
+                if (t == null) return Result.no("no_timer");
+                GuardActions.redirectToTask(app, t);
+                break;
+            }
+            case "act.breathe":
+            case "act.hold": {
+                if (Engine.inCall(app)) return Result.no("in_call"); // 通话中直接跳过
+                int sec = Param.asInt(d.value(step, "sec"));
+                String text = "act.breathe".equals(d.id) ? Strings.xinfaBreathe() : Strings.xinfaHold();
+                if (!XinfaPauseOverlay.show(app, text, sec)) return Result.fail("no_overlay");
+                markActed(run.xinfa);
+                // 倒数完才往下走
+                return Result.waitUntil(System.currentTimeMillis() + sec * 1000L);
+            }
+            default:
+                return Result.fail("no_executor");
+        }
+        engine.log("apps_managed", null, run.xinfa, new JSONObject().put("run", run.runId).put("block", d.id));
+        markActed(run.xinfa);
+        return Result.ok();
+    }
+
     // ---------------- 4d 读数据（只读，11.16） ----------------
 
     private DayAccount.Result dayAccount() {
@@ -2011,8 +2075,14 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                     return Result.ok();
                 // ---- 管住软件 ----
                 case "act.cover":
+                case "act.lock_until":
+                case "act.grant":
+                case "act.home":
+                case "act.go_main":
+                case "act.breathe":
+                case "act.hold":
                     if (shadow) return would(run, step);
-                    return Result.fail("not_ready");
+                    return manageApps(step, d, run);
                 // ---- AI ----
                 case "ai.review_reason":
                     if (shadow) return Result.ok(new JSONObject().put("ok", true));

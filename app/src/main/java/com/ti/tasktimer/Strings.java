@@ -951,6 +951,8 @@ public final class Strings {
             case "TRIGGER_IN_STEPS": return s("要放在「什么时候」里", "Goes under When");
             case "IF_TOO_DEEP": return s("「如果」里面不能再放「如果」", "An If can't go inside another If");
             case "NEEDS_BLOCK": return s("前面要先有「" + need + "」", "Needs \"" + need + "\" before it");
+            case "NEEDS_REVIEW": return s("前面聊过天，要先有「审一审理由」才能放行",
+                    "After a chat, needs \"Review the reason\" before letting through");
             case "NEEDS_TAP": return s("前面要先有一张让我点的卡（大窗、选项、理由、选时间或自问一句）",
                     "Needs a card I answer before it (card, options, reason, time or self-ask)");
             default: return s("前面还没有能用来判断的积木", "Nothing before it to test yet");
@@ -995,6 +997,19 @@ public final class Strings {
     public static String xinfaCondRemove() { return s("去掉这个条件", "Remove this condition"); }
     public static String xinfaRunNow() { return s("现在跑一次", "Run now"); }
     /** 心法新建的任务，说明里写上是哪条心法建的（11.16）。 */
+    // 心法积木的盖屏和锁定（4f）
+    public static String xinfaCoverTitle(String name, String app) { return s("心法「" + name + "」盖住了「" + app + "」", "The rule \"" + name + "\" covers " + app); }
+    public static String xinfaLockTitle(String name, String until) { return s("心法「" + name + "」锁定到 " + until, "The rule \"" + name + "\" locks until " + until); }
+    public static String xinfaLockLeft(int min) { return s("还有 " + min + " 分钟", min + " min left"); }
+    public static String xinfaLockStillWorks() { return s("电话、紧急呼叫、桌面、闹钟和放行的软件照常能用", "Calls, emergency, home screen, alarms and allowed apps still work"); }
+    public static String xinfaLockNeedIt() { return s("我要用一下", "I need it now"); }
+    public static String xinfaEscapeTitle(String name) { return s("现在解开「" + name + "」？", "Lift \"" + name + "\" now?"); }
+    public static String xinfaEscapeBody() { return s("写一句为什么现在要用。AI 看过就解开；断网的话写完等 30 秒。", "Say why you need it now. AI reads it and lifts the lock; offline, wait 30 seconds after writing."); }
+    public static String xinfaEscapeSay() { return s("写理由", "Give a reason"); }
+    public static String xinfaEscapeBack() { return s("算了，回去", "Never mind"); }
+    public static String xinfaEscapeAction(String name) { return s("心法「" + name + "」锁着时解开它", "Lift the rule \"" + name + "\" while it locks"); }
+    public static String xinfaBreathe() { return s("停一下，慢慢呼吸", "Pause and breathe slowly"); }
+    public static String xinfaHold() { return s("等一下再继续", "Wait a moment before going on"); }
     public static String xinfaNoteBy(String name) { return s("【心法「" + name + "」】", "[Rule \"" + name + "\"] "); }
     public static String xinfaNoteOutside() { return s("（里面有外来内容：日历标题或 AI 的话）", " (includes outside content: a calendar title or AI's words)"); }
     public static String xinfaDiaryAsk() { return s("把这段写进今天的日记？", "Add this to today's diary?"); }

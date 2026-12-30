@@ -85,6 +85,8 @@ public class KnowDoAccessibilityService extends AccessibilityService {
         super.onServiceConnected();
         instance = this;
         try { BedtimeLock.onAlarm(this); } catch (Exception ignored) { }
+        // 心法积木锁着的（重启、进程被杀后）接着锁（4f）
+        try { XinfaLock.onConnected(this); } catch (Exception ignored) { }
         thread = new HandlerThread("knowdo-a11y-guard");
         thread.start();
         handler = new Handler(thread.getLooper());
@@ -135,6 +137,8 @@ public class KnowDoAccessibilityService extends AccessibilityService {
             lastFgPkg = event.getPackageName().toString();
             // 分神处置盖住（v1.80.0）：前台回到被盖软件→拉起盖屏；切去别的软件→收起盖屏
             try { AppBlock.checkForeground(this, lastFgPkg); } catch (Exception ignored) { }
+            // 心法积木的盖住和锁定（4f）：自己一份状态，和上面的分神盖屏各管各的
+            try { XinfaLock.onWindow(this); } catch (Exception ignored) { }
             // 「给 AI 回复」待填（v1.85.0）：目标软件窗口出现时把文字填入输入框
             try { tryFillPending(lastFgPkg); } catch (Exception ignored) { }
         } else if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
