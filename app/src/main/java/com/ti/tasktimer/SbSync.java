@@ -237,6 +237,9 @@ public final class SbSync {
         // 5) user_state：schedule/gcal 缓存、guard_events 合并、timer_state 对账与补写
         syncUserState(c, uid);
 
+        // 5.2) 心法云端表（4g）：表还没建就只用本机；自己兜住异常，不影响任务同步
+        XinfaCloudSync.run(c, uid);
+
         // 5.5) 崩溃上报（v1.98.1）：随本轮同步节奏顺带上传（测试者模式才有
         // 数据、无新数据时零请求；失败留本地等下一轮，内部全兜底不抛）
         CrashReporter.flushUpload(c, uid);
@@ -781,9 +784,15 @@ public final class SbSync {
                 android.util.Log.w("SbSync", "fetch xinfa_prefs failed", e);
             }
             if (fetched) {
+                Xinfa.seedCloudOn(c); // 旧心法的开关也跟着这一列走（4g）：亲手开关过的先记进来
                 JSONObject localXp = XinfaPrefs.load(c);
                 JSONObject mergedXp = XinfaPrefs.merge(localXp, remoteXp);
                 if (mergedXp != null && !XinfaPrefs.sameAs(mergedXp, localXp)) XinfaPrefs.adopt(c, mergedXp);
+                try {
+                    Xinfa.applyCloudOn(c);
+                } catch (Exception e) {
+                    android.util.Log.w("SbSync", "apply xinfa on failed", e);
+                }
                 if (mergedXp != null && !XinfaPrefs.sameAs(mergedXp, remoteXp)) {
                     write.put("xinfa_prefs", mergedXp);
                     needWrite = true;

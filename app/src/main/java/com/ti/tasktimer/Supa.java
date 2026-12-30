@@ -192,6 +192,15 @@ public final class Supa {
         return "";
     }
 
+    /**
+     * 普通插入（不做冲突合并）：行已经在了服务端回 409，由调用方先拉下来再合并（心法云端表，4g，不许无条件覆盖）。
+     */
+    public static JSONArray restInsert(Context c, String table, JSONArray rows) throws Exception {
+        Resp r = rest(c, "POST", table, rows, "return=representation");
+        if (r.status >= 400) throw new Err(r.status, r.body);
+        return r.body.trim().isEmpty() ? new JSONArray() : r.jsonArr();
+    }
+
     /** PATCH 部分列（字段级更新，只动 body 里给的列），返回服务端 representation。 */
     public static JSONArray restPatch(Context c, String path, JSONObject body) throws Exception {
         String table = path.contains("?") ? path.substring(0, path.indexOf('?')) : path;
