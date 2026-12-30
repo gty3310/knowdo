@@ -1173,7 +1173,14 @@ public final class Strings {
     public static String bedtimeChangeOnce(int max) { return s("改一次（最多推 " + max + " 分钟，改完不能再改）", "Change once (up to " + max + " min, final)"); }
     public static String bedtimeChangeOk() { return s("定了，不再改", "Final, no more changes"); }
     public static String bedtimeLockHead(String t) { return s("该睡了 · " + t, "Time to sleep · " + t); }
-    public static String bedtimeAllowNote() { return s("微信聊天、微信通话、电话和闹钟仍可用", "WeChat chats and calls, phone calls and the alarm clock still work"); }
+    public static String bedtimeAllowNote() { return s("回桌面、电话、响着的闹钟、白名单软件、微信聊天和通话仍可用", "The home screen, phone, a ringing alarm, allowed apps and WeChat chats and calls still work"); }
+    // 全屏锁的出口与白名单弹窗（LockPicker）
+    public static String lockGoHome() { return s("回桌面", "Home screen"); }
+    public static String lockEditAllow() { return s("改白名单", "Allowed apps"); }
+    public static String lockPickTitle() { return s("锁屏前，勾上锁屏时还要用的软件", "Before the lock: tick the apps you still need"); }
+    public static String lockPickNote() { return s("记得勾上你的闹钟。回桌面、电话、微信聊天和通话一直能用。点过确认以后就不再问了", "Remember your alarm app. Home screen, phone and WeChat chats and calls always work. Once you confirm, this won't be asked again"); }
+    public static String lockPickTimeout(int sec) { return s(sec + " 秒没点就先锁，下次再问", "No touch in " + sec + "s: lock now, ask again next time"); }
+    public static String lockPickOk() { return s("就这些，开始锁", "Done, start the lock"); }
     public static String bedtimeLockScreen() { return s("锁屏去睡", "Lock and sleep"); }
     public static String bedtimeOpenWechat() { return s("回微信急事", "Urgent WeChat"); }
     public static String bedtimeLogSet(String t) { return s("到点睡觉：今晚定在 " + t, "Bedtime: tonight set to " + t); }

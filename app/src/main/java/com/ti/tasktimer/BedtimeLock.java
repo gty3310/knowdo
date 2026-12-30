@@ -38,9 +38,10 @@ import java.util.List;
  *    晨间页「今晚上床」同一个数），±15 分钟调好后确认；确认的时间写回 HealthStore 今晚覆盖。
  * 2. 到了睡觉点：全屏再问一次——「现在就睡」直接锁；或「改一次」，最多往后推 N 分钟，改完不能再改。
  *    改过一次的，到新时间直接锁、不再问。
- * 3. 锁定时段（睡觉点 → 早上解除点）：前台不是放行页面（微信聊天/微信通话、系统电话）就全屏盖住，
- *    不停地盖，直到早上解除。通话中（含微信通话、来电响铃）一律让位。
- *    卡上「锁屏去睡」走无障碍锁屏；「回微信消息」打开微信。
+ * 3. 锁定时段（睡觉点 → 早上解除点）：前台不是放行页面（桌面、电话、闹钟、白名单、微信聊天与通话，
+ *    见 LockRules）就全屏盖住。通话中（含微信通话、来电响铃）和闹钟响着时一律让位。
+ *    卡上「锁屏去睡」走无障碍锁屏；「回微信消息」打开微信；另有「回桌面」「改白名单」。
+ *    用户还没选过白名单时，第一次要盖屏先出白名单弹窗（LockPicker）。
  * 4. 锁定时段里心法开关和这条心法的编辑都被禁用（用户事先给自己立的约束）。
  *
  * 实现：无障碍服务的 TYPE_ACCESSIBILITY_OVERLAY（不需要悬浮窗权限，不受悬浮窗开关影响）。
@@ -73,7 +74,8 @@ public final class BedtimeLock {
     private static final int ST_LOCKED = 3;    // 已锁
 
     private static final int UI_NONE = BedtimeDecision.NONE, UI_ASK = BedtimeDecision.ASK,
-            UI_CONFIRM = BedtimeDecision.CONFIRM, UI_LOCK = BedtimeDecision.LOCK;
+            UI_CONFIRM = BedtimeDecision.CONFIRM, UI_LOCK = BedtimeDecision.LOCK,
+            UI_PICK = BedtimeDecision.PICK;
 
     private static final String KEY_POLL = "bedtime.poll";
 
@@ -86,6 +88,7 @@ public final class BedtimeLock {
     private static String fgPkg;          // 最近一次评估时的前台（从引擎感知层取，记账用）
     private static int pickMin = -1;     // 卡上正在调的分钟数（一天中的分钟）
     private static boolean changing;     // 到点卡上点了「改一次」
+    private static boolean forcePick;    // 盖屏卡上点了「改白名单」
 
     private BedtimeLock() {}
 
@@ -196,13 +199,15 @@ public final class BedtimeLock {
     }
 
     private static String intentId(int ui) {
-        return ui == UI_ASK ? "bedtime.ask" : ui == UI_CONFIRM ? "bedtime.confirm" : "bedtime.lock";
+        return ui == UI_ASK ? "bedtime.ask" : ui == UI_CONFIRM ? "bedtime.confirm"
+                : ui == UI_PICK ? "bedtime.pick" : "bedtime.lock";
     }
 
     private static int uiOf(String id) {
         if ("bedtime.ask".equals(id)) return UI_ASK;
         if ("bedtime.confirm".equals(id)) return UI_CONFIRM;
         if ("bedtime.lock".equals(id)) return UI_LOCK;
+        if ("bedtime.pick".equals(id)) return UI_PICK;
         return UI_NONE;
     }
 
@@ -389,8 +394,11 @@ public final class BedtimeLock {
         // 只在窗口里才去问屏幕/通话/放行，窗口外不碰系统服务
         BedtimeDecision d = BedtimeDecision.decide(now, pl.askAt, pl.bedAt, pl.unlockAt,
                 nt.stage, nt.maxDelay,
-                inWin && screenUsable(svc), inWin && GuardDispatch.inCall(svc),
-                inWin && allowedNow(svc, fg), cardUi == UI_ASK);
+                inWin && screenUsable(svc),
+                inWin && (GuardDispatch.inCall(svc) || LockPass.alarmRinging(svc)),
+                inWin && LockPass.passes(svc, fg), cardUi == UI_ASK,
+                inWin && !LockPass.picked(svc)
+                        && (forcePick || !nt.key.equals(sp(svc).getString("pick_skipped", ""))));
         if (!d.inWindow) { hide(svc); stopPolling(); return; }
         startPolling(svc);
         if (d.markLocked) {
@@ -401,16 +409,6 @@ public final class BedtimeLock {
         if (d.ui == BedtimeDecision.KEEP) return;
         if (d.ui == BedtimeDecision.NONE) hide(svc);
         else show(svc, d.ui, nt);
-    }
-
-    /**
-     * 放行：系统电话/已知时钟/微信聊天（BedtimeRules 写死的底线），或软件分类里归「放行」的
-     * （AppClass：用户手动改的 → 自动分好的 → 系统信息判）。
-     */
-    private static boolean allowedNow(Context c, com.ti.tasktimer.engine.Foreground fg) {
-        String pkg = fg.pkg();
-        if (BedtimeRules.allowed(pkg, fg.screenClass(BedtimeRules.WECHAT))) return true;
-        return pkg != null && AppClass.ALLOW.equals(AppClass.of(c, pkg));
     }
 
     private static boolean screenUsable(Context c) {
@@ -481,7 +479,7 @@ public final class BedtimeLock {
         if (wantUi != UI_NONE) e.dismiss(intentId(wantUi));
         wantUi = ui;
         e.submit(XIntent.builder(intentId(ui), XINFA_ID, System.currentTimeMillis())
-                .kind(ui == UI_LOCK ? XIntent.Kind.BLOCK : XIntent.Kind.ASK)
+                .kind(ui == UI_LOCK || ui == UI_PICK ? XIntent.Kind.BLOCK : XIntent.Kind.ASK)
                 .level(XIntent.Level.HEAVY)
                 .priority(XIntent.PRI_HARD_RULE)
                 .reason(ui == UI_LOCK ? "locked_app:" + fgPkg : "bed " + BedtimeRules.hhmm(nt.bedMin))
@@ -491,6 +489,7 @@ public final class BedtimeLock {
 
     /** 不想显示卡了：从仲裁层撤回（仲裁层回调收卡）。 */
     private static void hide(Context c) {
+        forcePick = false;
         if (wantUi == UI_NONE) {
             if (card != null) removeCard(c);
             return;
@@ -509,6 +508,10 @@ public final class BedtimeLock {
         if (wm == null) return;
         Xinfa.Item it = Xinfa.byId(XINFA_ID);
         Strings.init(svc);
+        if (ui == UI_PICK) {
+            attach(svc, wm, picker(svc, nt.key), ui);
+            return;
+        }
 
         LinearLayout root = new LinearLayout(svc);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -567,6 +570,7 @@ public final class BedtimeLock {
             root.addView(sleepNow);
             root.addView(change);
             root.addView(changeBox);
+            addWayOut(svc, root);
             root.addView(text(svc, Strings.bedtimeAllowNote(), 13, Color.rgb(117, 117, 117), dp(svc, 16)));
         } else {
             root.addView(text(svc, Strings.bedtimeAllowNote(), 14, Color.rgb(117, 117, 117), dp(svc, 12)));
@@ -583,13 +587,17 @@ public final class BedtimeLock {
                     }
                 } catch (Exception e) { fail(svc, "open_wechat", e); }
             }));
+            addWayOut(svc, root);
         }
 
         android.widget.ScrollView sv = new android.widget.ScrollView(svc);
         sv.setFillViewport(true);
         sv.setBackgroundColor(Color.rgb(247, 243, 236));
         sv.addView(root);
+        attach(svc, wm, sv, ui);
+    }
 
+    private static void attach(AccessibilityService svc, WindowManager wm, View v, int ui) {
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -598,14 +606,63 @@ public final class BedtimeLock {
                 PixelFormat.OPAQUE);
         lp.gravity = Gravity.CENTER;
         try {
-            wm.addView(sv, lp);
-            card = sv;
+            wm.addView(v, lp);
+            card = v;
             cardUi = ui;
         } catch (Exception e) {
             card = null;
             cardUi = UI_NONE;
             fail(svc, "add_card", e);
         }
+    }
+
+    /** 到点卡和锁卡底下的两个出口。 */
+    private static void addWayOut(final AccessibilityService svc, LinearLayout root) {
+        root.addView(button(svc, Strings.lockGoHome(), false, v -> goHome(svc)));
+        root.addView(button(svc, Strings.lockEditAllow(), false, v -> editAllowList(svc)));
+    }
+
+    private static void goHome(AccessibilityService svc) {
+        hide(svc);
+        svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
+    }
+
+    /**
+     * 没选过：当场出白名单弹窗。选过了：去软件分类页改——锁定中把软件改成放行要过 XinfaGate 那道门。
+     */
+    private static void editAllowList(AccessibilityService svc) {
+        if (!LockPass.picked(svc)) {
+            hide(svc);
+            forcePick = true;
+            evaluate(svc);
+            return;
+        }
+        try {
+            svc.startActivity(new Intent(svc, XinfaActivity.class)
+                    .putExtra(XinfaActivity.EXTRA_ITEM, XINFA_ID)
+                    .putExtra(XinfaActivity.EXTRA_APPS, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+            hide(svc);
+        } catch (Exception e) { fail(svc, "open_app_list", e); }
+    }
+
+    private static View picker(final AccessibilityService svc, final String night) {
+        return LockPicker.build(svc, new LockPicker.Done() {
+            @Override public void confirmed() {
+                log(svc, "lock_picked", null, null);
+                hide(svc);
+                evaluate(svc);
+            }
+            @Override public void home() {
+                goHome(svc);
+            }
+            @Override public void timedOut() {
+                sp(svc).edit().putString("pick_skipped", night).apply();
+                log(svc, "lock_pick_timeout", null, null);
+                hide(svc);
+                evaluate(svc);
+            }
+        });
     }
 
     private static void lockNow(AccessibilityService svc) {

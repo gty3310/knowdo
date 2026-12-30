@@ -25,6 +25,8 @@ public class XinfaActivity extends Activity {
 
     /** 助理页档案签的心法行直达某条的编辑页（传 Xinfa.Item.id）。 */
     public static final String EXTRA_ITEM = "xinfa_item";
+    /** 直接打开这条心法的软件分类页（到点睡觉盖屏卡的「改白名单」）。 */
+    public static final String EXTRA_APPS = "xinfa_apps";
 
     private FrameLayout rootFrame;
     private LinearLayout col;
@@ -80,7 +82,10 @@ public class XinfaActivity extends Activity {
             if (XinfaBlocks.editable(itemId)) {
                 // 课前自勉、晚间收束和自建的都进编辑器；通知点进来时那条可能已经删了，就停在列表
                 if (XinfaBlocks.spec(this, itemId) != null) XinfaEditActivity.open(this, itemId);
-            } else if (it != null) showDetail(it);
+            } else if (it != null) {
+                if (getIntent().getBooleanExtra(EXTRA_APPS, false)) showApps(it);
+                else showDetail(it);
+            }
         }
     }
 
