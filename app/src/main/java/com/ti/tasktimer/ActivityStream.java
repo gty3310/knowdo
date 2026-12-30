@@ -463,6 +463,24 @@ public final class ActivityStream {
         }
     }
 
+    /** 心法积木「读使用记录」（XINFA 4d）：窗口内落在 want 认可的软件上的采样时长（毫秒），只读现成的采样。 */
+    public static synchronized long sampledMsWhere(Context c, long windowMs,
+                                                   java.util.function.Predicate<String> want) {
+        try {
+            List<Seg> segs = load(c);
+            long now = System.currentTimeMillis();
+            long from = now - windowMs, total = 0;
+            for (Seg s : segs) {
+                if (s.pkg == null || s.pkg.isEmpty() || !want.test(s.pkg)) continue;
+                long a = Math.max(s.s, from), b = Math.min(s.e + FRAME_NOMINAL_MS, now + FRAME_NOMINAL_MS);
+                if (b > a) total += b - a;
+            }
+            return total;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     /** 窗口内被判分神的落段数：非主线、非临时段（临时段是已放行的正事），与窗口有交叠即计一段。 */
     public static synchronized int offSegCount(Context c, long windowMs) {
         try {

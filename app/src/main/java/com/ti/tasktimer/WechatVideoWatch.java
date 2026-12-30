@@ -66,13 +66,17 @@ public final class WechatVideoWatch {
         if (mainH == null) mainH = new Handler(Looper.getMainLooper());
         return mainH;
     }
-    private static int mode = NONE;
+    private static volatile int mode = NONE;
     private static boolean purposeful = false;
     private static String lastScreen = "";
     private static long sessionStart = 0;
-    private static int videoCount = 0;
+    private static volatile int videoCount = 0;
     private static int sessionImportant = 0, sessionJustLook = 0;
-    private static int fastStreak = 0, justLookStreak = 0;
+    private static volatile int fastStreak = 0, justLookStreak = 0;
+    // 心法积木旁听用（XINFA 11.16）：给「进视频号或公众号」单独记一份，关着「一次只看一个」也要知道进出；
+    // 这一趟是不是从聊天里点进来的（朋友发来的视频）
+    private static int feedMode = NONE;
+    private static volatile boolean fromChat = false;
     private static long videoStartAt = 0;
     private static int lastIndex = -1;
     private static long lastAskAt = 0;
@@ -143,12 +147,14 @@ public final class WechatVideoWatch {
             if (WECHAT.equals(pkg)) {
                 String cls = e.getClassName() == null ? null : e.getClassName().toString();
                 noteDiag(svc, cls);
+                noteFeed(svc, classify(cls));
                 if (!enabled(svc)) { leave(svc); return; }
                 int m = classify(cls);
                 if (m < 0) return;
                 enter(svc, m);
                 if (m != FINDER) lastScreen = cls;
             } else if (!ignorable(svc, pkg)) {
+                feedMode = NONE;
                 leave(svc);
             }
             return;
@@ -198,6 +204,7 @@ public final class WechatVideoWatch {
         long now = SystemClock.elapsedRealtime();
         if (m == FINDER && prev != FINDER) {
             purposeful = rules(svc).passPurposeful && purposefulFrom(lastScreen);
+            fromChat = fromChat(lastScreen);
             sessionStart = now;
             videoCount = 1;
             sessionImportant = 0;
@@ -227,7 +234,42 @@ public final class WechatVideoWatch {
         videoCount++;
         videoStartAt = now;
         bumpDay(svc, "total");
+        // 心法积木「换到新视频」：只说换了，不带标题（账本不记视频标题，11.16）
+        if (mode == FINDER) com.ti.tasktimer.engine.Engine.event(svc, com.ti.tasktimer.engine.EngineEvents.NEW_VIDEO, WECHAT, new org.json.JSONObject());
         ask(svc, false);
+    }
+
+    /** 心法积木「进视频号或公众号」：从别处进到视频号或文章页时发一次事件。不管「一次只看一个」开没开。 */
+    private static void noteFeed(Context c, int m) {
+        if (m < 0 || m == feedMode) return;
+        feedMode = m;
+        if (m == NONE) return;
+        try {
+            com.ti.tasktimer.engine.Engine.event(c, com.ti.tasktimer.engine.EngineEvents.WECHAT_FEED, WECHAT,
+                    new org.json.JSONObject().put("kind", m == FINDER ? "finder" : "article"));
+        } catch (org.json.JSONException ignored) {
+            // put 不会失败
+        }
+    }
+
+    /** 纯函数：进视频号前一屏是聊天 → 朋友发来的（搜一搜不算）。 */
+    static boolean fromChat(String prevScreen) {
+        return prevScreen != null && prevScreen.toLowerCase().contains("chatting");
+    }
+
+    /** 心法积木读（任意线程）：在视频号里时，连续几次选了「只是想看看」；不在视频号是 -1（没有记录）。 */
+    static int justLookStreak() {
+        return mode == FINDER ? justLookStreak : -1;
+    }
+
+    /** 心法积木读（任意线程）：现在看的是不是朋友从聊天里发来的那个视频（这一趟的第一个）。 */
+    static boolean sharedVideo() {
+        return mode == FINDER && fromChat && videoCount <= 1;
+    }
+
+    /** 心法积木读：「一次只看一个」开着没有。关着时上面两个都读不到。 */
+    static boolean watching(Context c) {
+        return enabled(c);
     }
 
     private static void leave(Context c) {

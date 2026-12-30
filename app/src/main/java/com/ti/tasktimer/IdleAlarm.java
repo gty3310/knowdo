@@ -135,6 +135,15 @@ public final class IdleAlarm {
         if (exhausted(c)) return;
         int r = round(c) + 1;
         sp(c).edit().putInt("round", r).apply();
+        // 心法积木「手上没任务」旁听（XINFA 11.16）：每轮催促到点发一次，带空了多久；催促照旧
+        try {
+            long anchor = anchor(c);
+            long idleMin = anchor > 0 ? Math.max(0, (System.currentTimeMillis() - anchor) / 60_000L) : 0;
+            com.ti.tasktimer.engine.Engine.event(c, com.ti.tasktimer.engine.EngineEvents.IDLE, null,
+                    new org.json.JSONObject().put("minutes", idleMin).put("anchor", anchor));
+        } catch (org.json.JSONException ignored) {
+            // put 不会失败
+        }
         boolean snd = IdleNag.effectiveSound(c);
         long vibMs = IdleNag.vibrateSeconds(c) * 1000L;
         long ringMs = snd ? IdleNag.ringSeconds(c) * 1000L : 0;

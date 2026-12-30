@@ -12,7 +12,7 @@ public class BlockRegistryTest {
     /** B2 首批 25 块，加上从 B4 提前的「正在计时做事」（设计 11.3）。 */
     @Test public void standardHasTheFirstBatch() {
         BlockRegistry r = BlockRegistry.standard();
-        assertEquals(42, r.size());
+        assertEquals(62, r.size());
         String[] ids = {
                 "trigger.daily", "trigger.window", "trigger.every", "trigger.calendar", "trigger.task_due",
                 "cond.using_class", "cond.lasted", "cond.timer_running", "cond.when", "cond.focus_ratio", "cond.drift_count",
@@ -26,7 +26,13 @@ public class BlockRegistryTest {
                 "trigger.weekly", "trigger.app_open", "trigger.first_unlock", "trigger.task_start", "trigger.manual",
                 "cond.nth_today", "cond.in_call", "cond.in_class", "flow.logic", "data.vars",
                 // 4e
-                "write.var", "phone.ring", "task.create", "flow.chain"};
+                "write.var", "phone.ring", "task.create", "flow.chain",
+                // 4d 后半
+                "trigger.wechat_feed", "trigger.new_video", "trigger.task_extend", "trigger.task_switch",
+                "trigger.pause_over", "trigger.idle", "trigger.drift", "trigger.grace_end",
+                "cond.day_short", "cond.just_looking", "cond.shared_video",
+                "data.habit", "data.tasks", "data.diary", "data.score", "data.usage",
+                "data.sleep", "data.steps", "data.heart", "data.calendar"};
         for (String id : ids) assertNotNull(id, r.get(id));
     }
 

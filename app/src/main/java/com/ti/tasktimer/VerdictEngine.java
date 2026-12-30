@@ -335,7 +335,15 @@ public final class VerdictEngine {
 
         String fg = currentForeground(c);
         TaskItem task = currentTask(c);
-        if (!assumeOnPkg && pkg != null && (fg == null || !pkg.equals(fg))) {
+        boolean left = !assumeOnPkg && pkg != null && (fg == null || !pkg.equals(fg));
+        // 心法积木「宽限到期」旁听（XINFA 11.16）：原来的处理照旧
+        try {
+            com.ti.tasktimer.engine.Engine.event(c, com.ti.tasktimer.engine.EngineEvents.GRACE_END, null,
+                    new org.json.JSONObject().put("acted", !left));
+        } catch (Exception ignored) {
+            // put 不会失败
+        }
+        if (left) {
             TimerState.logEvent(c, "屏幕内容守卫：宽限到点，复查发现已不在「"
                     + AppLister.labelOf(c, pkg) + "」，不处理");
             return;

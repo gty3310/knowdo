@@ -59,6 +59,30 @@ public final class CalendarMatch {
     }
 
     /**
+     * 「读日历」（4d）：今天还没开始、不是全天的事件，按开始先后。titleHas 空着＝全都算。
+     * 返回 null 表示没有今天的日历缓存（没有记录），和「今天没事了」（空表）分开。
+     */
+    public static List<Hit> remaining(JSONObject gcal, String today, int nowMin, String titleHas) {
+        if (gcal == null || today == null || !today.equals(gcal.optString("date", ""))) return null;
+        List<Hit> out = new ArrayList<>();
+        JSONArray arr = gcal.optJSONArray("events");
+        if (arr == null) return out;
+        String want = titleHas == null ? "" : titleHas.trim().toLowerCase();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null || o.optBoolean("allDay", false)) continue;
+            String title = o.optString("title", "");
+            if (!want.isEmpty() && !title.toLowerCase().contains(want)) continue;
+            String start = o.optString("start", "");
+            int st = Schedule.minuteOfDay(start);
+            if (st < 0 || st <= nowMin) continue;
+            out.add(new Hit(today + "|" + start + "|" + title, title, st, st));
+        }
+        java.util.Collections.sort(out, (a, b) -> Integer.compare(a.startMin, b.startMin));
+        return out;
+    }
+
+    /**
      * 今天还没开始的、标题对得上的事件，按开始先后。gcal 的日期不是 today 就当没有。
      * nowMin 是现在是一天里的第几分钟。
      */

@@ -32,6 +32,12 @@ final class XinfaPerms {
             case "float_window":
                 // 不是系统权限：解锁事件靠悬浮小窗的服务收（早上第一次解锁，4d）
                 return FloatingWindow.enabled(c);
+            case "one_video":
+                // 不是系统权限：视频号里换没换、选了几次「只是想看看」是「一次只看一个」判的（4d）
+                return KnowDoAccessibilityService.isEnabled(c) && WechatVideoWatch.watching(c);
+            case "idle_nag":
+                // 不是系统权限：空了多久是空档提醒算的（4d）
+                return IdleGuard.enabled(c) && IdleNag.nagActive(c);
             case "notification": {
                 NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
                 return nm == null || nm.areNotificationsEnabled();
@@ -65,8 +71,12 @@ final class XinfaPerms {
         Intent i;
         if ("accessibility".equals(perm)) {
             i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
-        } else if ("float_window".equals(perm)) {
+        } else if ("float_window".equals(perm) || "idle_nag".equals(perm)) {
             i = new Intent(a, SettingsActivity.class);
+        } else if ("one_video".equals(perm)) {
+            // 无障碍没开先去开无障碍；开了就是「一次只看一个」关着，回心法列表去开
+            i = KnowDoAccessibilityService.isEnabled(a)
+                    ? new Intent(a, XinfaActivity.class) : new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
         } else if ("overlay".equals(perm)) {
             i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.getPackageName()));
         } else {

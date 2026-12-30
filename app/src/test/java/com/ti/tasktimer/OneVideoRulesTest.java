@@ -72,4 +72,14 @@ public class OneVideoRulesTest {
         assertTrue(WechatVideoWatch.purposefulFrom("com.tencent.mm.plugin.fts.ui.FTSMainUI"));
         assertFalse(WechatVideoWatch.purposefulFrom("com.tencent.mm.ui.LauncherUI"));
     }
+
+    /** 心法积木「朋友发来的视频」（4d）：只认从聊天点进来的，搜一搜不算。 */
+    @Test public void sharedComesFromAChatOnly() {
+        assertTrue(WechatVideoWatch.fromChat("com.tencent.mm.ui.chatting.ChattingUI"));
+        assertFalse(WechatVideoWatch.fromChat("com.tencent.mm.plugin.fts.ui.FTSMainUI"));
+        assertFalse(WechatVideoWatch.fromChat(null));
+        // 不在视频号里：读不到连续几次（-1），也不算在看朋友发来的
+        assertEquals(-1, WechatVideoWatch.justLookStreak());
+        assertFalse(WechatVideoWatch.sharedVideo());
+    }
 }

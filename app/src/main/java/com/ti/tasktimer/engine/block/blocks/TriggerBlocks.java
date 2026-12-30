@@ -74,6 +74,51 @@ public final class TriggerBlocks {
                         {"any", "任何任务", "Any task"},
                         {"must", "必做任务", "A must-do task"}}))
                 .since(186).stage("B4").build());
+        r.add(BlockDef.trigger("trigger.wechat_feed")
+                .name("进视频号或公众号", "Opening WeChat Channels or articles")
+                .say("进微信{kind}", "Opening WeChat {kind}")
+                .param(Param.choice("kind", "哪一种", "Which", "any", new String[][] {
+                        {"any", "视频号或公众号", "Channels or articles"},
+                        {"finder", "视频号", "Channels"},
+                        {"article", "公众号文章", "articles"}}))
+                .permission("accessibility")
+                .since(186).stage("B4").build());
+        r.add(BlockDef.trigger("trigger.new_video")
+                .name("换到新视频", "Next video")
+                .say("视频号里换到下一个视频", "Moving to the next video in Channels")
+                // 换没换是「一次只看一个」判出来的：它关着就判不出（11.16 旁听已判出的结果）
+                .permission("one_video")
+                .since(186).stage("B4").build());
+        r.add(BlockDef.trigger("trigger.task_extend")
+                .name("要给任务加时", "Asking for more time")
+                .say("点了给任务加时", "Tapping \"add time\" on a task")
+                .since(186).stage("B4").build());
+        r.add(BlockDef.trigger("trigger.task_switch")
+                .name("切换任务", "Switching tasks")
+                .say("一个任务计时中开始了另一个", "Starting a task while another is running")
+                .since(186).stage("B4").build());
+        r.add(BlockDef.trigger("trigger.pause_over")
+                .name("暂停到点没回来", "Break is over")
+                .say("暂停到点了还没回来", "A break runs out and I'm not back")
+                .since(186).stage("B4").build());
+        r.add(BlockDef.trigger("trigger.idle")
+                .name("手上没任务", "No task going")
+                .say("手上没任务 {minutes} 以上", "No task for {minutes} or more")
+                .param(Param.minutes("minutes", "空档多久", "Idle for", 15, 5, 240, 5))
+                // 空档时长是空档催促算的：它关着（或温和档）就不知道空了多久
+                .permission("idle_nag")
+                .since(186).stage("B4").build());
+        r.add(BlockDef.trigger("trigger.drift")
+                .name("被判分神", "Marked as drifting")
+                .say("被判分神", "Marked as drifting")
+                .since(186).stage("B4").build());
+        r.add(BlockDef.trigger("trigger.grace_end")
+                .name("宽限到期", "Grace period ends")
+                .say("分神宽限到期（{acted}）", "A drift grace period ends ({acted})")
+                .param(Param.choice("acted", "哪种", "Which", "any", new String[][] {
+                        {"any", "不管人还在不在那个软件上", "whether or not I'm still on that app"},
+                        {"stayed", "人还在那个软件上", "I'm still on that app"}}))
+                .since(186).stage("B4").build());
         r.add(BlockDef.trigger("trigger.manual")
                 .name("我点一下", "When I tap")
                 .say("在心法列表上点「现在跑一次」", "When I tap \"Run now\" in the list")
