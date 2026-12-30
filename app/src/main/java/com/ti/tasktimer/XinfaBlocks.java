@@ -2205,9 +2205,10 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                     if (shadow) return would(run, step);
                     long until = Schedule.nextDaily((String) d.value(step, "until"), System.currentTimeMillis(), tz());
                     String why = "phone.dnd".equals(d.id) ? XinfaPhone.dnd(app, until)
-                            : XinfaPhone.silent(app, "silent".equals(d.value(step, "how")), until);
+                            : XinfaPhone.silent(app, until);
                     if (why != null) return Result.no(why);
-                    engine.schedule("xq:" + d.id, until, () -> XinfaPhone.restoreDue(app));
+                    engine.schedule("xq:" + d.id, XinfaPhone.pendingUntil(app, d.id),
+                            () -> XinfaPhone.restoreDue(app));
                     markActed(run.xinfa);
                     return Result.ok();
                 }

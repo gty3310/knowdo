@@ -18,11 +18,8 @@ public final class PhoneBlocks {
                 .permission("overlay")
                 .since(186).stage("B7").build());
         r.add(BlockDef.action("phone.silent", BlockDef.Category.PHONE)
-                .name("铃声静音，到点恢复", "Silence the ringer until")
-                .say("铃声调成{how}，到 {until} 恢复", "Ringer to {how} until {until}")
-                .param(Param.choice("how", "怎么静", "How", "vibrate", new String[][] {
-                        {"vibrate", "振动", "vibrate"},
-                        {"silent", "完全静音", "silent"}}))
+                .name("铃声调振动，到点恢复", "Ringer to vibrate until")
+                .say("铃声调成振动，到 {until} 恢复", "Ringer to vibrate until {until}")
                 .param(Param.time("until", "到几点", "Until", "08:00"))
                 .permission("dnd")
                 .since(186).stage("B7").build());

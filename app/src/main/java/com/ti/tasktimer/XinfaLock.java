@@ -193,7 +193,10 @@ final class XinfaLock {
         e.timer = LockClock.Timer.start(ms, SystemClock.elapsedRealtime(), boot(c), now);
         list.add(e);
         save(c, list, ch);
-        XinfaEarn.clear(c, xinfa); // 新的一把锁：上一次挂的「做事换时间」作废，这次跑到那块才再挂
+        // 新的一把锁：上一次挂的、用过的「做事换时间」作废。同一条心法还有别的锁在时不清
+        boolean other = false;
+        for (Entry x : list) other |= x != e && x.xinfa.equals(xinfa);
+        if (!other) XinfaEarn.clear(c, xinfa);
         log(c, KIND_COVER.equals(kind) ? "cover_start" : "lock_start", xinfa, String.valueOf(ms / 60_000L));
         refreshSoon();
         return null;
@@ -382,7 +385,7 @@ final class XinfaLock {
                     b.setText(sure);
                     return;
                 }
-                XinfaEarn.clear(svc, e.xinfa); // 一把锁只换一次
+                XinfaEarn.markUsed(svc, e.xinfa); // 一把锁只换一次
                 grant(svc, e.xinfa, earn.minutes * 60_000L);
             }));
         }
