@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.widget.Button;
@@ -32,7 +33,9 @@ import android.widget.TextView;
  * - 入口：进视频号前一屏是聊天（chatting）或搜一搜（fts/search）→ 带着目的来，第一个视频直接放行；
  *   从发现页等其它地方进 → 随便划进来，一进来先问「你来是为了看什么」。
  * - 在视频号里收到滚动事件：列表项序号变了就算新视频；拿不到序号时，两次滚动隔 2 秒以上算一个。
- *   每 3 秒巡查一次前台，离开微信就收工；90 秒没问过也再问（视频号会自动播下一个）。
+ *   每 3 秒巡查一次前台，离开微信就收工；一段时间没问过也再问（视频号会自动播下一个）。
+ * - 看评论、写评论时一律不问、不计数（怎么认评论区见 VideoScreen）。
+ * - 别的应用的浮窗冒一下、写评论换了一页，不算离开；很快回来接着算同一趟，不当成刚进来再问一遍。
  *
  * 三档（数字不写死：从心法「触发时机」文字里读，见 OneVideoRules；下面是默认值）：
  * - 轻：问「这个视频对你重要吗」——重要 / 只是想看看 / 回去做正事。
@@ -45,7 +48,7 @@ import android.widget.TextView;
  * 心法编辑页能看到今天的小结，用于事后复盘。
  *
  * 问卡用 TYPE_ACCESSIBILITY_OVERLAY，挂在无障碍服务名下，不需要额外悬浮窗权限；卡片盖满屏、挡住滑动。
- * 只看类名和滚动序号，不读屏幕文字、不截图、不上传；数据只存本机。
+ * 看类名、滚动序号，并当场比对标题和「评论」这行字；文字不保存、不截图、不上传；数据只存本机。
  */
 public final class WechatVideoWatch {
 
@@ -85,10 +88,22 @@ public final class WechatVideoWatch {
     private static String lastTitle;
     private static long titleSeenAt = 0;
     private static final long TITLE_FRESH_MS = 10_000;
-    private static final long TITLE_CHECK_DELAY_MS = 800;
+    private static final long TITLE_CHECK_DELAY_MS = 500;
+    // 标题变了要隔一会儿再看一遍还是它，才算换了视频（面板滑动到一半时会读到别的字）
+    private static String pendingTitle;
+    private static long pendingAt = 0;
     private static final int MAX_NODES = 300;
     private static View card;
     private static boolean polling = false;
+    // 暂时离开视频号：先挂着，限时内回来接着算同一趟
+    private static long suspendedAt = 0, suspendLimit = 0;
+    private static boolean articleFromFinder = false;
+    // 评论区：看一眼的结果留 300 毫秒，滚动时不用每次都翻界面
+    private static final long COMMENT_CACHE_MS = 300;
+    private static final long COMMENT_JUST_MS = 5000;
+    private static final int MAX_COMMENT_NODES = 800;
+    private static long commentCheckedAt = 0, commentSeenAt = 0;
+    private static boolean commentNow = false;
 
     private WechatVideoWatch() {}
 
@@ -141,27 +156,30 @@ public final class WechatVideoWatch {
             if (card != null) {
                 // 卡片在屏上：用户正在填卡（点输入框、弹输入法、微信页面抖动都会来事件），
                 // 这期间不判断进出、不出新卡；只有真的切到别的应用才收卡
-                if (!WECHAT.equals(pkg) && !ignorable(svc, pkg)) leave(svc);
+                if (leftWechat(svc, pkg)) leave(svc);
                 return;
             }
             if (WECHAT.equals(pkg)) {
                 String cls = e.getClassName() == null ? null : e.getClassName().toString();
                 noteDiag(svc, cls);
-                noteFeed(svc, classify(cls));
+                if (classify(cls) != NONE || VideoScreen.realExit(cls)) noteFeed(svc, classify(cls));
                 if (!enabled(svc)) { leave(svc); return; }
                 int m = classify(cls);
                 if (m < 0) return;
-                enter(svc, m);
+                enter(svc, m, cls);
                 if (m != FINDER) lastScreen = cls;
-            } else if (!ignorable(svc, pkg)) {
+            } else if (leftWechat(svc, pkg)) {
                 feedMode = NONE;
-                leave(svc);
+                if (mode != NONE) {
+                    noteDiag(svc, "← " + pkg);
+                    suspend(svc, VideoScreen.AWAY_MS);
+                }
             }
             return;
         }
 
         if (type == AccessibilityEvent.TYPE_VIEW_SCROLLED && mode == FINDER && WECHAT.equals(pkg)) {
-            if (card != null) return;
+            if (card != null || inComments(svc) || partial(svc, e)) return;
             long now = SystemClock.elapsedRealtime();
             if (titleSeenAt > 0 && now - titleSeenAt < TITLE_FRESH_MS) {
                 // 标题读得到：划完稍等一下再看标题变没变，不靠滚动序号猜
@@ -189,20 +207,104 @@ public final class WechatVideoWatch {
                 || SysPkgs.isIme(c, pkg);
     }
 
-    private static void enter(AccessibilityService svc, int m) {
+    /**
+     * 收到别的应用的窗口事件时，看微信是不是真的不在前面了。别家的悬浮球、悬浮窗也会发这种事件，
+     * 那时微信还占着屏幕，不算离开。切换应用的瞬间窗口表可能还没更新，所以过一会儿再核一次。
+     */
+    private static boolean leftWechat(final AccessibilityService svc, String pkg) {
+        if (WECHAT.equals(pkg) || ignorable(svc, pkg)) return false;
+        if (!WECHAT.equals(topApp(svc))) return true;
+        main().postDelayed(() -> recheckTop(svc), 600);
+        return false;
+    }
+
+    private static void recheckTop(AccessibilityService svc) {
+        if (mode == NONE && card == null) return;
+        String top = topApp(svc);
+        if (top == null || WECHAT.equals(top) || ignorable(svc, top)) return;
+        away(svc);
+    }
+
+    /** 真的切到别的应用了：卡还开着就收工（回来重新问，不能靠切出去躲卡）；没有卡就先挂着。 */
+    private static void away(AccessibilityService svc) {
+        feedMode = NONE;
+        if (card != null) leave(svc);
+        else suspend(svc, VideoScreen.AWAY_MS);
+    }
+
+    /** 最上面那个占了大半屏的应用窗口是谁的；读不到返回 null。浮窗、键盘、画中画都不算。 */
+    private static String topApp(AccessibilityService svc) {
+        try {
+            android.util.DisplayMetrics dm = svc.getResources().getDisplayMetrics();
+            long half = (long) dm.widthPixels * dm.heightPixels / 2;
+            AccessibilityWindowInfo best = null;
+            android.graphics.Rect r = new android.graphics.Rect();
+            for (AccessibilityWindowInfo w : svc.getWindows()) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION || w.isInPictureInPictureMode()) continue;
+                w.getBoundsInScreen(r);
+                if ((long) r.width() * r.height() < half) continue;
+                if (best == null || w.getLayer() > best.getLayer()) best = w;
+            }
+            AccessibilityNodeInfo root = best == null ? null : best.getRoot();
+            return root == null || root.getPackageName() == null ? null : root.getPackageName().toString();
+        } catch (Exception e) {
+            android.util.Log.w(TAG, "read windows failed", e);
+            return null;
+        }
+    }
+
+    /** 先挂起，不结束这一趟：限时内回到视频号就接着算，过了时间再收尾。 */
+    private static void suspend(final Context c, long limitMs) {
+        if (mode == NONE) return;
+        if (mode != FINDER) { leave(c); return; }
+        final long at = SystemClock.elapsedRealtime();
+        suspendedAt = at;
+        suspendLimit = limitMs;
+        mode = NONE;
+        stopPolling();
+        hideCard(c);
+        main().postDelayed(() -> { if (suspendedAt == at) finishSuspended(c); }, limitMs + 100);
+    }
+
+    private static void finishSuspended(Context c) {
+        if (suspendedAt <= 0) return;
+        long at = suspendedAt;
+        suspendedAt = 0;
+        endSession(c, at, true);
+    }
+
+    private static void enter(final AccessibilityService svc, int m, String cls) {
         int prev = mode;
         if (m == NONE) {
-            // 在微信里回到聊天列表等：这一趟视频号/文章结束
-            if (prev != NONE) endSession(svc);
-            mode = NONE;
-            stopPolling();
-            hideCard(svc);
+            if (VideoScreen.realExit(cls)) {
+                // 回到聊天列表、聊天、搜一搜等：这一趟视频号/文章结束
+                leave(svc);
+            } else {
+                // 写评论、看主页这类旁边的页：先挂着，回来接着算
+                suspend(svc, VideoScreen.SIDE_MS);
+            }
             return;
         }
+        long now = SystemClock.elapsedRealtime();
+        if (m == FINDER && prev == NONE && suspendedAt > 0) {
+            long gap = now - suspendedAt;
+            if (VideoScreen.resumes(gap, suspendLimit)) {
+                // 离开的这段不算看的时间
+                suspendedAt = 0;
+                sessionStart += gap;
+                videoStartAt += gap;
+                lastAskAt += gap;
+                mode = FINDER;
+                startPolling(svc);
+                return;
+            }
+        }
+        finishSuspended(svc);
         mode = m;
         startPolling(svc);
-        long now = SystemClock.elapsedRealtime();
         if (m == FINDER && prev != FINDER) {
+            // 从视频点进文章又退回来：还是同一趟
+            if (prev == ARTICLE && articleFromFinder) return;
             purposeful = rules(svc).passPurposeful && purposefulFrom(lastScreen);
             fromChat = fromChat(lastScreen);
             sessionStart = now;
@@ -215,19 +317,95 @@ public final class WechatVideoWatch {
             lastIndex = -1;
             lastAskAt = now;
             titleSeenAt = 0;
-            lastTitle = readTitle(svc);
+            // 这一刻读到的可能还是上一屏的字，稍后再记标题，不然马上会被当成换了视频
+            resetTitle(svc);
             bumpDay(svc, "total");
             // 朋友发来的、搜出来的：第一个直接放行；随便划进来的：先问来意
-            if (!purposeful) ask(svc, true);
+            if (!purposeful && !inComments(svc)) ask(svc, true);
         } else if (m == ARTICLE) {
+            if (prev != ARTICLE) articleFromFinder = prev == FINDER;
             if (prev != ARTICLE && prev != FINDER) sessionStart = now;
+            // 在文章底下写评论、刚收起键盘，不算又打开一篇
+            if (prev == ARTICLE && (inComments(svc) || (commentSeenAt > 0 && now - commentSeenAt < COMMENT_JUST_MS))) return;
             bumpDay(svc, "total");
             ask(svc, false);
         }
     }
 
+    /** 忘掉上一个标题，稍后重新记（卡片刚收、刚进来时界面还没稳）。 */
+    private static void resetTitle(final AccessibilityService svc) {
+        lastTitle = null;
+        pendingTitle = null;
+        main().postDelayed(() -> checkTitle(svc), TITLE_CHECK_DELAY_MS);
+    }
+
+    /** 正在看评论或写评论。 */
+    private static boolean inComments(AccessibilityService svc) {
+        long now = SystemClock.elapsedRealtime();
+        if (commentCheckedAt > 0 && now - commentCheckedAt < COMMENT_CACHE_MS) return commentNow;
+        boolean was = commentNow;
+        commentNow = readComments(svc);
+        commentCheckedAt = now;
+        if (commentNow) {
+            commentSeenAt = now;
+            if (!was) noteDiag(svc, Strings.oneVideoDiagComments());
+        }
+        return commentNow;
+    }
+
+    private static boolean readComments(AccessibilityService svc) {
+        try {
+            android.util.DisplayMetrics dm = svc.getResources().getDisplayMetrics();
+            android.graphics.Rect r = new android.graphics.Rect();
+            AccessibilityNodeInfo root = svc.getRootInActiveWindow();
+            for (AccessibilityWindowInfo w : svc.getWindows()) {
+                if (w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+                    w.getBoundsInScreen(r);
+                    if (VideoScreen.keyboardOpen(r.height(), dm.heightPixels)) return true;
+                }
+            }
+            if (root == null || root.getPackageName() == null || !WECHAT.equals(root.getPackageName().toString())) return false;
+            java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+            q.add(root);
+            int seen = 0;
+            while (!q.isEmpty() && seen++ < MAX_COMMENT_NODES) {
+                AccessibilityNodeInfo n = q.poll();
+                if (n.isVisibleToUser()) {
+                    if (n.isEditable() && n.isFocused()) return true;
+                    n.getBoundsInScreen(r);
+                    if (VideoScreen.commentHead(n.getText(), r.left, r.top, r.right, dm.widthPixels, dm.heightPixels)
+                            || VideoScreen.commentHead(n.getContentDescription(), r.left, r.top, r.right, dm.widthPixels, dm.heightPixels)) {
+                        return true;
+                    }
+                }
+                for (int i = 0; i < n.getChildCount(); i++) {
+                    AccessibilityNodeInfo ch = n.getChild(i);
+                    if (ch != null) q.add(ch);
+                }
+            }
+        } catch (Exception e) {
+            android.util.Log.w(TAG, "read comments failed", e);
+        }
+        return false;
+    }
+
+    /** 划的是屏幕里的一小块（评论列表这类），不是整屏的视频。 */
+    private static boolean partial(AccessibilityService svc, AccessibilityEvent e) {
+        try {
+            AccessibilityNodeInfo n = e.getSource();
+            if (n == null) return false;
+            android.graphics.Rect r = new android.graphics.Rect();
+            n.getBoundsInScreen(r);
+            return r.height() > 0 && r.height() < svc.getResources().getDisplayMetrics().heightPixels * 0.7;
+        } catch (Exception ex) {
+            android.util.Log.w(TAG, "read scroll source failed", ex);
+            return false;
+        }
+    }
+
     /** 视频号里划到（或自动播到）下一个视频。 */
     private static void nextVideo(AccessibilityService svc) {
+        if (inComments(svc)) return;
         long now = SystemClock.elapsedRealtime();
         long dwell = now - videoStartAt;
         if (dwell < rules(svc).fastS * 1000L) fastStreak++; else fastStreak = 0;
@@ -273,8 +451,9 @@ public final class WechatVideoWatch {
     }
 
     private static void leave(Context c) {
+        finishSuspended(c);
         if (mode == NONE && card == null) return;
-        if (mode != NONE) endSession(c);
+        if (mode != NONE) endSession(c, SystemClock.elapsedRealtime(), mode == FINDER);
         mode = NONE;
         lastIndex = -1;
         stopPolling();
@@ -282,18 +461,18 @@ public final class WechatVideoWatch {
     }
 
     /** 一趟结束：记最长一趟，写一行使用记录。 */
-    private static void endSession(Context c) {
+    private static void endSession(Context c, long endAt, boolean finder) {
         if (sessionStart <= 0) return;
-        long ms = SystemClock.elapsedRealtime() - sessionStart;
+        long ms = endAt - sessionStart;
         int min = (int) (ms / 60_000);
         String day = Rollover.logicalToday(c);
         SharedPreferences p = prefs(c);
         if (min > p.getInt(day + "_longest", -1)) {
             String at = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
-                    .format(new java.util.Date(System.currentTimeMillis() - ms));
+                    .format(new java.util.Date(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - sessionStart)));
             p.edit().putInt(day + "_longest", min).putString(day + "_longestAt", at).apply();
         }
-        if (mode == FINDER) {
+        if (finder) {
             try {
                 TimerState.logEvent(c, Strings.oneVideoLogSession(min, videoCount, sessionImportant, sessionJustLook));
             } catch (Exception e) { android.util.Log.w(TAG, "log session failed", e); }
@@ -308,13 +487,13 @@ public final class WechatVideoWatch {
             @Override public void run() {
                 if (!polling) return;
                 if (mode == NONE || !enabled(svc)) { leave(svc); return; }
-                String fg = null;
-                try {
+                String fg = topApp(svc);
+                if (fg == null) try {
                     AccessibilityNodeInfo root = svc.getRootInActiveWindow();
                     if (root != null && root.getPackageName() != null) fg = root.getPackageName().toString();
                 } catch (Exception e) { android.util.Log.w(TAG, "poll root failed", e); }
-                if (fg != null && !WECHAT.equals(fg) && !ignorable(svc, fg)) { leave(svc); return; }
-                if (mode == FINDER && card == null) {
+                if (fg != null && !WECHAT.equals(fg) && !ignorable(svc, fg)) { away(svc); return; }
+                if (card == null && !inComments(svc) && mode == FINDER) {
                     long now = SystemClock.elapsedRealtime();
                     checkTitle(svc);
                     // 兜底：读不到标题（界面改版等）时，按「多少秒没问过再问」
@@ -334,14 +513,23 @@ public final class WechatVideoWatch {
 
     /** 看当前视频标题变没变；变了就算换了一个视频。 */
     private static void checkTitle(AccessibilityService svc) {
-        if (mode != FINDER || card != null) return;
+        if (mode != FINDER || card != null || inComments(svc)) return;
         String h = readTitle(svc);
         if (h == null) return;
         if (lastTitle == null) {
             lastTitle = h;
-        } else if (!h.equals(lastTitle)) {
+        } else if (h.equals(lastTitle)) {
+            pendingTitle = null;
+        } else if (h.equals(pendingTitle)) {
+            // 划一下会来一串事件：隔够时间才算第二眼
+            if (SystemClock.elapsedRealtime() - pendingAt < TITLE_CHECK_DELAY_MS - 50) return;
             lastTitle = h;
+            pendingTitle = null;
             nextVideo(svc);
+        } else {
+            pendingTitle = h;
+            pendingAt = SystemClock.elapsedRealtime();
+            main().postDelayed(() -> checkTitle(svc), TITLE_CHECK_DELAY_MS);
         }
     }
 
@@ -412,8 +600,7 @@ public final class WechatVideoWatch {
         lastAskAt = now;
         videoStartAt = now; // 停留时间从收卡算起，不把读卡的时间算进「看了多久」
         hideCard(svc);
-        String h = readTitle(svc);
-        if (h != null) lastTitle = h;
+        resetTitle(svc);
     }
 
     private static void ask(final AccessibilityService svc, boolean entry) {
@@ -606,7 +793,7 @@ public final class WechatVideoWatch {
 
     private static void noteDiag(Context c, String cls) {
         if (cls == null || cls.isEmpty()) return;
-        String short_ = cls.substring(cls.lastIndexOf('.') + 1);
+        String short_ = cls.startsWith("← ") ? cls : cls.substring(cls.lastIndexOf('.') + 1);
         String old = prefs(c).getString("diag", "");
         if (old.startsWith(short_ + "\n") || old.equals(short_)) return;
         String joined = old.isEmpty() ? short_ : short_ + "\n" + old;
