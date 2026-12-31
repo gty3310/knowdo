@@ -1157,6 +1157,7 @@ public final class Strings {
     public static String oneVideoLogReason(String r) { return s("视频号继续看：" + r, "Channels, kept watching: " + r); }
     public static String oneVideoToday(int total, int imp, int look, int longest, String at) { return s("今天 " + total + " 个：重要 " + imp + "，只是想看看 " + look + (longest > 0 ? "；最长一趟 " + longest + " 分钟（" + at + " 开始）" : ""), "Today " + total + ": matters " + imp + ", just looking " + look + (longest > 0 ? "; longest run " + longest + " min (from " + at + ")" : "")); }
     public static String oneVideoDiag(int asked, String classes) { return s("累计问过 " + asked + " 次。最近见到的微信窗口（核对用，新的在上）：\n" + classes, "Asked " + asked + " times so far. Recent WeChat windows (for checking, newest first):\n" + classes); }
+    public static String oneVideoDiagComments() { return s("认出评论区，不弹", "comments open, not asking"); }
     public static String oneVideoRulesLabel() { return s("现在生效：", "In effect: "); }
     public static String oneVideoRulesSummary(boolean pass, int reask, int look, int fastN, int fastS, int wait, int heavy, boolean timer, int breath) {
         return s((pass ? "朋友发来/搜出来的第一个放行" : "每个都问") + " · 每换一个视频问一次，认不出标题时 " + reask + " 秒没问再问 · 中档：连续 " + look + " 次只是想看看或连着 " + fastN + " 个不到 " + fastS + " 秒，等 " + wait + " 秒 · 重档：满 " + heavy + " 分钟" + (timer ? "或计时中" : "") + "，呼吸 " + breath + " 秒",
