@@ -35,6 +35,8 @@ final class SettingsCatalog {
             {"screenguard", "hard_grace_quota", INT},
             {"screenguard", "semantic_enabled", BOOL},
             {"screenguard", "app_lists_enabled", BOOL},
+            // 守卫白名单：一个软件一个键
+            {"screenguard", "wl_*", BOOL},
             {"screen_off_policy", "sound_allowed", BOOL},
             {"screen_off_policy", "vibrate_allowed", BOOL},
             {"idle_guard", "enabled", BOOL},

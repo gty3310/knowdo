@@ -102,6 +102,20 @@ public final class Strings {
     public static String grpDisplay() { return s("显示", "Display"); }
     public static String grpGuards() { return s("守卫", "Guards"); }
     public static String grpGeneral() { return s("通用", "General"); }
+    public static String guardWhitelist() { return s("守卫白名单", "Guard whitelist"); }
+    public static String guardWhitelistSub() {
+        return s("勾上的软件，屏幕守卫和专注守卫都不看也不拦",
+                "Neither the screen guard nor the focus guard watches or blocks ticked apps");
+    }
+    public static String guardWhitelistCount(int n) { return s(n + " 个", String.valueOf(n)); }
+    public static String guardWhitelistSearch() { return s("搜软件名", "Search apps"); }
+    public static String guardWhitelistLocked() {
+        return s("锁定中，现在只能移除，不能添加", "A lock is on: you can remove apps but not add them");
+    }
+    public static String guardWhitelistMissing(String pkg) {
+        return s(pkg + "（这台手机没装）", pkg + " (not installed on this phone)");
+    }
+    public static String guardWhitelistLoading() { return s("正在读软件列表", "Loading apps"); }
     public static String rowAccount() { return s("账号（登录 / 注册 / 退出）", "Account (sign in / up / out)"); }
     public static String rowSyncNow() { return s("立即同步", "Sync now"); }
     public static String rowSyncNowSub() {

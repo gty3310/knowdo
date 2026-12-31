@@ -196,6 +196,7 @@ public final class FocusGuard {
 
     private static boolean isExempt(Context c, String fg, TaskItem task) {
         if (fg.equals(c.getPackageName())) return true;
+        if (GuardWhitelist.has(c, fg)) return true; // 守卫白名单
         if (fg.equals("com.android.systemui") || fg.equals("android")) return true;
         String launcher = AppLister.launcherPackage(c);
         if (launcher != null && fg.equals(launcher)) return true;

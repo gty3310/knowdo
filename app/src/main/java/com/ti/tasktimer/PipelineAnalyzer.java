@@ -6,7 +6,7 @@ import android.provider.Settings;
 
 /**
  * 屏幕内容分析管线（组合入口），v1.21.0 起按「先便宜后贵」排序：
- * 0) 豁免口径与专注守卫一致（知行自己、桌面、Muse、任务主软件、白名单内应用）→ 不表态；
+ * 0) 豁免口径与专注守卫一致（知行自己、桌面、Muse、任务主软件、任务允许名单、守卫白名单）→ 不表态；
  * 1) 无障碍节点文字预筛（零成本，只有无障碍通道有）：只记「与任务强相关」的
  *    放行标记，NudeNet 之后才生效（见下）。v1.94.0 起关键词不再直接定罪；
  * 2) NudeNet 看图：nsfw 只有它看得见。凡前面没给出结论的帧必须过它，
@@ -123,6 +123,7 @@ public class PipelineAnalyzer implements ContentAnalyzer {
 
     private boolean isExempt(Context c, String fg, TaskItem task) {
         if (fg.equals(c.getPackageName())) return true;
+        if (GuardWhitelist.has(c, fg)) return true;
         if (fg.equals("com.android.systemui") || fg.equals("android")) return true;
         String launcher = AppLister.launcherPackage(c);
         if (launcher != null && fg.equals(launcher)) return true;
