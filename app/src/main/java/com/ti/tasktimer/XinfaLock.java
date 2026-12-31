@@ -249,6 +249,11 @@ final class XinfaLock {
         return false;
     }
 
+    /** 现在有没有任何一把锁（盖住或锁定）还在。 */
+    static synchronized boolean anyActive(Context c) {
+        return !live(c, chain(c)).isEmpty();
+    }
+
     // ---------------- 盖屏（主线程） ----------------
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
