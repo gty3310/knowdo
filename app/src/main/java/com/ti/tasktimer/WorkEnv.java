@@ -153,7 +153,8 @@ final class WorkEnv {
         String[] out = new String[names.size()];
         for (int i = 0; i < out.length; i++) {
             Set<String> apps = envs.get(names.get(i));
-            out[i] = apps == null ? names.get(i)
+            out[i] = ForceMode.TAG.equals(names.get(i)) ? Strings.forceOption()
+                    : apps == null ? names.get(i)
                     : names.get(i) + Strings.workEnvAppCount(apps.size());
         }
         return out;

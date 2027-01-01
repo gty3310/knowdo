@@ -90,6 +90,7 @@ public class WorkEnvActivity extends Activity {
         Map<String, Set<String>> envs = WorkEnv.all(this);
         Set<String> names = new LinkedHashSet<>(envs.keySet());
         names.addAll(new TaskStore(this).allScenarios());
+        names.remove(ForceMode.TAG);
         for (final String name : names) {
             Set<String> apps = envs.get(name);
             TextView row = text(name + (apps == null ? "" : Strings.workEnvAppCount(apps.size())) + "  ›",
@@ -105,6 +106,10 @@ public class WorkEnvActivity extends Activity {
         add.setPadding(0, dp(12), 0, dp(12));
         add.setOnClickListener(v -> newEnv());
         list.addView(add);
+        TextView exit = text(Strings.forceExitRow(ForceExit.label(this)) + "  ›", 17, Ui.text(this));
+        exit.setPadding(0, dp(24), 0, dp(12));
+        exit.setOnClickListener(v -> ForceExitPicker.show(this, this::render));
+        list.addView(exit);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
         body.addView(scroll, fill());

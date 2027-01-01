@@ -60,6 +60,7 @@ public class NewAppActivity extends Activity {
                 () -> apply(GuardWhitelist.add(this, app))));
         Set<String> envs = new LinkedHashSet<>(WorkEnv.all(this).keySet());
         envs.addAll(new TaskStore(this).allScenarios());
+        envs.remove(ForceMode.TAG);
         for (final String env : envs) {
             box.addView(choice(env, Ui.text(this), () -> {
                 // 归进环境＝不再按默认当必要工具

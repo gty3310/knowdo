@@ -41,6 +41,13 @@ final class LockPass {
                 AppClass.ALLOW.equals(AppClass.of(c, pkg)));
     }
 
+    /** 强制模式的放行：环境里的软件、always、桌面、系统电话与时钟。 */
+    static boolean passesForced(Context c, String pkg, Set<String> apps, Set<String> always) {
+        if (KnowDoApp.ownActivityVisible()) return true;
+        refresh(c);
+        return LockRules.passesForced(pkg, c.getPackageName(), homes, apps, always);
+    }
+
     /** 有闹钟声音在响：锁屏像来电一样让开（第三方闹钟没进白名单也能按掉）。 */
     static boolean alarmRinging(Context c) {
         try {

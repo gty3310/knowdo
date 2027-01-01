@@ -4091,6 +4091,7 @@ public class MainActivity extends Activity {
 
     private void dialogScenarios(final TaskItem t) {
         LinkedHashSet<String> knownSet = new LinkedHashSet<>();
+        knownSet.add(ForceMode.TAG);
         knownSet.add("有网");
         knownSet.add("无网");
         knownSet.add("跟 AI 聊天");
@@ -4110,9 +4111,15 @@ public class MainActivity extends Activity {
                         })
                 .setPositiveButton("保存", (d, w) -> {
                     TaskItem cur = freshCopyOf(t);
+                    boolean wasForced = ForceMode.forced(cur.scenarios);
                     cur.scenarios = new ArrayList<>(WorkEnv.checkedScenarios(this,
                             cur.scenarios, new ArrayList<>(sel)));
                     cur.touch(); store.save(); adapter.notifyDataSetChanged();
+                    if (!wasForced && ForceMode.forced(cur.scenarios)) {
+                        // 选完怎么解锁再锁（任务正在计时的话）
+                        final TaskItem forced = cur;
+                        ForceExitPicker.show(this, () -> ForceMode.applyIfRunning(this, forced));
+                    }
                 })
                 .setNeutralButton("＋新增环境", (d, w) -> {
                     final EditText input = new EditText(this);

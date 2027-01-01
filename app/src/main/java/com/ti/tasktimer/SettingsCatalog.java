@@ -40,6 +40,11 @@ final class SettingsCatalog {
             // 工作环境：一个软件一个键，每个环境一句说明
             {"screenguard", "envapp_*", BOOL},
             {"screenguard", "envuse_*", TEXT},
+            // 强制模式怎么解锁，和各自的数
+            {"screenguard", "force_exit", TEXT},
+            {"screenguard", "force_steps", INT},
+            {"screenguard", "force_chars", INT},
+            {"screenguard", "force_wait_min", INT},
             {"screen_off_policy", "sound_allowed", BOOL},
             {"screen_off_policy", "vibrate_allowed", BOOL},
             {"idle_guard", "enabled", BOOL},

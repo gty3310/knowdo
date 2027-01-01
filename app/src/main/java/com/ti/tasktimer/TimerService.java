@@ -347,6 +347,7 @@ public class TimerService extends Service {
                     SessionLog.open(this, sid0, st0.title);
                     OpenWatch.onTaskStarted(this, st0);
                     GuardGate.onTaskStarted(this, st0, "不定型开始");
+                    ForceMode.onStarted(this, st0, Math.max(1, st0.durationMinutes) * 60L);
                     TimerState.logEvent(this, "开始计时（不定型）：" + st0.title);
                     com.ti.tasktimer.engine.Engine.taskEvent(this, com.ti.tasktimer.engine.EngineEvents.TASK_START, sid0, "open");
                     SbTimerSync.onLocalTimerChanged(this);
@@ -501,6 +502,7 @@ public class TimerService extends Service {
             KnowDoAccessibilityService.onTimerStarted(this);
             SessionLog.open(this, sid, intent.getStringExtra(EXTRA_TASK_TITLE));
             GuardGate.onTaskStarted(this, st, "开始");
+            ForceMode.onStarted(this, st, deducted ? deductRemain : total);
             if (deducted) {
                 TimerState.logEvent(this, "继续计时（今日已用抵扣）：" + TimerState.taskTitle(this)
                         + "（总 " + total + " 秒，剩余 " + deductRemain + " 秒）");

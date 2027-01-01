@@ -26,6 +26,15 @@ final class LockRules {
         return BedtimeRules.allowed(pkg, wechatCls);
     }
 
+    /** 任务强制模式下哪个前台不盖：不认微信聊天和放行分类，只认这个任务环境里的软件。 */
+    static boolean passesForced(String pkg, String self, Set<String> homes, Set<String> apps,
+                                Set<String> always) {
+        if (pkg == null) return false;
+        return pkg.equals(self) || apps.contains(pkg) || always.contains(pkg)
+                || (homes != null && homes.contains(pkg))
+                || BedtimeRules.isPhonePkg(pkg) || BedtimeRules.isClockPkg(pkg);
+    }
+
     /**
      * 哪些包算桌面：有默认桌面就只认它；没选默认（系统回的是选择器 "android"）才认全部候选。
      * 系统设置也登记了一个兜底桌面（FallbackHome），不能算，不然锁屏时能进设置把知行关掉。

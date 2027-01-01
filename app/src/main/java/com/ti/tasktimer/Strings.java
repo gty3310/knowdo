@@ -125,6 +125,42 @@ public final class Strings {
                 "One line: what it is for, what to watch for (optional)");
     }
     public static String workEnvNew() { return s("＋ 新建环境", "+ New environment"); }
+    public static String forceOption() { return s("强制模式（计时中只能开环境里的软件）", "Forced mode (only this environment's apps while timing)"); }
+    public static String forceTitle(String name, String until) { return s("强制模式「" + name + "」到 " + until, "Forced mode \"" + name + "\" until " + until); }
+    public static String forceStillWorks(boolean noExit) { return noExit ? s("这个环境里的软件、电话、短信、闹钟和桌面照常能用。到点才解开", "This environment's apps, calls, texts, alarms and the home screen still work. It lifts only when time is up") : s("这个环境里的软件、电话、短信、闹钟和桌面照常能用", "This environment's apps, calls, texts, alarms and the home screen still work"); }
+    public static String forceNoApps() { return s("强制模式没开：这个任务的环境里还没有软件", "Forced mode is off: no apps in this task's environment"); }
+    public static String forceNoService() { return s("无障碍服务没连上，连上后才会锁", "The accessibility service is not connected; the lock starts once it is"); }
+    public static String forceRefused() { return s("强制模式没开：刚锁满 12 小时，要过一小时才能再锁", "Forced mode is off: locked for 12 hours, wait an hour"); }
+    public static String forceExitButton() { return s("解锁一会", "Unlock for a while"); }
+    public static String forceNotConfirmed() { return s("强制模式没开：确认页没打开", "Forced mode is off: the confirm page did not open"); }
+    public static String forceConfirmTitle(String name, String until) { return s("「" + name + "」到 " + until + " 之前不能解锁", "\"" + name + "\" cannot be unlocked before " + until); }
+    public static String forceConfirmBody() { return s("只能开这个环境里的软件；电话、短信、闹钟和紧急呼叫照常。结束、修改或删掉任务都解不开", "Only this environment's apps open; calls, texts, alarms and emergency calls still work. Ending, editing or deleting the task will not lift it"); }
+    public static String forceConfirmYes() { return s("开始强制", "Start"); }
+    public static String forceConfirmNo() { return s("这次不锁", "Not this time"); }
+    public static String forceExitTitle(String name) { return s("从强制模式「" + (name == null ? "" : name) + "」出去一会", "Step out of forced mode \"" + (name == null ? "" : name) + "\""); }
+    public static String forceExitName(String method, int n) {
+        if (ForceExit.TYPE.equals(method)) return s("打够 " + n + " 个随机字符", "Type " + n + " random characters");
+        if (ForceExit.WAIT.equals(method)) return s("等 " + n + " 分钟", "Wait " + n + " min");
+        if (ForceExit.NONE.equals(method)) return s("不能解锁", "No unlocking");
+        return s("走或跑 " + n + " 步", "Walk or run " + n + " steps");
+    }
+    public static String forceExitRowTitle() { return s("强制模式怎么解锁（长按改数字）", "How to unlock forced mode (long press to change the number)"); }
+    public static String forceExitRow(String label) { return s("强制模式怎么解锁：" + label, "Unlocking forced mode: " + label); }
+    public static String forceExitNumberTitle(String method) {
+        if (ForceExit.TYPE.equals(method)) return s("打多少个字符", "How many characters");
+        if (ForceExit.WAIT.equals(method)) return s("等几分钟", "How many minutes");
+        return s("走或跑多少步", "How many steps");
+    }
+    public static String forceExitWaitHint(int min) { return s("等够 " + min + " 分钟再说用几分钟。可以离开这页，时间照走", "Wait " + min + " min, then say how long you need. The time runs even if you leave this page"); }
+    public static String forceExitTypeHint(int n) { return s("照着打这 " + n + " 个字符（空格不用打）", "Type these " + n + " characters (spaces not needed)"); }
+    public static String forceExitTypeWrong() { return s("有地方没打对", "Something does not match"); }
+    public static String forceExitWalkHint(int steps) { return s("往前走或跑 " + steps + " 步。带着手机，这页开着别锁屏", "Walk or run " + steps + " steps. Carry the phone and keep this page open"); }
+    public static String forceExitSteps(int done, int need) { return s(done + " / " + need + " 步", done + " / " + need + " steps"); }
+    public static String forceExitNoSteps() { return s("这台手机用不了计步（没有传感器或权限没开），这次按等 5 分钟", "Step counting is not available here, so wait 5 minutes this time"); }
+    public static String forceExitDone() { return s("打完了", "Done"); }
+    public static String forceExitHowLong() { return s("要用几分钟？到点自动锁回", "How many minutes? It locks again after that"); }
+    public static String forceExitUnlock() { return s("解锁", "Unlock"); }
+    public static String forceExitUnlocked(int min) { return s("解锁 " + min + " 分钟", "Unlocked for " + min + " min"); }
     public static String workEnvNameHint() { return s("如：跟 AI 聊天、写代码", "e.g. AI chat, coding"); }
     public static String workEnvAppCount(int n) { return s("（" + n + " 个软件）", " (" + n + " apps)"); }
     public static String workEnvLocked() {
