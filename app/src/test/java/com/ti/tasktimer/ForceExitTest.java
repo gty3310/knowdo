@@ -52,6 +52,15 @@ public class ForceExitTest {
     }
 
     @Test
+    public void aRemoteStartIsHandledOncePerRun() {
+        assertFalse(ForceMode.handled("a", "", 0, 100, false));    // 还没处理过
+        assertTrue(ForceMode.handled("a", "a", 200, 100, false));  // 对账回声
+        assertTrue(ForceMode.handled("a", "a", 200, 300, true));   // 暂停很久后继续，不再锁
+        assertFalse(ForceMode.handled("a", "a", 200, 300, false)); // 上一轮过期了的新开始
+        assertFalse(ForceMode.handled("b", "a", 200, 100, true));  // 换了任务
+    }
+
+    @Test
     public void onlyCallScreensOfChatAppsAreCallScreens() {
         assertTrue(LockRules.isCallScreen("com.tencent.mm", "com.tencent.mm.plugin.voip.ui.VideoActivity"));
         assertTrue(LockRules.isCallScreen("com.tencent.mm", "com.tencent.mm.plugin.multitalk.ui.MultiTalkMainUI"));

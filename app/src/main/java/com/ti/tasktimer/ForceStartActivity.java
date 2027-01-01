@@ -1,15 +1,32 @@
 package com.ti.tasktimer;
 
 import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /** 「不能解锁」开锁前的那一次确认：看着到几点，点了才锁。 */
 public class ForceStartActivity extends Activity {
     static final String EXTRA_TASK = "task";
     static final String EXTRA_END = "end";
+
+    static Intent intent(Context c, String taskId, long end) {
+        return new Intent(c, ForceStartActivity.class)
+                .putExtra(EXTRA_TASK, taskId)
+                .putExtra(EXTRA_END, end)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        recreate();
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -34,14 +51,22 @@ public class ForceStartActivity extends Activity {
         yes.setText(Strings.forceConfirmYes());
         yes.setAllCaps(false);
         yes.setOnClickListener(v -> {
-            ForceMode.lock(this, task, end);
+            // 确认之前任务已经结束（可能是在别的设备上结束的）就不锁了
+            boolean live = TimerState.isRunning(this) && task.id.equals(TimerState.taskId(this))
+                    || TimerState.isPaused(this) && task.id.equals(TimerState.pausedTaskId(this));
+            if (live) ForceMode.lock(this, task, end);
+            else Toast.makeText(getApplicationContext(), Strings.forceTaskEnded(), Toast.LENGTH_LONG).show();
+            AlertHelper.cancelForceConfirm(this);
             finish();
         });
         box.addView(yes);
         Button no = new Button(this);
         no.setText(Strings.forceConfirmNo());
         no.setAllCaps(false);
-        no.setOnClickListener(v -> finish());
+        no.setOnClickListener(v -> {
+            AlertHelper.cancelForceConfirm(this);
+            finish();
+        });
         box.addView(no);
         setContentView(box);
     }
