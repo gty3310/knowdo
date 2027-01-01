@@ -273,7 +273,7 @@ public final class WikiSheet {
                 }
                 col.addView(fieldLabel(s("内 容", "Body")));
                 bodyIn = fieldBox(cur.body, WikiLinks.T_QUESTION.equals(type)
-                        ? s("写下这个问题", "Write the question") : s("写下这条原则", "Write the principle"), 4);
+                        ? s("写下这个问题", "Write the question") : s("写下这条心法", "Write the rule"), 4);
                 col.addView(bodyIn);
                 WikiLinks.attach(act, bodyIn, null);
                 if (WikiLinks.T_QUESTION.equals(type)) {

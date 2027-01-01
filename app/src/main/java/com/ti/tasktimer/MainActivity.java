@@ -342,7 +342,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
         adapter.notifyDataSetChanged();
         // 从照片全屏查看页回来（issue #25）：知页照片区就地刷新（删除已在查看页生效）
-        if (zhiPage != null) zhiPage.onPhotosChanged();
+        if (zhiPage != null) { zhiPage.onPhotosChanged(); zhiPage.onReturn(); }
         StartReminder.reschedule(this, store);
         AlarmScheduler.rescheduleAll(this, store);
         handler.removeCallbacks(statusLoop);
@@ -1476,7 +1476,7 @@ public class MainActivity extends Activity {
         ZhiPage.TaskPrinciple tp = ZhiPage.mainPrincipleForTask(this, taskId);
         if (tp == null || tp.name == null || tp.name.isEmpty()) return null;
         StringBuilder sb = new StringBuilder();
-        sb.append(Strings.en() ? "Principle · " : "原则 · ").append(tp.name);
+        sb.append(Strings.en() ? "Rule · " : "心法 · ").append(tp.name);
         if (tp.line != null && !tp.line.isEmpty()) sb.append("：").append(tp.line);
         if (tp.total > 1) sb.append(Strings.en() ? " (+" + (tp.total - 1) + " more)"
                 : "（等 " + tp.total + " 条）");

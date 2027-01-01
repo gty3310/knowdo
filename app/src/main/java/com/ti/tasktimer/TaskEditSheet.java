@@ -578,8 +578,8 @@ public final class TaskEditSheet {
                 if (myLinks.isEmpty() && linkPeople.isEmpty() && linkPrinciples.isEmpty()) {
                     // 本地还没有知数据（没打开过知页同步）：明示出处，不假装能搜
                     TextView hint = new TextView(ctx);
-                    hint.setText(en ? "Open the Know tab once to sync people & principles first"
-                            : "先打开一次「知」页同步，这里才能搜到人和原则");
+                    hint.setText(en ? "Open the Know tab once to sync people & rules first"
+                            : "先打开一次「知」页同步，这里才能搜到人和心法");
                     hint.setTextSize(12);
                     hint.setTextColor(Ui.sub(ctx));
                     linkBox.addView(hint);
@@ -605,7 +605,7 @@ public final class TaskEditSheet {
                     lrow.setPadding(0, dp(ctx, 5), 0, dp(ctx, 5));
                     TextView lnm = new TextView(ctx);
                     lnm.setText((ZhiPage.T_PERSON.equals(ot)
-                            ? (en ? "Person · " : "人 · ") : (en ? "Principle · " : "原则 · ")) + dname);
+                            ? (en ? "Person · " : "人 · ") : (en ? "Rule · " : "心法 · ")) + dname);
                     lnm.setTextSize(13.5f);
                     lnm.setTextColor(Ui.text(ctx));
                     lnm.setMaxLines(1);
@@ -634,7 +634,7 @@ public final class TaskEditSheet {
                     renderLinksH[0].run();
                 });
                 addRowL.addView(addPerson);
-                TextView addPrinciple = chip(ctx, en ? "+ Link principle" : "＋ 关联原则",
+                TextView addPrinciple = chip(ctx, en ? "+ Link rule" : "＋ 关联心法",
                         ZhiPage.T_PRINCIPLE.equals(linkAdding[0]));
                 addPrinciple.setOnClickListener(v -> {
                     linkAdding[0] = ZhiPage.T_PRINCIPLE.equals(linkAdding[0]) ? null : ZhiPage.T_PRINCIPLE;
@@ -647,7 +647,7 @@ public final class TaskEditSheet {
                     final EditText lin = new EditText(ctx);
                     lin.setHint(ZhiPage.T_PERSON.equals(wantType)
                             ? (en ? "Type a name to find people" : "输入名字找已有的人")
-                            : (en ? "Type to find principles" : "打几个字找已有的原则"));
+                            : (en ? "Type to find rules" : "打几个字找已有的心法"));
                     lin.setTextSize(14);
                     lin.setSingleLine(true);
                     lin.setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8));

@@ -145,7 +145,7 @@ public class XinfaActivity extends Activity {
         addUsageRow();
         Button create = new Button(this);
         create.setText(Strings.xinfaNew());
-        create.setOnClickListener(v -> pickNew());
+        create.setOnClickListener(v -> pickNew(this, null));
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         np.bottomMargin = dp(12);
@@ -215,33 +215,43 @@ public class XinfaActivity extends Activity {
         card.addView(t);
     }
 
-    /** 新建心法：「空白」「跟 AI 说」「从模板开始」，不替用户选（11.14、B6）。 */
-    private void pickNew() {
+    /**
+     * 新建心法：「空白」「跟 AI 说」「从模板开始」，不替用户选（11.14、B6）。
+     * plain 不为空时（知页的 ＋）多一项排在最前：只写一句话、不会自己出手。
+     */
+    static void pickNew(final Activity a, final Runnable plain) {
         final java.util.List<com.ti.tasktimer.engine.block.SpecTemplates.Template> ts =
                 com.ti.tasktimer.engine.block.SpecTemplates.available(
                         com.ti.tasktimer.engine.block.BlockRegistry.standard());
-        java.util.List<String> items = new java.util.ArrayList<>();
+        final java.util.List<String> items = new java.util.ArrayList<>();
+        final java.util.List<Runnable> runs = new java.util.ArrayList<>();
+        if (plain != null) {
+            items.add(s("只写一句话", "Just write it down"));
+            runs.add(plain);
+        }
         items.add(Strings.xinfaNewBlank());
+        runs.add(() -> XinfaEditActivity.create(a));
         items.add(Strings.xinfaAsk());
-        if (!ts.isEmpty()) items.add(Strings.xinfaNewFromTemplate());
-        new android.app.AlertDialog.Builder(this)
+        runs.add(() -> XinfaAsk.start(a));
+        if (!ts.isEmpty()) {
+            items.add(Strings.xinfaNewFromTemplate());
+            runs.add(() -> pickTemplate(a, ts));
+        }
+        new android.app.AlertDialog.Builder(a)
                 .setTitle(Strings.xinfaNew())
-                .setItems(items.toArray(new String[0]), (d, i) -> {
-                    if (i == 0) XinfaEditActivity.create(this);
-                    else if (i == 1) XinfaAsk.start(this);
-                    else pickTemplate(ts);
-                })
+                .setItems(items.toArray(new String[0]), (d, i) -> runs.get(i).run())
                 .show();
     }
 
-    private void pickTemplate(final java.util.List<com.ti.tasktimer.engine.block.SpecTemplates.Template> ts) {
+    private static void pickTemplate(final Activity a,
+            final java.util.List<com.ti.tasktimer.engine.block.SpecTemplates.Template> ts) {
         String[] items = new String[ts.size()];
         for (int i = 0; i < ts.size(); i++) {
             items[i] = ts.get(i).name(Strings.en()) + "\n" + ts.get(i).desc(Strings.en());
         }
-        new android.app.AlertDialog.Builder(this)
+        new android.app.AlertDialog.Builder(a)
                 .setTitle(Strings.xinfaPickTemplate())
-                .setItems(items, (d, i) -> XinfaEditActivity.fromTemplate(this, ts.get(i).key))
+                .setItems(items, (d, i) -> XinfaEditActivity.fromTemplate(a, ts.get(i).key))
                 .show();
     }
 
