@@ -142,6 +142,7 @@ public class XinfaActivity extends Activity {
         note.setPadding(0, dp(6), 0, dp(12));
         col.addView(note);
         addStrictRow();
+        addUsageRow();
         Button create = new Button(this);
         create.setText(Strings.xinfaNew());
         create.setOnClickListener(v -> pickNew());
@@ -168,6 +169,7 @@ public class XinfaActivity extends Activity {
             TextView whole = tv(Strings.xinfaLegacyNote(), 12, Ui.sub(this));
             whole.setPadding(0, 0, 0, dp(8));
             card.addView(whole);
+            addUsageLine(card, it.id);
 
             LinearLayout btnRow = new LinearLayout(this);
             btnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -188,6 +190,29 @@ public class XinfaActivity extends Activity {
         for (XinfaDrafts.Draft d : XinfaDrafts.unsaved(this)) addUnsavedCard(d);
         int deleted = XinfaBlocks.recentlyDeleted(this).size();
         if (deleted > 0) col.addView(smallButton(Strings.xinfaRecentlyDeleted(deleted), v -> showDeleted()));
+    }
+
+    /** 「显示每条心法花了多少」开关：默认关，跟账号走。 */
+    private void addUsageRow() {
+        Switch sw = new Switch(this);
+        sw.setText(Strings.xinfaUsageSwitch());
+        sw.setTextSize(15);
+        sw.setTextColor(Ui.text(this));
+        sw.setChecked(XinfaUsage.shown(this));
+        sw.setPadding(0, 0, 0, dp(12));
+        sw.setOnCheckedChangeListener((v, checked) -> {
+            XinfaUsage.setShown(this, checked);
+            showList();
+        });
+        col.addView(sw);
+    }
+
+    private void addUsageLine(LinearLayout card, String xinfaId) {
+        if (!XinfaUsage.shown(this)) return;
+        XinfaUsage.Sum s = XinfaUsage.total(this, xinfaId);
+        TextView t = tv(Strings.xinfaUsageLine(s.usd, s.web), 13, Ui.sub(this));
+        t.setPadding(0, 0, 0, dp(6));
+        card.addView(t);
     }
 
     /** 新建心法：「空白」「跟 AI 说」「从模板开始」，不替用户选（11.14、B6）。 */
@@ -306,6 +331,7 @@ public class XinfaActivity extends Activity {
             card.addView(tv(pub.optBoolean("hidden") ? Strings.marketHidden()
                     : Strings.marketPublished(pub.optInt("takes")), 12, Ui.accent(this)));
         }
+        addUsageLine(card, id);
         addBlockControls(card, sp);
 
         LinearLayout btnRow = new LinearLayout(this);

@@ -60,6 +60,10 @@ public final class AppBlock {
             TimerState.logEvent(c, "免监测任务计时中，拦下一次盖屏（来源未在源头拦住）");
             return;
         }
+        if (GuardWhitelist.has(c, pkg)) {
+            TimerState.logEvent(c, "盖屏：「" + AppLister.labelOf(c, pkg) + "」在守卫白名单里，不盖");
+            return;
+        }
         if (isBlockExempt(c, pkg)) {
             // 申诉放行过的软件（issue #28，用户 2026-12-21 定 B2）：本次计时
             // 内不再盖、也不再问询，留一行日志可查，不静默吞掉这次盖屏请求

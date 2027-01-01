@@ -1397,7 +1397,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
             @Override public void onDelta(String fullText) { }
             @Override public void onDone(String fullText) { finish.accept(fullText); }
             @Override public void onError(String friendlyMsg) { finish.accept(null); }
-        }, false);
+        }, false, xinfa);
     }
 
     /**
@@ -1688,6 +1688,8 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         String kind = d.id.substring("net.".length());
         String q = String.valueOf(d.value(step, d.params().get(0).name)).trim();
         XinfaWeb.lookup(app, kind, q, (text, why) -> {
+            // 搜索和读网页走 Exa、按次收费；天气是免费接口，不记
+            if (text != null && !"weather".equals(kind)) XinfaUsage.addWeb(app, xinfa);
             if (!done.compareAndSet(false, true)) return;
             if (text == null) {
                 failWait(xinfa, runId, sid, why);
@@ -1740,7 +1742,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 if (!done.compareAndSet(false, true)) return;
                 failWait(xinfa, runId, sid, "ai_offline");
             }
-        }, false);
+        }, false, xinfa);
         return Result.waitAnswer("ai", System.currentTimeMillis() + AI_MS + 60_000L);
     }
 
@@ -2498,7 +2500,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 if (!done.compareAndSet(false, true)) return;
                 offlineReview(xinfa, runId, sid);
             }
-        }, false);
+        }, false, xinfa);
         // 最晚：AI 等满 AI_MS，再走 30 秒退路，再留一分钟余量，免得退路刚到就过期
         return Result.waitAnswer("ai", System.currentTimeMillis() + AI_MS + OFFLINE_WAIT_MS + 60_000L);
     }

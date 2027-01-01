@@ -535,6 +535,12 @@
             android:name=".AppListActivity"
             android:exported="false" />
 
+        <!-- 守卫白名单：设置 → 守卫 里自己勾软件 -->
+        <activity
+            android:name=".GuardWhitelistActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- AI 对话页（v1.22.0）：带任务聊成型＋提案卡，或通用聊天；历史只存本机 -->
         <activity
             android:name=".ChatActivity"

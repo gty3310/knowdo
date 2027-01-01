@@ -475,7 +475,7 @@ public final class XinfaCardContent implements BigOverlay.Content {
                 aiFailed = true;
                 rebuild();
             }
-        }, false);
+        }, false, xinfa);
     }
 
     private void addBubble(Context c, ChatStore.Msg m) {
@@ -642,7 +642,7 @@ public final class XinfaCardContent implements BigOverlay.Content {
             @Override public void onDelta(String fullText) { }
             @Override public void onDone(String fullText) { h.post(() -> finishLine.accept(fullText)); }
             @Override public void onError(String friendlyMsg) { h.post(() -> finishLine.accept(null)); }
-        }, false);
+        }, false, xinfa);
     }
 
     // ---------------- 结束 ----------------

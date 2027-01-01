@@ -1,0 +1,57 @@
+[
+  {
+    "id": "bed_exit",
+    "zh": "打开到点睡觉到点锁住后：能点「回桌面」，电话能接，闹钟能响能关",
+    "en": "While bedtime locks: go home works, calls ring, alarms can be dismissed"
+  },
+  {
+    "id": "two_phones",
+    "zh": "两台手机都更新后，各勾一个不同的习惯，过一会儿两边都在",
+    "en": "After updating both phones, check a different habit on each; both stay"
+  },
+  {
+    "id": "settings_follow",
+    "zh": "改一个设置和任务软件名单，另一台手机上跟着变",
+    "en": "Change a setting and the task-app list; the other phone follows"
+  },
+  {
+    "id": "ask_ai",
+    "zh": "新建心法选「跟 AI 说」，说一句话，看回读再打开，到点会弹",
+    "en": "New rule, Tell AI, one sentence, turn it on, it fires"
+  },
+  {
+    "id": "replay",
+    "zh": "打开一条自己拼的心法前，能看到最近 7 天会出手几次",
+    "en": "Turning on a custom rule shows how often it would have fired"
+  },
+  {
+    "id": "lock_block",
+    "zh": "拼一条「锁定到」心法，锁住后有「回桌面」和「我要用一下」",
+    "en": "A lock-until rule shows go home and let me use it"
+  },
+  {
+    "id": "web",
+    "zh": "拼一条查天气的心法，弹卡里看到天气",
+    "en": "A weather rule shows the weather on a card"
+  },
+  {
+    "id": "search",
+    "zh": "拼一条「上网查资料」的心法，弹卡里看到标题和来源",
+    "en": "A web search rule shows titles and sources"
+  },
+  {
+    "id": "half_chat",
+    "zh": "拼一条「半屏聊天」，聊天只占下半屏，能打字",
+    "en": "Half-screen chat takes the lower half and accepts typing"
+  },
+  {
+    "id": "dnd",
+    "zh": "拼一条勿扰心法（先给勿扰权限），到点自动恢复，电话照常响",
+    "en": "A do-not-disturb rule restores on time and calls still ring"
+  },
+  {
+    "id": "notify",
+    "zh": "拼一条收到微信通知就弹卡的心法（先给读通知权限）",
+    "en": "A rule that pops a card on a notification, after granting access"
+  }
+]

@@ -102,6 +102,20 @@ public final class Strings {
     public static String grpDisplay() { return s("显示", "Display"); }
     public static String grpGuards() { return s("守卫", "Guards"); }
     public static String grpGeneral() { return s("通用", "General"); }
+    public static String guardWhitelist() { return s("守卫白名单", "Guard whitelist"); }
+    public static String guardWhitelistSub() {
+        return s("勾上的软件，屏幕守卫和专注守卫都不看也不拦",
+                "Neither the screen guard nor the focus guard watches or blocks ticked apps");
+    }
+    public static String guardWhitelistCount(int n) { return s(n + " 个", String.valueOf(n)); }
+    public static String guardWhitelistSearch() { return s("搜软件名", "Search apps"); }
+    public static String guardWhitelistLocked() {
+        return s("锁定中，现在只能移除，不能添加", "A lock is on: you can remove apps but not add them");
+    }
+    public static String guardWhitelistMissing(String pkg) {
+        return s(pkg + "（这台手机没装）", pkg + " (not installed on this phone)");
+    }
+    public static String guardWhitelistLoading() { return s("正在读软件列表", "Loading apps"); }
     public static String rowAccount() { return s("账号（登录 / 注册 / 退出）", "Account (sign in / up / out)"); }
     public static String rowSyncNow() { return s("立即同步", "Sync now"); }
     public static String rowSyncNowSub() {
@@ -942,6 +956,12 @@ public final class Strings {
     public static String xinfaRestoredOff() { return s("恢复了，现在关着", "Restored, switched off"); }
     public static String xinfaNewBlank() { return s("空白", "Blank"); }
     public static String xinfaNewFromTemplate() { return s("从模板开始", "Start from a template"); }
+    public static String xinfaUsageSwitch() { return s("显示每条心法花了多少", "Show what each rule costs"); }
+    public static String xinfaUsageLine(double usd, long web) {
+        String money = XinfaUsage.money(usd, en);
+        return s("AI 花费约 " + money, "AI spend: " + money)
+                + (web > 0 ? s("（不含 " + web + " 次网页查询）", " (excluding " + web + " web lookups)") : "");
+    }
     public static String xinfaAsk() { return s("跟 AI 说", "Tell AI"); }
     public static String xinfaAskHint() { return s("用一句话说你想要的心法，比如：每晚十点半提醒我放下手机", "Describe the rule in one sentence"); }
     public static String xinfaAskWriting() { return s("AI 在写，另一个 AI 复查…", "Writing and reviewing…"); }
@@ -1217,6 +1237,7 @@ public final class Strings {
     public static String oneVideoLogReason(String r) { return s("视频号继续看：" + r, "Channels, kept watching: " + r); }
     public static String oneVideoToday(int total, int imp, int look, int longest, String at) { return s("今天 " + total + " 个：重要 " + imp + "，只是想看看 " + look + (longest > 0 ? "；最长一趟 " + longest + " 分钟（" + at + " 开始）" : ""), "Today " + total + ": matters " + imp + ", just looking " + look + (longest > 0 ? "; longest run " + longest + " min (from " + at + ")" : "")); }
     public static String oneVideoDiag(int asked, String classes) { return s("累计问过 " + asked + " 次。最近见到的微信窗口（核对用，新的在上）：\n" + classes, "Asked " + asked + " times so far. Recent WeChat windows (for checking, newest first):\n" + classes); }
+    public static String oneVideoDiagComments() { return s("认出评论区，不弹", "comments open, not asking"); }
     public static String oneVideoRulesLabel() { return s("现在生效：", "In effect: "); }
     public static String oneVideoRulesSummary(boolean pass, int reask, int look, int fastN, int fastS, int wait, int heavy, boolean timer, int breath) {
         return s((pass ? "朋友发来/搜出来的第一个放行" : "每个都问") + " · 每换一个视频问一次，认不出标题时 " + reask + " 秒没问再问 · 中档：连续 " + look + " 次只是想看看或连着 " + fastN + " 个不到 " + fastS + " 秒，等 " + wait + " 秒 · 重档：满 " + heavy + " 分钟" + (timer ? "或计时中" : "") + "，呼吸 " + breath + " 秒",

@@ -1,0 +1,50 @@
+{
+  "groups": [
+    {
+      "cat_zh": "新增",
+      "cat_en": "Added",
+      "items": [
+        {
+          "zh": "心法积木：可以一块一块自己拼心法，也可以「跟 AI 说」一句话生成；打开前按最近 7 天试运行",
+          "en": "Rule blocks: build a rule piece by piece, or describe it to AI; dry-run over the last 7 days before turning it on"
+        },
+        {
+          "zh": "积木能管住软件、动任务、读通知和电量、定闹钟、调振动和勿扰、上网查资料和天气、半屏聊天",
+          "en": "Blocks can limit apps, act on tasks, read notifications and battery, set alarms, switch vibrate and do-not-disturb, search the web and weather, and chat in half a screen"
+        },
+        {
+          "zh": "心法跟着账号走，换手机、重装都不丢",
+          "en": "Rules follow your account across phones and reinstalls"
+        }
+      ]
+    },
+    {
+      "cat_zh": "修复",
+      "cat_en": "Fixed",
+      "items": [
+        {
+          "zh": "到点睡觉锁住时可以回桌面，电话和闹钟不会被盖住，第一次锁屏前先勾白名单",
+          "en": "Bedtime lock lets you go home, never covers calls or alarms, and asks for an allow list before the first lock"
+        },
+        {
+          "zh": "两台手机同时改不再整份互相盖掉",
+          "en": "Two phones editing at once no longer overwrite each other wholesale"
+        },
+        {
+          "zh": "设置和任务软件名单跟账号走",
+          "en": "Settings and the task-app list follow your account"
+        }
+      ]
+    }
+  ],
+  "why": {
+    "zh": "把心法从固定几条变成自己能拼的积木，并修掉锁屏出不来、多设备互相覆盖这两个大问题",
+    "en": "Turn fixed rules into blocks you can assemble, and fix being stuck on the lock screen and devices overwriting each other"
+  },
+  "try": {
+    "zh": "到「心法」页点「新建心法」，选「跟 AI 说」，说一句「每晚十点半提醒我放下手机」，看回读再打开",
+    "en": "Open Rules, tap New rule, choose Tell AI, say one sentence, check the readback and turn it on"
+  },
+  "readme_feature": "- **Rule blocks (v2.32.0)** — build your own rules from blocks or describe one to AI, dry-run it, and it follows your account.",
+  "update_note": "心法可以自己拼了；修了到点睡觉锁住出不来、两台手机互相覆盖。两台手机都要更新"
+}
