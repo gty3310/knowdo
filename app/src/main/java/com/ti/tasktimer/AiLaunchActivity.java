@@ -92,7 +92,7 @@ StringBuilder sb = new StringBuilder();
 sb.append("\n");
 sb.append("任务：").append(t.title).append('\n');
 if (t.scenarios!= null &&!t.scenarios.isEmpty()) {
-sb.append("情景：").append(String.join("、", t.scenarios)).append('\n');
+sb.append("工作环境：").append(String.join("、", t.scenarios)).append('\n');
 }
 if (t.isDaily()) sb.append("截止：每日重复\n");
 else if (t.isWeekly()) sb.append("截止：").append(t.weeklyLabel()).append("\n");

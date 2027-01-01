@@ -4100,27 +4100,30 @@ public class MainActivity extends Activity {
         boolean[] checked = new boolean[known.size()];
         for (int i = 0; i < known.size(); i++) checked[i] = sel.contains(known.get(i));
         new AlertDialog.Builder(this)
-                .setTitle("情景（可多选）")
-                .setMultiChoiceItems(known.toArray(new String[0]), checked,
+                .setTitle("工作环境（可多选）")
+                .setMultiChoiceItems(WorkEnv.labels(this, known), checked,
                         (d, which, isChecked) -> {
                             if (isChecked) sel.add(known.get(which));
                             else sel.remove(known.get(which));
                         })
                 .setPositiveButton("保存", (d, w) -> {
                     TaskItem cur = freshCopyOf(t);
-                    cur.scenarios = new ArrayList<>(sel);
+                    cur.scenarios = new ArrayList<>(WorkEnv.checkedScenarios(this,
+                            cur.scenarios, new ArrayList<>(sel)));
                     cur.touch(); store.save(); adapter.notifyDataSetChanged();
                 })
-                .setNeutralButton("＋新增情景", (d, w) -> {
+                .setNeutralButton("＋新增环境", (d, w) -> {
                     final EditText input = new EditText(this);
                     input.setHint("如：在书院、早上、跟 AI 聊天");
                     new AlertDialog.Builder(this)
-                            .setTitle("新增情景")
+                            .setTitle("新增环境")
                             .setView(input)
                             .setPositiveButton("添加", (d2, w2) -> {
                                 String s = input.getText().toString().trim();
                                 TaskItem cur = freshCopyOf(t);
-                                if (!s.isEmpty() && !cur.scenarios.contains(s)) {
+                                if (!s.isEmpty() && !cur.scenarios.contains(s)
+                                        && !WorkEnv.checkedScenarios(this, cur.scenarios,
+                                                java.util.Collections.singletonList(s)).isEmpty()) {
                                     cur.scenarios.add(s);
                                     cur.touch(); store.save(); adapter.notifyDataSetChanged();
                                 }
