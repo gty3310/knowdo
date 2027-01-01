@@ -1333,13 +1333,18 @@ public final class Strings {
     public static String a11yDeadLater() { return s("等会儿", "Later"); }
     // 测试面板（测试者模式）
     public static String testDot() { return s("测", "Test"); }
-    public static String testTitle(String ver) { return s("这一版要测的 " + ver, "To test in " + ver); }
+    public static String testTitle() { return s("测试清单", "Test list"); }
+    public static String testCurrent(String ver) { return s("这一版 " + ver, "This version " + ver); }
+    public static String testOlder() { return s("▸ 更早的版本", "▸ Earlier versions"); }
+    public static String testLoading() { return s("正在拉…", "Loading…"); }
+    public static String testLoadFailed() { return s("没拉到，再点一次试试", "Couldn't fetch, tap to retry"); }
     public static String testRefreshing() { return s("正在拉测试清单", "Fetching the test list"); }
     public static String testRefreshFailed() { return s("没拉到，先用上次的清单", "Couldn't fetch, using the last list"); }
     public static String testNotLoggedIn() { return s("没登录：结果只存在本机", "Not signed in: results stay on this phone"); }
     public static String testEmpty() { return s("这一版还没有测试清单", "No test list for this version yet"); }
     public static String testFastForward() { return s("快进", "Fast-forward"); }
     public static String testFastForwardDone() { return s("已快进：1 分钟后问几点睡，3 分钟后到点，15 分钟后解除", "Fast-forwarded: asks in 1 min, bedtime in 3 min, unlocks in 15 min"); }
+    public static String testSkip() { return s("跳过", "Skip"); }
     public static String testNoteHint() { return s("发生了什么", "What happened"); }
     public static String testNoteSend() { return s("交", "Send"); }
     // 松开约束的那道门（XinfaGate）

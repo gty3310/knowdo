@@ -432,7 +432,8 @@ def _supabase(c):
         need(status in (200, 201), f"Supabase 返回 {status}")
         return res
 
-    body = json.dumps(c.plans, ensure_ascii=False)
+    # 每条带上版本名：App 里翻以前版本的清单时用它显示「2.32.0」这样的名字
+    body = json.dumps([dict(p, ver=c.vn) for p in c.plans], ensure_ascii=False)
     q = "$knowdo_" + hashlib.md5(body.encode()).hexdigest()[:8] + "$"
     sql(f"INSERT INTO public.test_plans (version_code, items) VALUES ({c.vc}, {q}{body}{q}::jsonb) "
         "ON CONFLICT (version_code) DO UPDATE SET items = EXCLUDED.items, updated_at = now()")
