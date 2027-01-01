@@ -3,8 +3,6 @@ package com.ti.tasktimer;
 import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
@@ -16,7 +14,6 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 /** 守卫白名单页（设置 → 守卫）：勾上＝加进名单，取消勾选＝移除。规则见 {@link GuardWhitelist}。 */
@@ -42,16 +39,9 @@ public class GuardWhitelistActivity extends Activity {
         lockNote = text(Strings.guardWhitelistLocked(), 14, Ui.accent(this));
         root.addView(lockNote);
 
-        search = new EditText(this);
-        search.setSingleLine(true);
-        search.setHint(Strings.guardWhitelistSearch());
+        search = AppSearch.box(this, q -> filter());
         search.setTextColor(Ui.text(this));
         search.setHintTextColor(Ui.sub(this));
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
-            @Override public void afterTextChanged(Editable s) { filter(); }
-        });
         root.addView(search);
 
         list = new LinearLayout(this);
@@ -101,7 +91,7 @@ public class GuardWhitelistActivity extends Activity {
     private void addBox(final String pkg, String label, boolean ticked, boolean locked) {
         final CheckBox b = new CheckBox(this);
         b.setText(label);
-        b.setTag(label.toLowerCase(Locale.ROOT));
+        b.setTag(new String[]{label, pkg});
         b.setTextSize(17);
         b.setTextColor(Ui.text(this));
         b.setButtonTintList(ColorStateList.valueOf(Ui.text(this)));
@@ -128,9 +118,10 @@ public class GuardWhitelistActivity extends Activity {
     }
 
     private void filter() {
-        String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        String q = search.getText().toString();
         for (CheckBox b : boxes) {
-            b.setVisibility(q.isEmpty() || ((String) b.getTag()).contains(q) ? View.VISIBLE : View.GONE);
+            String[] t = (String[]) b.getTag();
+            b.setVisibility(AppSearch.matches(t[0], t[1], q) ? View.VISIBLE : View.GONE);
         }
     }
 
