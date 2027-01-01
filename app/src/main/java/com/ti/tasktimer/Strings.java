@@ -752,6 +752,72 @@ public final class Strings {
     public static String chatDemoDeleteAsk() { return s("删掉这段演示对话？删了不会再自己回来", "Delete this demo chat? It will not come back on its own"); }
 
     // ---------------- 心法（v2.5.0 demo） ----------------
+    // ---------------- 心法集市 ----------------
+    public static String marketTabMine() { return s("我的", "Mine"); }
+    public static String marketTab() { return s("集市", "Market"); }
+    public static String marketSearch() { return s("搜名字、内容、作者", "Search name, text, author"); }
+    public static String marketAllTags() { return s("全部", "All"); }
+    public static String marketSortTakes() { return s("最多人用", "Most used"); }
+    public static String marketSortNew() { return s("最新", "Newest"); }
+    public static String marketBy(String who) { return s("作者 " + who, "By " + who); }
+    public static String marketTakes(int n) { return s(n + " 人拿过", n + " took it"); }
+    public static String marketUpdated(String day) { return s("更新于 " + day, "Updated " + day); }
+    public static String marketNickTaken() { return s("这个昵称有人用了", "That nickname is taken"); }
+    public static String marketLocks() { return s("会锁手机", "Can lock the phone"); }
+    public static String marketEmpty() { return s("没有找到", "Nothing found"); }
+    public static String marketMore() { return s("加载更多", "Load more"); }
+    public static String marketLoading() { return s("加载中", "Loading"); }
+    public static String marketNeedLogin() { return s("登录账号后才能看集市", "Sign in to see the market"); }
+    public static String marketNotOpen() { return s("集市还没开", "The market is not open yet"); }
+    public static String marketOffline() { return s("连不上网", "Can't connect"); }
+    public static String marketFailed() { return s("没成功，稍后再试", "That didn't work, try again later"); }
+    public static String marketRetry() { return s("重试", "Retry"); }
+    public static String marketGone() { return s("这条已经撤下了", "This one is no longer published"); }
+    public static String marketHow() { return s("它会怎么做", "What it does"); }
+    public static String marketCan() { return s("它能对你的手机做什么", "What it can do on your phone"); }
+    public static String marketCanLock() { return s("全屏盖住或锁住软件，锁住期间改不了也关不掉（只能走紧急退出），电话和紧急呼叫照常能用", "Covers or locks apps full screen; it can't be switched off while locked except through the emergency exit; calls still work"); }
+    public static String marketCanRead(String what) { return s("读你的：" + what, "Reads: " + what); }
+    public static String marketCanChange(String what) { return s("改你的东西：" + what, "Changes: " + what); }
+    public static String marketCanAi() { return s("会把内容发给 AI", "Sends content to the AI"); }
+    public static String marketCanPerms(String what) { return s("需要权限：" + what, "Needs: " + what); }
+    public static String marketCanNothing() { return s("只弹出提醒", "Only shows reminders"); }
+    public static String marketWritten() { return s("作者写的字和提示词", "Words and prompts the author wrote"); }
+    public static String marketTake() { return s("拿来用", "Take it"); }
+    public static String marketReport() { return s("举报", "Report"); }
+    public static String marketReported() { return s("已记下", "Noted"); }
+    public static String marketTaken() { return s("已放进「我的」", "Added to Mine"); }
+    public static String marketTakenNote() { return s("这是你自己的一份，现在是关着的\n作者以后改了，不会动你这份", "Your own copy, switched off\nLater edits by the author won't change it"); }
+    public static String marketReview() { return s("打开前先看一遍", "Review before turning on"); }
+    public static String marketBackMine() { return s("回到我的", "Back to Mine"); }
+    public static String marketCantTake() { return s("这条现在拿不了，可能要更新软件", "Can't take this one; you may need to update"); }
+    public static String marketPublish() { return s("发布到集市", "Publish"); }
+    public static String marketUpdate() { return s("更新公开版", "Update published"); }
+    public static String marketUnpublish() { return s("撤下", "Unpublish"); }
+    public static String marketKeep() { return s("不撤", "Keep"); }
+    public static String marketUnpublishTitle(String n) { return s("撤下「" + n + "」", "Unpublish \"" + n + "\""); }
+    public static String marketUnpublishNote() { return s("撤下后集市里看不到\n别人已经拿走的那份还在他们手机上", "It leaves the market\nCopies people already took stay with them"); }
+    public static String marketUnpublished() { return s("已撤下", "Unpublished"); }
+    public static String marketPublished(int n) { return s("已公开 · " + n + " 人拿过", "Published · " + n + " took it"); }
+    public static String marketHidden() { return s("已被下架", "Removed from the market"); }
+    public static String marketFrom(String who) { return s("从集市拿来 · 原作者 " + who, "From the market · by " + who); }
+    public static String marketPublishTitle() { return s("别人会看到这些", "Others will see this"); }
+    public static String marketTagsLabel() { return s("标签（选 1 到 3 个）", "Tags (pick 1 to 3)"); }
+    public static String marketNickLabel() { return s("昵称（必填，别人看得到）", "Nickname (required, public)"); }
+    public static String marketBadNick() { return s("昵称 1 到 16 个字，别放邮箱和电话", "1 to 16 characters, no email or phone"); }
+    public static String marketPickTag() { return s("先选标签", "Pick a tag first"); }
+    public static String marketNotShared() { return s("不会公开：账号和邮箱、软件名单、使用记录、日记和任务", "Not shared: account and email, app lists, usage, diary and tasks"); }
+    public static String marketCheck() { return s("发布前看一眼，正文里有没有人名、电话", "Check for names and phone numbers before publishing"); }
+    public static String marketLooksPersonal(String hits) { return s("像是电话或邮箱：" + hits, "Looks like a phone or email: " + hits); }
+    public static String marketConfirm() { return s("确认发布", "Publish"); }
+    public static String marketDone() { return s("发布好了", "Published"); }
+    public static String marketTooMany() { return s("最多公开 30 条，先撤下几条", "30 published at most; unpublish some first"); }
+    public static String marketRefuseNet() { return s("能上网的心法暂时不能发布", "Rules that go online can't be published yet"); }
+    public static String marketRefuseChain() { return s("用到了另一条心法，暂时不能发布", "Rules that run another rule can't be published yet"); }
+    public static String marketRefuseWhole() { return s("这条还是一整块，暂时不能发布", "This built-in one can't be published yet"); }
+    public static String marketRefuseUnknown() { return s("先把它填好再发布", "Finish it before publishing"); }
+    public static String marketRefuseBig() { return s("这条太长了，发不了", "Too long to publish"); }
+    public static String marketDeleteKeeps() { return s("集市里那份不会跟着删，要撤先点「撤下」", "The published copy stays; use Unpublish to remove it"); }
+
     public static String xinfaTitle() { return s("心法", "Inner rules"); }
 
     // ---------------- 心法积木（XINFA-BLOCKS 第 2 步） ----------------
