@@ -470,7 +470,7 @@ public final class TaskEditSheet {
         col.addView(almNote);
 
         // 情景标签
-        col.addView(label(ctx, en ? "Contexts" : "情景"));
+        col.addView(label(ctx, en ? "Work environment" : "工作环境"));
         final Button scenBtn = new Button(ctx);
         scenBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -1074,26 +1074,30 @@ public final class TaskEditSheet {
         boolean[] checked = new boolean[known.size()];
         for (int i = 0; i < known.size(); i++) checked[i] = tmp.contains(known.get(i));
         new AlertDialog.Builder(act)
-                .setTitle(Strings.en() ? "Contexts (multi-select)" : "情景（可多选）")
-                .setMultiChoiceItems(known.toArray(new String[0]), checked,
+                .setTitle(Strings.en() ? "Environments (multi-select)" : "工作环境（可多选）")
+                .setMultiChoiceItems(WorkEnv.labels(act, known), checked,
                         (d, which, isChecked) -> {
                             if (isChecked) tmp.add(known.get(which));
                             else tmp.remove(known.get(which));
                         })
                 .setPositiveButton(Strings.en() ? "Done" : "完成", (d, w) -> {
+                    List<String> kept = WorkEnv.checkedScenarios(act,
+                            new ArrayList<>(sel), new ArrayList<>(tmp));
                     sel.clear();
-                    sel.addAll(tmp);
+                    sel.addAll(kept);
                     onDone.run();
                 })
-                .setNeutralButton(Strings.en() ? "+ New context" : "＋新增情景", (d, w) -> {
+                .setNeutralButton(Strings.en() ? "+ New environment" : "＋新增环境", (d, w) -> {
                     final EditText input = new EditText(act);
                     input.setHint(Strings.en() ? "e.g. At the academy" : "如：在书院、早上");
                     new AlertDialog.Builder(act)
-                            .setTitle(Strings.en() ? "New context" : "新增情景")
+                            .setTitle(Strings.en() ? "New environment" : "新增环境")
                             .setView(input)
                             .setPositiveButton(Strings.en() ? "Add" : "添加", (d2, w2) -> {
                                 String s = input.getText().toString().trim();
-                                if (!s.isEmpty()) {
+                                if (!s.isEmpty() && !WorkEnv.checkedScenarios(act,
+                                        new ArrayList<>(sel),
+                                        java.util.Collections.singletonList(s)).isEmpty()) {
                                     sel.add(s);
                                     onDone.run();
                                 }

@@ -457,6 +457,7 @@ public class TimerService extends Service {
             // 软件名单（v1.26.0）：继续的任务若还没有名单，借这次开始补发一次请求；
             // 免监测任务不需要名单，跳过省一次云端信箱往返（issue #27）
             if (rt == null || !rt.noGuard) AppLists.maybeRequest(this, rt);
+            WorkEnvPicker.onStarted(this, rt);
             }
         } else if (ACTION_START.equals(action) && !startHandled) {
             // 切换判定（v1.93.0）：动手改状态前先记下原在跑的任务，分支末尾与新任务比对
@@ -492,6 +493,7 @@ public class TimerService extends Service {
             // autoStart）都汇到本 ACTION_START——任务还没有名单时在这里收口发请求；
             // 免监测任务不需要名单，跳过省一次云端信箱往返（issue #27）
             if (st == null || !st.noGuard) AppLists.maybeRequest(this, st);
+            WorkEnvPicker.onStarted(this, st);
             // 队列快照（v1.13.0）：记下这轮计时是按哪版子任务列表跑的，供中途接管对账
             TimerState.setSubSnapshot(this, st != null ? st.subtasks : null);
             FocusGuard.reset(this);

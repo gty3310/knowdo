@@ -109,16 +109,10 @@ public class PermActivity extends Activity {
         pickMuse.setText("选择");
         pickMuse.setOnClickListener(v -> {
             final java.util.List<AppLister.AppInfo> apps = AppLister.launchableApps(this);
-            String[] labels = new String[apps.size()];
-            for (int i = 0; i < apps.size(); i++) labels[i] = apps.get(i).label;
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle("哪个是你的 AI 助手？")
-                    .setItems(labels, (d, which) -> {
-                        FocusGuard.setMusePackage(this, apps.get(which).pkg);
-                        buildUi();
-                    })
-                    .setNegativeButton("取消", null)
-                    .show();
+            AppSearch.single(this, "哪个是你的 AI 助手？", null, apps, p -> {
+                FocusGuard.setMusePackage(this, p);
+                buildUi();
+            });
         });
         museRow.addView(pickMuse);
         root.addView(museRow);
