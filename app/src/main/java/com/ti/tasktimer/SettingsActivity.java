@@ -1067,10 +1067,12 @@ public class SettingsActivity extends Activity {
         Switch dg = mkSwitch(ScreenGuardPrefs.diagMode(this));
         dg.setOnCheckedChangeListener((b, on) -> {
             ScreenGuardPrefs.setDiagMode(this, on);
+            CrashReporter.setDiagMode(on);
             TestPanel.ensure(this); // 开：出测试面板小圆点；关：收掉
             toast(on ? (Strings.en() ? "Tester mode on: internal errors pop up with their status codes"
                             : "测试者模式已打开：内部报错会弹悬浮窗亮出状态码")
                     : (Strings.en() ? "Tester mode off" : "测试者模式已关闭"));
+            buildUi(); // 显示/隐藏下方「测试崩溃上报」行
         });
         row(Strings.en() ? "Tester mode" : "测试者模式",
                 Strings.en() ? "For people helping debug and check the app for errors: verdicts show "
@@ -1081,6 +1083,21 @@ public class SettingsActivity extends Activity {
                         + "悬浮窗（约 5 秒），把状态码和原因亮出来，方便帮忙查错。还会出一个"
                         + "「测」字小圆点，列出这一版要测的，逐条点 ✓ 或 ✗ 并写一句",
                 dg, null);
+        if (ScreenGuardPrefs.diagMode(this)) {
+            row(Strings.crashTestRow(), Strings.crashTestSub(), arrowBtn("›"), v -> {
+                if (!CrashReporter.isReady()) {
+                    toast(Strings.crashTestNotReady());
+                    return;
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle(Strings.crashTestTitle())
+                        .setMessage(Strings.crashTestMsg())
+                        .setPositiveButton(Strings.crashTestGo(),
+                                (d, w) -> CrashReporter.triggerTestCrash())
+                        .setNegativeButton(Strings.crashTestCancel(), null)
+                        .show();
+            });
+        }
     }
 
     // ---------------- 提醒页其余行（v1.83.0；晨间组由 buildMorningGroup 先行渲染） ----------------

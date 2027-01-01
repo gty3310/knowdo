@@ -1203,6 +1203,14 @@ public final class Strings {
     public static String testFastForwardDone() { return s("已快进：1 分钟后问几点睡，3 分钟后到点，15 分钟后解除", "Fast-forwarded: asks in 1 min, bedtime in 3 min, unlocks in 15 min"); }
     public static String testNoteHint() { return s("发生了什么", "What happened"); }
     public static String testNoteSend() { return s("交", "Send"); }
+    // 崩溃上报测试（仅测试者模式可见）
+    public static String crashTestRow() { return s("测试崩溃上报", "Test crash report"); }
+    public static String crashTestSub() { return s("故意闪退一次，重开软件后检查 Firebase Crashlytics 是否收到", "Trigger a test crash; reopen the app and check Firebase Crashlytics"); }
+    public static String crashTestTitle() { return s("触发测试闪退？", "Trigger a test crash?"); }
+    public static String crashTestMsg() { return s("软件会立即关闭。重新打开后，约几分钟可在 Firebase Crashlytics 控制台看到这次记录", "The app will close right away. Reopen it and the report should appear in Firebase Crashlytics within a few minutes"); }
+    public static String crashTestGo() { return s("触发", "Crash now"); }
+    public static String crashTestCancel() { return s("取消", "Cancel"); }
+    public static String crashTestNotReady() { return s("当前安装包未配置 Firebase，不会上报", "Firebase is not configured in this build"); }
     // 松开约束的那道门（XinfaGate）
     public static String gateMsgLenient() { return s("这是你事先给自己立的约束。写一句理由发给 AI 看看；它不认可你也可以坚持，会记下来", "You set this for yourself in advance. Write a reason for the AI; if it disagrees you can still insist, and that gets recorded"); }
     public static String gateMsgStrict() { return s("这是你事先给自己立的约束，现在是严格档：写一句理由，AI 认可了才行", "You set this for yourself in advance, and strict mode is on: write a reason, it goes through only if the AI agrees"); }
