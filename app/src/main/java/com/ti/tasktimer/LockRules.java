@@ -37,7 +37,7 @@ final class LockRules {
     }
 
     /**
-     * 这个页面是不是微信、WhatsApp、Messenger 的通话页（来电、通话中）。只认通话页本身，
+     * 这个页面是不是微信、WhatsApp、Messenger、Signal 的通话页（来电、通话中）。只认通话页本身，
      * 聊天页、首页都不算，接电话不能顺便进聊天。
      */
     static boolean isCallScreen(String pkg, String cls) {
@@ -46,6 +46,7 @@ final class LockRules {
         if ("com.tencent.mm".equals(pkg)) return c.contains("voip") || c.contains("multitalk");
         if ("com.whatsapp".equals(pkg) || "com.whatsapp.w4b".equals(pkg)) return c.contains("voip");
         if ("com.facebook.orca".equals(pkg)) return c.contains(".rtc.") || c.contains("incall");
+        if ("org.thoughtcrime.securesms".equals(pkg)) return c.contains("webrtc") || c.contains("callactivity");
         return false;
     }
 

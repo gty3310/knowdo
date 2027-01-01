@@ -56,6 +56,8 @@ public class ForceExitTest {
         assertTrue(LockRules.isCallScreen("com.tencent.mm", "com.tencent.mm.plugin.voip.ui.VideoActivity"));
         assertTrue(LockRules.isCallScreen("com.tencent.mm", "com.tencent.mm.plugin.multitalk.ui.MultiTalkMainUI"));
         assertTrue(LockRules.isCallScreen("com.whatsapp", "com.whatsapp.calling.VoipActivityV2"));
+        assertTrue(LockRules.isCallScreen("org.thoughtcrime.securesms",
+                "org.thoughtcrime.securesms.components.webrtc.v2.CallActivity"));
         assertFalse(LockRules.isCallScreen("com.tencent.mm", "com.tencent.mm.ui.LauncherUI"));
         assertFalse(LockRules.isCallScreen("com.tencent.mm", "com.tencent.mm.ui.chatting.ChattingUI"));
         assertFalse(LockRules.isCallScreen("com.whatsapp", "com.whatsapp.HomeActivity"));

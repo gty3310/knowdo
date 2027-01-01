@@ -48,6 +48,21 @@ final class LockPass {
         return LockRules.passesForced(pkg, c.getPackageName(), apps, always);
     }
 
+    /** 有来电在响（系统电话或网络通话的铃声）：强制模式这时什么都不盖，保证接得到。 */
+    static boolean phoneRinging(Context c) {
+        try {
+            AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return false;
+            if (am.getMode() == AudioManager.MODE_RINGTONE) return true;
+            for (AudioPlaybackConfiguration p : am.getActivePlaybackConfigurations()) {
+                if (p.getAudioAttributes().getUsage() == AudioAttributes.USAGE_NOTIFICATION_RINGTONE) return true;
+            }
+        } catch (Exception e) {
+            android.util.Log.w(TAG, "read ringing failed", e);
+        }
+        return false;
+    }
+
     /** 有闹钟声音在响：锁屏像来电一样让开（第三方闹钟没进白名单也能按掉）。 */
     static boolean alarmRinging(Context c) {
         try {

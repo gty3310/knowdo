@@ -387,7 +387,7 @@ final class XinfaLock {
         // 熄屏、锁屏、闹钟在响、知行自己的页面开着：都不盖。通话中心法的锁让开；
         // 强制模式不整个让开，只放通话页（见 appOutside）
         boolean inCall = Engine.inCall(svc);
-        if (!screenUsable(svc) || LockPass.alarmRinging(svc)
+        if (!screenUsable(svc) || LockPass.alarmRinging(svc) || LockPass.phoneRinging(svc)
                 || KnowDoApp.ownActivityVisible() || pkg == null) {
             envSince = 0;
             hide(svc);
