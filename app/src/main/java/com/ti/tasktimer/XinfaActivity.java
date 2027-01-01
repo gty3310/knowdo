@@ -1125,6 +1125,10 @@ public class XinfaActivity extends Activity {
         final LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.addView(tv("…", 14, Ui.sub(this)));
+        final android.widget.EditText search = AppSearch.box(this, q -> filterApps(list, q));
+        search.setTextColor(Ui.text(this));
+        search.setHintTextColor(Ui.sub(this));
+        col.addView(search);
         col.addView(list);
         new Thread(() -> {
             final java.util.List<AppClass.App> apps = AppClass.launchable(XinfaActivity.this);
@@ -1132,6 +1136,7 @@ public class XinfaActivity extends Activity {
                 if (list.getParent() == null) return;
                 list.removeAllViews();
                 for (AppClass.App app : apps) list.addView(appRow(list, it, app, locked));
+                filterApps(list, search.getText().toString()); // 名单还没读出来就先打了字
             });
         }).start();
     }
@@ -1141,6 +1146,7 @@ public class XinfaActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(10), 0, dp(10));
+        row.setTag(app);
         String name = app.label + (AppClass.isNew(this, app.pkg) ? "  " + Strings.appClassNewTag() : "");
         TextView label = tv(name, 15, Ui.text(this));
         label.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1167,6 +1173,15 @@ public class XinfaActivity extends Activity {
             });
         }
         return row;
+    }
+
+    private void filterApps(LinearLayout list, String query) {
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View v = list.getChildAt(i);
+            if (!(v.getTag() instanceof AppClass.App)) continue;
+            AppClass.App a = (AppClass.App) v.getTag();
+            v.setVisibility(AppSearch.matches(a.label, a.pkg, query) ? View.VISIBLE : View.GONE);
+        }
     }
 
     /** 改完一行就地换掉这一行，列表不跳回顶上。 */

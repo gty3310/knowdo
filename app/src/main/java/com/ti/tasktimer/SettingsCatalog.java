@@ -35,8 +35,11 @@ final class SettingsCatalog {
             {"screenguard", "hard_grace_quota", INT},
             {"screenguard", "semantic_enabled", BOOL},
             {"screenguard", "app_lists_enabled", BOOL},
-            // 守卫白名单：一个软件一个键
+            // 常驻名单：一个软件一个键
             {"screenguard", "wl_*", BOOL},
+            // 工作环境：一个软件一个键，每个环境一句用途
+            {"screenguard", "envapp_*", BOOL},
+            {"screenguard", "envuse_*", TEXT},
             {"screen_off_policy", "sound_allowed", BOOL},
             {"screen_off_policy", "vibrate_allowed", BOOL},
             {"idle_guard", "enabled", BOOL},
@@ -139,6 +142,7 @@ final class SettingsCatalog {
             {"wechat_watch", "进行中的视频检查"},
             {"whats_new", "更新日志弹过没有"},
             {"wiki_cache", "缓存"},
+            {"work_env_pick", "这台手机挑过工作环境的任务，挑过不再挑"},
             {"xinfa_blocks", "心法积木，由心法同步管"},
             {"xinfa_cloud", "心法云同步的本机记录"},
             {"xinfa_drafts", "没存的心法草稿"},

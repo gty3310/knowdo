@@ -4100,27 +4100,30 @@ public class MainActivity extends Activity {
         boolean[] checked = new boolean[known.size()];
         for (int i = 0; i < known.size(); i++) checked[i] = sel.contains(known.get(i));
         new AlertDialog.Builder(this)
-                .setTitle("情景（可多选）")
-                .setMultiChoiceItems(known.toArray(new String[0]), checked,
+                .setTitle("工作环境（可多选）")
+                .setMultiChoiceItems(WorkEnv.labels(this, known), checked,
                         (d, which, isChecked) -> {
                             if (isChecked) sel.add(known.get(which));
                             else sel.remove(known.get(which));
                         })
                 .setPositiveButton("保存", (d, w) -> {
                     TaskItem cur = freshCopyOf(t);
-                    cur.scenarios = new ArrayList<>(sel);
+                    cur.scenarios = new ArrayList<>(WorkEnv.checkedScenarios(this,
+                            cur.scenarios, new ArrayList<>(sel)));
                     cur.touch(); store.save(); adapter.notifyDataSetChanged();
                 })
-                .setNeutralButton("＋新增情景", (d, w) -> {
+                .setNeutralButton("＋新增环境", (d, w) -> {
                     final EditText input = new EditText(this);
                     input.setHint("如：在书院、早上、跟 AI 聊天");
                     new AlertDialog.Builder(this)
-                            .setTitle("新增情景")
+                            .setTitle("新增环境")
                             .setView(input)
                             .setPositiveButton("添加", (d2, w2) -> {
                                 String s = input.getText().toString().trim();
                                 TaskItem cur = freshCopyOf(t);
-                                if (!s.isEmpty() && !cur.scenarios.contains(s)) {
+                                if (!s.isEmpty() && !cur.scenarios.contains(s)
+                                        && !WorkEnv.checkedScenarios(this, cur.scenarios,
+                                                java.util.Collections.singletonList(s)).isEmpty()) {
                                     cur.scenarios.add(s);
                                     cur.touch(); store.save(); adapter.notifyDataSetChanged();
                                 }
@@ -4326,8 +4329,6 @@ public class MainActivity extends Activity {
 
     private void dialogFocus(final TaskItem t) {
         final List<AppLister.AppInfo> apps = AppLister.launchableApps(this);
-        final String[] labels = new String[apps.size()];
-        for (int i = 0; i < apps.size(); i++) labels[i] = apps.get(i).label;
         final String[] mode = {t.focusMode == null ? "off" : t.focusMode};
         final List<String> blocked = new ArrayList<>(t.blockedApps);
         final List<String> allowed = new ArrayList<>(t.allowedApps);
@@ -4388,26 +4389,18 @@ public class MainActivity extends Activity {
 
         Button pickBlocked = new Button(this);
         pickBlocked.setText("选择要拦截的软件（黑名单）");
-        pickBlocked.setOnClickListener(v -> pickAppsMulti("拦截这些软件", apps, labels, blocked, refresh[0]));
+        pickBlocked.setOnClickListener(v -> AppSearch.multi(this, "拦截这些软件", apps, blocked, refresh[0]));
         box.addView(pickBlocked);
         Button pickAllowed = new Button(this);
         pickAllowed.setText("选择只允许用的软件（白名单）");
-        pickAllowed.setOnClickListener(v -> pickAppsMulti("只允许这些软件", apps, labels, allowed, refresh[0]));
+        pickAllowed.setOnClickListener(v -> AppSearch.multi(this, "只允许这些软件", apps, allowed, refresh[0]));
         box.addView(pickAllowed);
         Button pickPrimary = new Button(this);
         pickPrimary.setText("选择主软件（被拦下时跳回它）");
-        pickPrimary.setOnClickListener(v -> {
-            String[] items = new String[labels.length + 1];
-            items[0] = "无（跳回知行的当前任务页）";
-            System.arraycopy(labels, 0, items, 1, labels.length);
-            new AlertDialog.Builder(this)
-                    .setTitle("主软件")
-                    .setItems(items, (d, which) -> {
-                        primary[0] = which == 0 ? null : apps.get(which - 1).pkg;
-                        refresh[0].run();
-                    })
-                    .show();
-        });
+        pickPrimary.setOnClickListener(v -> AppSearch.single(this, "主软件", "无（跳回知行的当前任务页）", apps, pkg -> {
+            primary[0] = pkg;
+            refresh[0].run();
+        }));
         box.addView(pickPrimary);
         refresh[0].run();
 
@@ -4428,26 +4421,6 @@ public class MainActivity extends Activity {
                 .setNegativeButton("取消", null)
                 .show();
         trackOpenDialog(focusDialog, ruleInput, t, "rule");
-    }
-
-    private void pickAppsMulti(String title, List<AppLister.AppInfo> apps, String[] labels,
-                               List<String> target, Runnable onDone) {
-        final Set<String> sel = new LinkedHashSet<>(target);
-        boolean[] checked = new boolean[apps.size()];
-        for (int i = 0; i < apps.size(); i++) checked[i] = sel.contains(apps.get(i).pkg);
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> {
-                    if (isChecked) sel.add(apps.get(which).pkg);
-                    else sel.remove(apps.get(which).pkg);
-                })
-                .setPositiveButton("确定", (d, w) -> {
-                    target.clear();
-                    target.addAll(sel);
-                    onDone.run();
-                })
-                .setNegativeButton("取消", null)
-                .show();
     }
 
     private void dialogNote(final TaskItem t) {
