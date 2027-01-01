@@ -311,6 +311,7 @@ public class TimerService extends Service {
                         mirrorStop != null ? com.ti.tasktimer.engine.EngineEvents.HOW_MIRROR : null);
             }
             if (TimerState.isOpen(this)) OpenWatch.onTaskEnded(this, "stop");
+            if (!"pause".equals(mirrorStop)) ForceMode.onStopped(this);
             TimerState.logEvent(this, "计时已停止/完成");
             SessionLog.close(this);
             TimerState.stop(this);
@@ -363,13 +364,17 @@ public class TimerService extends Service {
         if (ACTION_MIRROR.equals(action)) {
             PauseLock.cancel(this);
             IdleAlarm.onNotIdle(this); // 任何一台设备开始计时，空档催促周期立即取消
-            // 跨设备镜像：只落状态，刻意不动 SessionLog/专注守卫/屏幕采样（那些是发起端的本端语义）
+            // 跨设备镜像：落状态，并让这台手机的守卫跟着开（屏幕内容、环境、强制模式）。
+            // SessionLog 刻意不动：那是发起端的本端记录
             int total = intent.getIntExtra(EXTRA_TOTAL_SEC, 60);
             long startedAtMs = intent.getLongExtra("started_at_ms", System.currentTimeMillis());
             long endAtMs = intent.getLongExtra("end_at_ms", System.currentTimeMillis() + total * 1000L);
             String mid = intent.getStringExtra(EXTRA_TASK_ID);
-            // 心法账本：另一台设备开始了这个任务（同一任务的接管/对账回声不重复记）
-            if (!(TimerState.isRunning(this) && mid != null && mid.equals(TimerState.taskId(this)))) {
+            // 本机已经在跑同一个任务＝接管或对账回声：不重复记、不重置宽限
+            boolean sameRunning = TimerState.isRunning(this) && mid != null && mid.equals(TimerState.taskId(this));
+            boolean resumed = TimerState.isPaused(this) && mid != null && mid.equals(TimerState.pausedTaskId(this));
+            // 心法账本：另一台设备开始了这个任务
+            if (!sameRunning) {
                 com.ti.tasktimer.engine.Engine.taskEvent(this, com.ti.tasktimer.engine.EngineEvents.TASK_START, mid, com.ti.tasktimer.engine.EngineEvents.HOW_MIRROR);
             }
             // 例外一处（v1.16.1，远程切换同理）：远端切到另一个任务、而本机正为旧任务开着段
@@ -394,8 +399,15 @@ public class TimerService extends Service {
             // 队列快照跟本地任务列表对齐（镜像端不重建，仅作呈现/对账基线；任务不在本地时不动）
             TaskItem mt = mid == null ? null : new TaskStore(this).byId(mid);
             if (mt != null) TimerState.setSubSnapshot(this, mt.subtasks);
+            if (!sameRunning) {
+                FocusGuard.reset(this);
+                VerdictEngine.reset(this);
+                WorkEnvPicker.onStarted(this, mt);
+            }
+            KnowDoAccessibilityService.onTimerStarted(this); // 已在采样时什么也不做
             // 远端开始的若是免监测任务，本机在身的盖屏/问询一并解除（issue #27）
             GuardGate.onTaskStarted(this, mt, "镜像开始");
+            if (mt != null) ForceMode.onMirrored(this, mt, ForceMode.remainingSec(this, mt), resumed);
         } else if (ACTION_SUB_ADVANCE.equals(action)) {
             TaskItem t = new TaskStore(this).byId(TimerState.taskId(this));
             if (t != null && t.hasSubtasks() && TimerState.subActive(this)) {

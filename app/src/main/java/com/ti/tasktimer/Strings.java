@@ -136,6 +136,8 @@ public final class Strings {
     public static String forceExitButton() { return s("解锁一会", "Unlock for a while"); }
     public static String forceNotConfirmed() { return s("强制模式没开：确认页没打开", "Forced mode is off: the confirm page did not open"); }
     public static String forceConfirmTitle(String name, String until) { return s("「" + name + "」到 " + until + " 之前不能解锁", "\"" + name + "\" cannot be unlocked before " + until); }
+    public static String forceConfirmNotice() { return s("另一台设备开始了这个任务。点开确认，确认了这台手机才锁", "Another device started this task. Tap to confirm; this phone locks only after that"); }
+    public static String forceTaskEnded() { return s("任务已经结束，没有锁", "The task has already ended, so nothing was locked"); }
     public static String forceConfirmBody() { return s("只能开这个环境里的软件；电话、短信、闹钟和紧急呼叫照常。结束、修改或删掉任务都解不开", "Only this environment's apps open; calls, texts, alarms and emergency calls still work. Ending, editing or deleting the task will not lift it"); }
     public static String forceConfirmYes() { return s("开始强制", "Start"); }
     public static String forceConfirmNo() { return s("这次不锁", "Not this time"); }
