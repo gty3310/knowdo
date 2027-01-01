@@ -691,7 +691,7 @@ public class CheckActivity extends Activity {
         box.removeAllViews();
         if (principleAnswered) {
             TextView done = new TextView(this);
-            done.setText((Strings.en() ? "Principle noted · " : "已记下 · ") + principleAnswerValue);
+            done.setText((Strings.en() ? "Noted · " : "已记下 · ") + principleAnswerValue);
             done.setTextSize(14);
             done.setTextColor(Ui.sub(this));
             done.setGravity(Gravity.CENTER);
