@@ -27,7 +27,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.ti.tasktimer.engine.block.BlockRegistry;
+import com.ti.tasktimer.engine.block.PrincipleRemind;
 import com.ti.tasktimer.engine.block.SpecException;
+import com.ti.tasktimer.engine.block.SpecReadback;
 import com.ti.tasktimer.engine.block.XinfaSpec;
 
 import org.json.JSONArray;
@@ -1941,7 +1944,7 @@ public final class ZhiPage {
     // ---- 心法：会自己出手的（XinfaSpec 与三条旧心法）＋记在心里的（原来的原则） ----
     /** 知页列表里的一条会出手的心法。 */
     private static final class Rule {
-        String id, name = "", desc = "", state = "";
+        String id, name = "", desc = "", state = "", find = "", principleId = "";
         boolean on, block;
     }
 
@@ -1961,7 +1964,19 @@ public final class ZhiPage {
             r.state = Strings.xinfaState(r.on ? XinfaSpec.MODE_LIVE : XinfaSpec.MODE_OFF);
             out.add(r);
         }
-        for (XinfaSpec sp : XinfaBlocks.userSpecs(act)) out.add(ruleOf(sp));
+        Set<String> merged = new HashSet<>();
+        for (XinfaSpec sp : XinfaBlocks.userSpecs(act)) {
+            Rule r = ruleOf(sp);
+            // 是某条文字的提醒：并成那一条（名字、正文跟文字走，点开进文字页）
+            Principle p = principleById(PrincipleRemind.principleOf(sp));
+            if (p != null && !"value".equals(p.kind) && merged.add(p.id)) {
+                r.principleId = p.id;
+                r.name = displayOf(p);
+                r.desc = firstLine(p.body);
+                r.find = p.title + "\n" + p.body;
+            }
+            out.add(r);
+        }
         for (XinfaDrafts.Draft d : XinfaDrafts.unsaved(act)) {
             Rule r = new Rule();
             r.id = d.id;
@@ -1997,14 +2012,23 @@ public final class ZhiPage {
         if (starSel[page] != 0 || !tagSel.get(page).isEmpty()) return out;
         String q = queries[page].trim();
         for (Rule r : rules()) {
-            if (q.isEmpty() || r.name.contains(q) || r.desc.contains(q)) out.add(r);
+            if (q.isEmpty() || r.name.contains(q) || r.desc.contains(q) || r.find.contains(q)) out.add(r);
         }
+        return out;
+    }
+
+    /** 没有并进上面「会自己出手」里的那些文字心法。 */
+    private List<Principle> plainPrinciples(List<Rule> shown) {
+        Set<String> merged = new HashSet<>();
+        for (Rule r : shown) merged.add(r.principleId);
+        List<Principle> out = filteredPrinciples();
+        out.removeIf(p -> merged.contains(p.id));
         return out;
     }
 
     private void renderXinfaResults() {
         List<Rule> live = filteredRules();
-        List<Principle> plain = filteredPrinciples();
+        List<Principle> plain = plainPrinciples(live);
         int n = live.size() + plain.size();
         countView.setText(s(n + " 条", n + " entries"));
         if (n == 0) { resultsCol.addView(emptyHint()); return; }
@@ -2020,7 +2044,8 @@ public final class ZhiPage {
     }
 
     private void openRule(Rule r) {
-        if (r.block) XinfaEditActivity.open(act, r.id);
+        if (!r.principleId.isEmpty()) openEdit(T_PRINCIPLE, r.principleId);
+        else if (r.block) XinfaEditActivity.open(act, r.id);
         else act.startActivity(new Intent(act, XinfaActivity.class).putExtra(XinfaActivity.EXTRA_ITEM, r.id));
     }
 
@@ -2058,6 +2083,180 @@ public final class ZhiPage {
         row.addView(tv(r.state, 11.5f, subC()));
         row.setOnClickListener(v -> openRule(r));
         return row;
+    }
+
+    // ---- 文字心法的「让它自己提醒我」（PrincipleRemind）：只选一个时间 ----
+
+    /** 这条文字的提醒（可能因两台设备各设过而多于一条）。 */
+    private List<XinfaSpec> remindersOf(String principleId) {
+        List<XinfaSpec> out = new ArrayList<>();
+        for (XinfaSpec sp : XinfaBlocks.userSpecs(act)) {
+            if (principleId.equals(PrincipleRemind.principleOf(sp))) out.add(sp);
+        }
+        return out;
+    }
+
+    private void addRemindSection(LinearLayout col, final String pid) {
+        Principle p = principleById(pid);
+        if (p == null) return;
+        List<XinfaSpec> mine = remindersOf(pid);
+        if (mine.isEmpty()) {
+            if ("value".equals(p.kind)) return;
+            TextView add = tv(Strings.remindMe(), 14, inkC());
+            add.setGravity(Gravity.CENTER);
+            add.setBackground(roundBg(Color.TRANSPARENT, inkC(), 10));
+            add.setPadding(0, dp(10), 0, dp(10));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(12);
+            col.addView(add, lp);
+            add.setOnClickListener(v -> startRemind(pid));
+            return;
+        }
+        col.addView(fieldLabel(Strings.remindHead()));
+        for (final XinfaSpec sp : mine) {
+            final String at = PrincipleRemind.timeOf(sp);
+            final boolean on = XinfaSpec.MODE_LIVE.equals(sp.mode());
+            LinearLayout box = cardBox();
+            LinearLayout head = new LinearLayout(act);
+            head.setOrientation(LinearLayout.HORIZONTAL);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            String when = at != null ? Strings.remindDaily(at)
+                    : sp.triggers().isEmpty() ? Strings.xinfaNoTrigger()
+                    : new SpecReadback(BlockRegistry.standard(), Strings.en()).step(sp.triggers().get(0), sp);
+            head.addView(tv(when, 14, inkC()),
+                    new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            TextView state = tv(Strings.xinfaState(sp.mode()), 11, on ? cardC() : subC());
+            state.setPadding(dp(10), dp(2), dp(10), dp(2));
+            state.setBackground(roundBg(on ? inkC() : Color.TRANSPARENT, on ? 0 : weakC(), 20));
+            state.setOnClickListener(v -> XinfaSaver.setMode(act, sp.id(),
+                    on ? XinfaSpec.MODE_OFF : XinfaSpec.MODE_LIVE, "user_edit",
+                    err -> afterRemind(pid, sp.id(), err)));
+            head.addView(state);
+            box.addView(head);
+            box.setOnClickListener(v -> {
+                if (at != null) pickTime(at, time -> changeRemindTime(pid, sp.id(), time));
+                else XinfaEditActivity.open(act, sp.id());
+            });
+            col.addView(box);
+
+            LinearLayout links = new LinearLayout(act);
+            links.setOrientation(LinearLayout.HORIZONTAL);
+            TextView change = tv(Strings.remindChange(), 12.5f, subC());
+            change.setPadding(dp(2), dp(2), dp(16), dp(6));
+            change.setOnClickListener(v -> XinfaEditActivity.open(act, sp.id()));
+            links.addView(change);
+            TextView stop = tv(Strings.remindStop(), 12.5f, subC());
+            stop.setPadding(dp(2), dp(2), dp(2), dp(6));
+            stop.setOnClickListener(v -> new AlertDialog.Builder(act)
+                    .setTitle(Strings.remindStop())
+                    .setMessage(Strings.remindStopNote())
+                    .setPositiveButton(Strings.remindStop(), (d, w) ->
+                            XinfaSaver.delete(act, sp.id(), err -> redrawPrinciple(pid)))
+                    .setNegativeButton(Strings.btnCancel(), null)
+                    .show());
+            links.addView(stop);
+            col.addView(links);
+        }
+    }
+
+    private interface TimePicked { void on(String at); }
+
+    private void pickTime(String at, TimePicked done) {
+        int h = 8, m = 0;
+        String[] hm = at.split(":");
+        if (hm.length == 2) {
+            try {
+                h = Integer.parseInt(hm[0]);
+                m = Integer.parseInt(hm[1]);
+            } catch (NumberFormatException e) {
+                android.util.Log.w("ZhiPage", "bad time: " + at, e);
+            }
+        }
+        new android.app.TimePickerDialog(act, (view, hour, minute) ->
+                done.on(String.format(java.util.Locale.US, "%02d:%02d", hour, minute)), h, m, true).show();
+    }
+
+    /** 点按钮 → 选一个时间 → 就生效了。 */
+    private void startRemind(final String pid) {
+        if (XinfaEditActivity.full(act)) return;
+        pickTime("08:00", at -> {
+            Principle p = principleById(pid);
+            if (p == null || !remindersOf(pid).isEmpty()) return;
+            final String id = XinfaBlocks.newSpecId();
+            String json;
+            try {
+                json = PrincipleRemind.make(id, pid, remindName(p), remindBody(p), at, Strings.remindButton());
+            } catch (SpecException e) {
+                android.util.Log.w("ZhiPage", "remind failed", e);
+                toast(Strings.remindFailed());
+                return;
+            }
+            XinfaSaver.save(act, id, json, "user_edit", 0, err -> {
+                afterRemind(pid, id, err);
+                if (err == null) toast(Strings.remindDaily(at));
+            });
+        });
+    }
+
+    private void changeRemindTime(String pid, String specId, String at) {
+        XinfaSpec sp = XinfaBlocks.spec(act, specId);
+        if (sp == null) return;
+        try {
+            XinfaSaver.save(act, specId, PrincipleRemind.withTime(sp, at), "user_edit", sp.rev(),
+                    err -> afterRemind(pid, specId, err));
+        } catch (SpecException e) {
+            android.util.Log.w("ZhiPage", "remind time failed", e);
+            toast(Strings.remindFailed());
+        }
+    }
+
+    /** 存过提醒之后：重画；开着却缺权限（悬浮窗）时当场说并带去开。 */
+    private void afterRemind(String pid, String specId, String err) {
+        if (err != null && (err.startsWith(XinfaBlocks.ERR_INVALID) || err.equals(XinfaBlocks.ERR_CONFLICT))) {
+            toast(Strings.remindFailed());
+        }
+        redrawPrinciple(pid);
+        XinfaSpec sp = XinfaBlocks.spec(act, specId);
+        if (err != null || sp == null || !XinfaSpec.MODE_LIVE.equals(sp.mode())) return;
+        final List<String> lack = XinfaPerms.missing(act, sp);
+        if (lack.isEmpty()) return;
+        new AlertDialog.Builder(act)
+                .setTitle(Strings.xinfaMissingPerm(XinfaPerms.names(lack)))
+                .setPositiveButton(Strings.xinfaGoGrant(), (d, w) -> XinfaPerms.open(act, lack.get(0)))
+                .setNegativeButton(Strings.xinfaLater(), null)
+                .show();
+    }
+
+    /** 还停在这条文字的编辑页时重画（正在写的字先收进草稿）。 */
+    private void redrawPrinciple(String pid) {
+        if (!editing || es == null || !T_PRINCIPLE.equals(es.ref.type) || !pid.equals(es.ref.id)) return;
+        collectDraft();
+        renderEdit();
+    }
+
+    private String remindName(Principle p) {
+        return WikiLinks.plainDisplay(act, displayOf(p));
+    }
+
+    private String remindBody(Principle p) {
+        return WikiLinks.plainDisplay(act, p.body.trim().isEmpty() ? p.title : p.body);
+    }
+
+    /** 文字改了，提醒里的话跟着改。 */
+    private void syncReminders(Principle p) {
+        if (p == null) return;
+        String name = remindName(p), body = remindBody(p);
+        for (XinfaSpec sp : remindersOf(p.id)) {
+            if (name.equals(sp.name()) && body.equals(sp.body())) continue;
+            try {
+                String err = XinfaBlocks.saveSpec(act, sp.id(), PrincipleRemind.withText(sp, name, body), "user_edit", false);
+                if (err != null) toast(Strings.remindTextKept());
+            } catch (SpecException e) {
+                android.util.Log.w("ZhiPage", "remind text failed", e);
+                toast(Strings.remindTextKept());
+            }
+        }
     }
 
     // ---- 价值观列表 ----
@@ -2750,10 +2949,9 @@ public final class ZhiPage {
     private void copyFiltered() {
         List<String> lines = new ArrayList<>();
         if (page == PAGE_XINFA || page == PAGE_VALUE) {
-            if (page == PAGE_XINFA) {
-                for (Rule r : filteredRules()) lines.add(r.state + "｜" + r.name + "｜" + oneLine(r.desc));
-            }
-            for (Principle p : filteredPrinciples()) {
+            List<Rule> shown = page == PAGE_XINFA ? filteredRules() : new ArrayList<>();
+            for (Rule r : shown) lines.add(r.state + "｜" + r.name + "｜" + oneLine(r.desc));
+            for (Principle p : plainPrinciples(shown)) {
                 lines.add(kindLabel(p.kind) + "｜" + displayOf(p)
                         + "｜" + oneLine(p.body) + "｜" + TextUtils.join("，", p.tags));
             }
@@ -3070,6 +3268,7 @@ public final class ZhiPage {
             col.addView(st.bodyIn);
             WikiLinks.attach(act, st.bodyIn, wikiHost);
             mountPhotoStrip(col, type, st.ref.id);
+            if (T_PRINCIPLE.equals(type) && st.ref.id != null) addRemindSection(col, st.ref.id);
             if (T_QUESTION.equals(type)) {
                 col.addView(fieldLabel(s("状 态", "Status")));
                 col.addView(twoChoice(new String[]{"pending", "asked"},
@@ -3628,6 +3827,7 @@ public final class ZhiPage {
             } catch (Exception ignored) { }
         }
         st.ref.id = id;
+        if (T_PRINCIPLE.equals(type)) syncReminders(principleById(id));
         // 以本地新值刷新草稿，再重画（关联区随之可用）
         EditState fresh = stateFromModel(st.ref);
         fresh.addingType = st.addingType;
@@ -3851,6 +4051,7 @@ public final class ZhiPage {
     /** 从心法编辑、集市、管理页回来：开关和名字可能变了，重画心法列表。 */
     public void onReturn() {
         if (!editing && !diaryDetail && page == PAGE_XINFA && resultsCol != null) renderResults();
+        else if (editing && es != null && es.ref.id != null) redrawPrinciple(es.ref.id);
     }
 
     public void onPhotosChanged() {
@@ -3862,9 +4063,14 @@ public final class ZhiPage {
         String head = T_PERSON.equals(st.ref.type) ? st.name : displayOfText(st.title, st.body);
         new AlertDialog.Builder(act)
                 .setTitle(s("删除「" + head + "」？", "Delete \"" + head + "\"?"))
-                .setMessage(s("它在各处的关联也会一起解除", "Its links will be removed too"))
+                .setMessage(T_PRINCIPLE.equals(st.ref.type) && !remindersOf(st.ref.id).isEmpty()
+                        ? s("它的提醒和各处的关联也会一起删掉", "Its reminder and links will be removed too")
+                        : s("它在各处的关联也会一起解除", "Its links will be removed too"))
                 .setPositiveButton(s("删除", "Delete"), (d, w) -> {
                     final String type = st.ref.type, id = st.ref.id;
+                    if (T_PRINCIPLE.equals(type)) {
+                        for (XinfaSpec sp : remindersOf(id)) XinfaBlocks.deleteSpec(act, sp.id(), false);
+                    }
                     deleteItem(type, id, () -> {
                         editStack.removeIf(rf -> id.equals(rf.id) && type.equals(rf.type));
                         es = null;
