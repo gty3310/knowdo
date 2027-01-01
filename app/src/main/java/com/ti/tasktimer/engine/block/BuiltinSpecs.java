@@ -70,6 +70,7 @@ public final class BuiltinSpecs {
             o.remove(FIELD_HIDDEN);
             o.remove(FIELD_DRIVEN_BY);
             o.remove(FIELD_TRIGGER_NOTE);
+            o.remove(PrincipleRemind.FIELD); // 复制出来的是单独一条，不再算那条文字的提醒
             return o.toString();
         } catch (JSONException e) {
             throw new SpecException(e.getMessage());
