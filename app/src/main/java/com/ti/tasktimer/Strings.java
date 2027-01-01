@@ -105,7 +105,7 @@ public final class Strings {
     public static String guardWhitelist() { return s("必要工具", "Essential tools"); }
     public static String guardWhitelistSub() {
         return s("永远不看也不拦。电话、短信、相机、计算器、日历、相册、VPN、输入法默认勾好",
-                "Never watched or blocked. Phone, messages, camera, calculator and keyboards are ticked by default");
+                "Never watched or blocked. Phone, messages, camera, calculator, calendar, photos, VPN and keyboards are ticked by default");
     }
     public static String newAppTitle(String app) {
         return s("新装了「" + app + "」，归到哪一类？", "You installed " + app + ". Where does it belong?");
