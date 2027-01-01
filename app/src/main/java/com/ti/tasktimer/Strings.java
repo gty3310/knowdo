@@ -102,23 +102,27 @@ public final class Strings {
     public static String grpDisplay() { return s("显示", "Display"); }
     public static String grpGuards() { return s("守卫", "Guards"); }
     public static String grpGeneral() { return s("通用", "General"); }
-    public static String guardWhitelist() { return s("常驻名单", "Always allowed"); }
+    public static String guardWhitelist() { return s("必要工具", "Essential tools"); }
     public static String guardWhitelistSub() {
-        return s("永远不看也不拦。输入法、悬浮工具放这里",
-                "Never watched or blocked. Put keyboards and floating tools here");
+        return s("永远不看也不拦。电话、短信、相机、计算器、输入法默认勾好",
+                "Never watched or blocked. Phone, messages, camera, calculator and keyboards are ticked by default");
     }
+    public static String newAppTitle(String app) {
+        return s("新装了「" + app + "」，归到哪一类？", "You installed " + app + ". Where does it belong?");
+    }
+    public static String newAppNone() { return s("不归类", "None of these"); }
     public static String workEnv() { return s("工作环境", "Work environments"); }
     public static String workEnvSub() {
         return s("给情景配软件：做这类任务时打开不拦，只查里面的内容",
                 "Give a context some apps: during its tasks they open freely and only what is in them is checked");
     }
     public static String workEnvOneNote() {
-        return s("勾上的软件打开不拦。查内容要开着「屏幕内容守卫」",
-                "Ticked apps open freely. Checking their content needs the screen content guard on");
+        return s("勾上的软件打开不拦，里面的内容照查。必要工具在哪个环境都不查",
+                "Ticked apps open freely, their content is checked. Essential tools are never checked");
     }
     public static String workEnvUseHint() {
-        return s("用途，一句话。如：跟 AI 讨论、安排我的任务",
-                "What it is for, e.g. discussing and planning my tasks with AI");
+        return s("一句话：做什么、要注意什么（可不填）",
+                "One line: what it is for, what to watch for (optional)");
     }
     public static String workEnvNew() { return s("＋ 新建环境", "+ New environment"); }
     public static String workEnvNameHint() { return s("如：跟 AI 聊天、写代码", "e.g. AI chat, coding"); }

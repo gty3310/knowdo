@@ -547,6 +547,15 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- 装了新软件问归哪一类的小窗 -->
+        <activity
+            android:name=".NewAppActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.ti.tasktimer.newapp"
+            android:theme="@android:style/Theme.DeviceDefault.Light.Dialog" />
+
         <!-- AI 对话页（v1.22.0）：带任务聊成型＋提案卡，或通用聊天；历史只存本机 -->
         <activity
             android:name=".ChatActivity"

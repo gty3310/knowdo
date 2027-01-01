@@ -302,6 +302,7 @@ public class MainActivity extends Activity {
         A11yHealth.check(this); // 无障碍服务开着却被系统停了：提醒关了再开
         try { TestPanel.ensure(this); } catch (Exception e) { android.util.Log.w("MainActivity", "test panel failed", e); } // 测试者模式：测试面板小圆点
         store.load();
+        NewApps.sweep(this); // 装了新软件问归哪一类（无障碍没开时靠这里）
         // issue #30 存量清理：日程缓存里自动排进去、但不属于那一天的块（截止在未来等）先摘掉，
         // 必须排在滚入之前——滚入会把「往日日程里出现过」的任务截止日改成新的今天
         purgeNotTodayBlocks();

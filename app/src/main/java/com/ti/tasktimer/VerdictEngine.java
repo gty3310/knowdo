@@ -372,7 +372,7 @@ public final class VerdictEngine {
         String appName = AppLister.labelOf(c, target);
         // 宽限途中被加进守卫白名单：到点不处置
         if (GuardWhitelist.has(c, target)) {
-            TimerState.logEvent(c, "屏幕内容守卫：宽限到点，「" + appName + "」在常驻名单里，不处理");
+            TimerState.logEvent(c, "屏幕内容守卫：宽限到点，「" + appName + "」在必要工具里，不处理");
             return;
         }
         if (ScreenGuardPrefs.ACTION_BLOCK.equals(act)) {
