@@ -3,6 +3,7 @@ package com.ti.tasktimer;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.text.InputType;
@@ -78,7 +79,9 @@ final class ForceExitPicker {
     }
 
     /** 选的是走路而计步权限还没开：现在（没锁着时）要。 */
-    static void askStepPermission(Activity a) {
+    static void askStepPermission(Context c) {
+        if (!(c instanceof Activity)) return;
+        Activity a = (Activity) c;
         if (Build.VERSION.SDK_INT >= 29 && ForceExit.WALK.equals(ForceExit.method(a))
                 && a.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION)
                 != PackageManager.PERMISSION_GRANTED) {

@@ -7,6 +7,8 @@ import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Toast;
 
+import com.ti.tasktimer.engine.block.LockClock;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashSet;
