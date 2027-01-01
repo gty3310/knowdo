@@ -79,7 +79,7 @@ public final class WikiLinks {
     private static String s(String zh, String en) { return Strings.en() ? en : zh; }
     private static String nz(String v) { return v == null ? "" : v; }
     static String typeName(String type) {
-        return T_PRINCIPLE.equals(type) ? s("原则", "Principle")
+        return T_PRINCIPLE.equals(type) ? s("心法", "Rule")
                 : T_QUESTION.equals(type) ? s("问题", "Question")
                 : T_DIARY.equals(type) ? s("日记", "Diary") : s("人名", "Person");
     }
@@ -132,7 +132,7 @@ public final class WikiLinks {
         e.body = nz(o.optString("body", ""));
         e.tags = parseTags(o);
         e.name = displayOfText(e.title, e.body);
-        e.sub = ("think".equals(e.kind) ? s("思维原则", "Thinking") : s("行为原则", "Action"));
+        e.sub = ("think".equals(e.kind) ? s("思维心法", "Thinking") : s("行为心法", "Action"));
         e.hay = e.title + "\n" + e.body;
         return e;
     }

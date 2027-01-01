@@ -1309,8 +1309,8 @@ public class MorningActivity extends Activity {
     }
 
     private String cardKindLabel(String kind) {
-        if ("think".equals(kind)) return s("思维原则", "Thinking principle");
-        if ("act".equals(kind)) return s("行为原则", "Principle for action");
+        if ("think".equals(kind)) return s("思维心法", "Thinking rule");
+        if ("act".equals(kind)) return s("行为心法", "Rule for action");
         if ("question".equals(kind)) return s("待问的问题", "A question to ask");
         return s("晨间卡", "Morning card");
     }
