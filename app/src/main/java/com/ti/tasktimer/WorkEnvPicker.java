@@ -53,7 +53,7 @@ final class WorkEnvPicker {
     private static void pickNext(final Context app, final String startedId) {
         try {
             if (busy || System.currentTimeMillis() - failedAt < RETRY_MS) return;
-            Set<String> names = WorkEnv.all(app).keySet();
+            Set<String> names = WorkEnv.names(app);
             if (names.isEmpty() || GuardWhitelist.locked(app)) return;
             SharedPreferences p = app.getSharedPreferences(PREF, Context.MODE_PRIVATE);
             Set<String> seen = p.getStringSet("seen", new HashSet<String>());

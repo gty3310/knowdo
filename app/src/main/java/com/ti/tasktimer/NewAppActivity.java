@@ -58,7 +58,7 @@ public class NewAppActivity extends Activity {
 
         box.addView(choice(Strings.guardWhitelist(), Ui.text(this),
                 () -> apply(GuardWhitelist.add(this, app))));
-        Set<String> envs = new LinkedHashSet<>(WorkEnv.all(this).keySet());
+        Set<String> envs = new LinkedHashSet<>(WorkEnv.names(this));
         envs.addAll(new TaskStore(this).allScenarios());
         envs.remove(ForceMode.TAG);
         for (final String env : envs) {
