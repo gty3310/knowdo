@@ -75,6 +75,8 @@ final class XinfaLock {
         Set<String> apps = new HashSet<>();
         /** 强制模式：上锁时的必要工具。 */
         Set<String> tools = new HashSet<>();
+        /** 强制模式：上锁时环境里的手机网页（域名）。 */
+        Set<String> sites = new HashSet<>();
         /** 强制模式：上锁那一刻记下的退法和它的数（{@link ForceExit}）。 */
         String exit = "";
         int exitParam;
@@ -82,7 +84,7 @@ final class XinfaLock {
         JSONObject toJson() throws Exception {
             return new JSONObject().put("xinfa", xinfa).put("name", name).put("kind", kind).put("pkg", pkg)
                     .put("until", until).put("timer", timer.toJson()).put("grant", grantUntil)
-                    .put("apps", new JSONArray(apps)).put("tools", new JSONArray(tools))
+                    .put("apps", new JSONArray(apps)).put("tools", new JSONArray(tools)).put("sites", new JSONArray(sites))
                     .put("exit", exit).put("param", exitParam);
         }
 
@@ -101,6 +103,8 @@ final class XinfaLock {
             if (apps != null) for (int i = 0; i < apps.length(); i++) e.apps.add(apps.optString(i));
             JSONArray tools = o.optJSONArray("tools");
             if (tools != null) for (int i = 0; i < tools.length(); i++) e.tools.add(tools.optString(i));
+            JSONArray sites = o.optJSONArray("sites");
+            if (sites != null) for (int i = 0; i < sites.length(); i++) e.sites.add(sites.optString(i));
             return e;
         }
     }
@@ -186,22 +190,22 @@ final class XinfaLock {
     static synchronized String cover(Context c, String xinfa, String name, String pkg, long durMs) {
         if (pkg == null || pkg.isEmpty()) return "no_app";
         if (pkg.equals(c.getPackageName())) return "own_app";
-        return add(c, xinfa, name, KIND_COVER, pkg, "", null, durMs);
+        return add(c, xinfa, name, KIND_COVER, pkg, "", null, null, durMs);
     }
 
     /** 锁定 durMs 这么久（已按 12 小时截过），untilLabel 是给盖屏看的「到几点」。 */
     static synchronized String lock(Context c, String xinfa, String name, String untilLabel, long durMs) {
-        return add(c, xinfa, name, KIND_LOCK, "", untilLabel, null, durMs);
+        return add(c, xinfa, name, KIND_LOCK, "", untilLabel, null, null, durMs);
     }
 
     /**
-     * 任务的强制模式：durMs 内只放行 apps。这个任务已经锁着就保持原样——时长、退法都按上锁
+     * 任务的强制模式：durMs 内只放行 apps，浏览器只放行 sites 里的网页。这个任务已经锁着就保持原样——时长、退法都按上锁
      * 那一刻的算，改任务再点开始改不动它。
      */
     static synchronized String lockToApps(Context c, String id, String name, String untilLabel,
-                                          Set<String> apps, long durMs) {
+                                          Set<String> apps, Set<String> sites, long durMs) {
         if (isLocking(c, id)) return null;
-        return add(c, id, name, KIND_ENV, "", untilLabel, apps, durMs);
+        return add(c, id, name, KIND_ENV, "", untilLabel, apps, sites, durMs);
     }
 
     /** 强制页要显示的东西。同时锁着两个强制任务时，只列两边都放行的。 */
@@ -213,6 +217,7 @@ final class XinfaLock {
         long leftMs;
         final Set<String> apps = new HashSet<>();
         final Set<String> tools = new HashSet<>();
+        final Set<String> sites = new HashSet<>();
     }
 
     /** 现在生效中（没在临时解锁）的强制锁；没有回 null。 */
@@ -230,11 +235,13 @@ final class XinfaLock {
                 f.leftMs = e.timer.remaining(SystemClock.elapsedRealtime(), boot(c), now);
                 f.apps.addAll(e.apps);
                 f.tools.addAll(e.tools);
+                f.sites.addAll(e.sites);
             } else {
                 Set<String> both = new HashSet<>(e.apps);
                 both.addAll(e.tools);
                 f.apps.retainAll(both);
                 f.tools.retainAll(both);
+                f.sites.retainAll(e.sites);
             }
         }
         return f;
@@ -251,7 +258,7 @@ final class XinfaLock {
     }
 
     private static String add(Context c, String xinfa, String name, String kind, String pkg, String until,
-                              Set<String> apps, long durMs) {
+                              Set<String> apps, Set<String> sites, long durMs) {
         LockClock.Chain ch = chain(c);
         List<Entry> list = live(c, ch);
         long now = System.currentTimeMillis();
@@ -269,6 +276,7 @@ final class XinfaLock {
         e.pkg = pkg;
         e.until = until;
         if (apps != null) e.apps.addAll(apps);
+        if (sites != null) e.sites.addAll(sites);
         if (KIND_ENV.equals(kind)) {
             e.tools.addAll(ForceMode.tools(c));
             e.exit = ForceExit.method(c);
@@ -470,16 +478,21 @@ final class XinfaLock {
                 if (root == null || root.getPackageName() == null) continue;
                 seen = true;
                 String p = root.getPackageName().toString();
-                if (!forcedOk(svc, p, e, always)) return true;
+                if (!forcedOk(svc, p, root, e, always)) return true;
             }
         } catch (Exception ex) {
             Log.w(TAG, "read windows failed", ex);
         }
-        return !seen && !forcedOk(svc, fgPkg, e, always);
+        return !seen && !forcedOk(svc, fgPkg, null, e, always);
     }
 
-    private static boolean forcedOk(Context c, String pkg, Entry e, Set<String> always) {
-        return e.tools.contains(pkg) || LockPass.passesForced(c, pkg, e.apps, always) || onCall(c, pkg);
+    private static boolean forcedOk(Context c, String pkg, AccessibilityNodeInfo root, Entry e,
+                                    Set<String> always) {
+        if (e.tools.contains(pkg) || LockPass.passesForced(c, pkg, e.apps, always)) return true;
+        // 浏览器：开着名单里的网页（或正在地址栏打字）才放行
+        if (!e.sites.isEmpty() && BrowserSite.known(pkg)
+                && BrowserSite.state(pkg, root, e.sites) != BrowserSite.State.OTHER) return true;
+        return onCall(c, pkg);
     }
 
     /** 微信这类网络通话：通话页放行；打完（不在通话中且过了响铃那一会儿）就不放了。 */
@@ -606,6 +619,15 @@ final class XinfaLock {
         root.addView(head);
         List<String> main = ForceMode.shown(svc, e.apps);
         for (String pkg : main) addOpenButton(svc, root, pkg, true);
+        final String browser = e.sites.isEmpty() ? null : BrowserSite.opener(svc);
+        if (browser != null) {
+            for (final String site : new java.util.TreeSet<>(e.sites)) {
+                root.addView(button(svc, site, true, v -> {
+                    hide(svc);
+                    BrowserSite.open(svc, browser, site);
+                }));
+            }
+        }
 
         final LinearLayout more = new LinearLayout(svc);
         more.setOrientation(LinearLayout.VERTICAL);

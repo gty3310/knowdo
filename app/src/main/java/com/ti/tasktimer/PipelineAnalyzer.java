@@ -96,7 +96,7 @@ public class PipelineAnalyzer implements ContentAnalyzer {
         String envKey = null;
         TaskItem judged = task;
         if (task != null && fgPkg != null && WorkEnv.contains(c, task, fgPkg)) {
-            envKey = task.id + "|" + fgPkg;
+            envKey = task.id + "|" + fgPkg + "|" + BrowserSite.host(fgPkg);
             judged = withPurpose(task, WorkEnv.purpose(c, task, fgPkg));
         }
 

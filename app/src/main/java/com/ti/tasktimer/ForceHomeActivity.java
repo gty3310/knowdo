@@ -69,6 +69,12 @@ public class ForceHomeActivity extends Activity {
         root.addView(text(Strings.forceOnlyThese(), 16, false));
         List<String> apps = ForceMode.shown(this, f.apps);
         for (String pkg : apps) if (!pkg.equals(getPackageName())) addOpen(root, pkg);
+        final String browser = f.sites.isEmpty() ? null : BrowserSite.opener(this);
+        if (browser != null) {
+            for (final String site : new java.util.TreeSet<>(f.sites)) {
+                root.addView(button(site, v -> BrowserSite.open(this, browser, site)));
+            }
+        }
         addOpen(root, getPackageName());
 
         final LinearLayout more = new LinearLayout(this);
