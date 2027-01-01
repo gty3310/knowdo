@@ -302,6 +302,7 @@ public class MainActivity extends Activity {
         A11yHealth.check(this); // 无障碍服务开着却被系统停了：提醒关了再开
         try { TestPanel.ensure(this); } catch (Exception e) { android.util.Log.w("MainActivity", "test panel failed", e); } // 测试者模式：测试面板小圆点
         store.load();
+        NewApps.sweep(this); // 装了新软件问归哪一类（无障碍没开时靠这里）
         // issue #30 存量清理：日程缓存里自动排进去、但不属于那一天的块（截止在未来等）先摘掉，
         // 必须排在滚入之前——滚入会把「往日日程里出现过」的任务截止日改成新的今天
         purgeNotTodayBlocks();
@@ -342,7 +343,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
         adapter.notifyDataSetChanged();
         // 从照片全屏查看页回来（issue #25）：知页照片区就地刷新（删除已在查看页生效）
-        if (zhiPage != null) zhiPage.onPhotosChanged();
+        if (zhiPage != null) { zhiPage.onPhotosChanged(); zhiPage.onReturn(); }
         StartReminder.reschedule(this, store);
         AlarmScheduler.rescheduleAll(this, store);
         handler.removeCallbacks(statusLoop);
@@ -1476,7 +1477,7 @@ public class MainActivity extends Activity {
         ZhiPage.TaskPrinciple tp = ZhiPage.mainPrincipleForTask(this, taskId);
         if (tp == null || tp.name == null || tp.name.isEmpty()) return null;
         StringBuilder sb = new StringBuilder();
-        sb.append(Strings.en() ? "Principle · " : "原则 · ").append(tp.name);
+        sb.append(Strings.en() ? "Rule · " : "心法 · ").append(tp.name);
         if (tp.line != null && !tp.line.isEmpty()) sb.append("：").append(tp.line);
         if (tp.total > 1) sb.append(Strings.en() ? " (+" + (tp.total - 1) + " more)"
                 : "（等 " + tp.total + " 条）");
@@ -4090,37 +4091,48 @@ public class MainActivity extends Activity {
 
     private void dialogScenarios(final TaskItem t) {
         LinkedHashSet<String> knownSet = new LinkedHashSet<>();
+        knownSet.add(ForceMode.TAG);
         knownSet.add("有网");
         knownSet.add("无网");
         knownSet.add("跟 AI 聊天");
         knownSet.addAll(store.allScenarios());
+        knownSet.addAll(WorkEnv.all(this).keySet());
         knownSet.addAll(t.scenarios);
         final List<String> known = new ArrayList<>(knownSet);
         final Set<String> sel = new LinkedHashSet<>(t.scenarios);
         boolean[] checked = new boolean[known.size()];
         for (int i = 0; i < known.size(); i++) checked[i] = sel.contains(known.get(i));
         new AlertDialog.Builder(this)
-                .setTitle("情景（可多选）")
-                .setMultiChoiceItems(known.toArray(new String[0]), checked,
+                .setTitle("工作环境（可多选）")
+                .setMultiChoiceItems(WorkEnv.labels(this, known), checked,
                         (d, which, isChecked) -> {
                             if (isChecked) sel.add(known.get(which));
                             else sel.remove(known.get(which));
                         })
                 .setPositiveButton("保存", (d, w) -> {
                     TaskItem cur = freshCopyOf(t);
-                    cur.scenarios = new ArrayList<>(sel);
+                    boolean wasForced = ForceMode.forced(cur.scenarios);
+                    cur.scenarios = new ArrayList<>(WorkEnv.checkedScenarios(this,
+                            cur.scenarios, new ArrayList<>(sel)));
                     cur.touch(); store.save(); adapter.notifyDataSetChanged();
+                    if (!wasForced && ForceMode.forced(cur.scenarios)) {
+                        // 选完怎么解锁再锁（任务正在计时的话）
+                        final TaskItem forced = cur;
+                        ForceExitPicker.show(this, () -> ForceMode.applyIfRunning(this, forced));
+                    }
                 })
-                .setNeutralButton("＋新增情景", (d, w) -> {
+                .setNeutralButton("＋新增环境", (d, w) -> {
                     final EditText input = new EditText(this);
                     input.setHint("如：在书院、早上、跟 AI 聊天");
                     new AlertDialog.Builder(this)
-                            .setTitle("新增情景")
+                            .setTitle("新增环境")
                             .setView(input)
                             .setPositiveButton("添加", (d2, w2) -> {
                                 String s = input.getText().toString().trim();
                                 TaskItem cur = freshCopyOf(t);
-                                if (!s.isEmpty() && !cur.scenarios.contains(s)) {
+                                if (!s.isEmpty() && !cur.scenarios.contains(s)
+                                        && !WorkEnv.checkedScenarios(this, cur.scenarios,
+                                                java.util.Collections.singletonList(s)).isEmpty()) {
                                     cur.scenarios.add(s);
                                     cur.touch(); store.save(); adapter.notifyDataSetChanged();
                                 }
@@ -4326,8 +4338,6 @@ public class MainActivity extends Activity {
 
     private void dialogFocus(final TaskItem t) {
         final List<AppLister.AppInfo> apps = AppLister.launchableApps(this);
-        final String[] labels = new String[apps.size()];
-        for (int i = 0; i < apps.size(); i++) labels[i] = apps.get(i).label;
         final String[] mode = {t.focusMode == null ? "off" : t.focusMode};
         final List<String> blocked = new ArrayList<>(t.blockedApps);
         final List<String> allowed = new ArrayList<>(t.allowedApps);
@@ -4388,26 +4398,18 @@ public class MainActivity extends Activity {
 
         Button pickBlocked = new Button(this);
         pickBlocked.setText("选择要拦截的软件（黑名单）");
-        pickBlocked.setOnClickListener(v -> pickAppsMulti("拦截这些软件", apps, labels, blocked, refresh[0]));
+        pickBlocked.setOnClickListener(v -> AppSearch.multi(this, "拦截这些软件", apps, blocked, refresh[0]));
         box.addView(pickBlocked);
         Button pickAllowed = new Button(this);
         pickAllowed.setText("选择只允许用的软件（白名单）");
-        pickAllowed.setOnClickListener(v -> pickAppsMulti("只允许这些软件", apps, labels, allowed, refresh[0]));
+        pickAllowed.setOnClickListener(v -> AppSearch.multi(this, "只允许这些软件", apps, allowed, refresh[0]));
         box.addView(pickAllowed);
         Button pickPrimary = new Button(this);
         pickPrimary.setText("选择主软件（被拦下时跳回它）");
-        pickPrimary.setOnClickListener(v -> {
-            String[] items = new String[labels.length + 1];
-            items[0] = "无（跳回知行的当前任务页）";
-            System.arraycopy(labels, 0, items, 1, labels.length);
-            new AlertDialog.Builder(this)
-                    .setTitle("主软件")
-                    .setItems(items, (d, which) -> {
-                        primary[0] = which == 0 ? null : apps.get(which - 1).pkg;
-                        refresh[0].run();
-                    })
-                    .show();
-        });
+        pickPrimary.setOnClickListener(v -> AppSearch.single(this, "主软件", "无（跳回知行的当前任务页）", apps, pkg -> {
+            primary[0] = pkg;
+            refresh[0].run();
+        }));
         box.addView(pickPrimary);
         refresh[0].run();
 
@@ -4428,26 +4430,6 @@ public class MainActivity extends Activity {
                 .setNegativeButton("取消", null)
                 .show();
         trackOpenDialog(focusDialog, ruleInput, t, "rule");
-    }
-
-    private void pickAppsMulti(String title, List<AppLister.AppInfo> apps, String[] labels,
-                               List<String> target, Runnable onDone) {
-        final Set<String> sel = new LinkedHashSet<>(target);
-        boolean[] checked = new boolean[apps.size()];
-        for (int i = 0; i < apps.size(); i++) checked[i] = sel.contains(apps.get(i).pkg);
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> {
-                    if (isChecked) sel.add(apps.get(which).pkg);
-                    else sel.remove(apps.get(which).pkg);
-                })
-                .setPositiveButton("确定", (d, w) -> {
-                    target.clear();
-                    target.addAll(sel);
-                    onDone.run();
-                })
-                .setNegativeButton("取消", null)
-                .show();
     }
 
     private void dialogNote(final TaskItem t) {

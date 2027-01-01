@@ -222,54 +222,30 @@ public class AssistantActivity extends Activity {
                 startActivity(new Intent(this, PromptPreviewActivity.class)));
         content.addView(viewOrig);
 
-        // 心法一节（与四格同页）：数据沿用 Xinfa，点行直达 XinfaActivity 的编辑页
+        // 心法已搬进「知」页（排第一）：这里只留一行跳过去。没登录时知页进不去，直接开心法页
+        LinearLayout xinfaRow = new LinearLayout(this);
+        xinfaRow.setOrientation(LinearLayout.HORIZONTAL);
+        xinfaRow.setGravity(Gravity.CENTER_VERTICAL);
+        xinfaRow.setPadding(dp(4), dp(22), dp(4), dp(11));
         TextView xinfaHead = serif(Strings.xinfaTitle(), 15, Ui.text(this), true);
-        xinfaHead.setPadding(dp(4), dp(22), dp(4), dp(4));
-        content.addView(xinfaHead);
-        for (final Xinfa.Item it : Xinfa.STARTERS) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(4), dp(11), dp(4), dp(11));
-            LinearLayout texts = new LinearLayout(this);
-            texts.setOrientation(LinearLayout.VERTICAL);
-            texts.setLayoutParams(new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            texts.addView(tv(Strings.en() ? it.nameEn : it.nameZh, 14.5f, Ui.text(this)));
-            TextView sub = tv(Xinfa.trigger(this, it) + " · " + Xinfa.desc(this, it),
-                    12, Ui.sub(this));
-            sub.setPadding(0, dp(2), 0, 0);
-            texts.addView(sub);
-            row.addView(texts);
-            row.addView(tv("›", 15, Ui.sub(this)));
-            row.setOnClickListener(v -> {
-                Intent i = new Intent(this, XinfaActivity.class);
-                i.putExtra(XinfaActivity.EXTRA_ITEM, it.id);
-                startActivity(i);
-            });
-            content.addView(row);
-            divider();
+        xinfaHead.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        xinfaRow.addView(xinfaHead);
+        xinfaRow.addView(tv("›", 15, Ui.sub(this)));
+        xinfaRow.setOnClickListener(v -> openXinfa());
+        content.addView(xinfaRow);
+        divider();
+    }
+
+    private void openXinfa() {
+        if (!Supa.isLoggedIn(this)) {
+            startActivity(new Intent(this, XinfaActivity.class));
+            return;
         }
-        for (final com.ti.tasktimer.engine.block.XinfaSpec sp : XinfaBlocks.userSpecs(this)) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(4), dp(11), dp(4), dp(11));
-            LinearLayout texts = new LinearLayout(this);
-            texts.setOrientation(LinearLayout.VERTICAL);
-            texts.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            texts.addView(tv(sp.name(), 14.5f, Ui.text(this)));
-            texts.addView(tv(Strings.xinfaState(sp.mode()), 12, Ui.sub(this)));
-            row.addView(texts);
-            row.addView(tv("›", 15, Ui.sub(this)));
-            row.setOnClickListener(v -> XinfaEditActivity.open(this, sp.id()));
-            content.addView(row);
-            divider();
-        }
-        TextView add = tv(Strings.xinfaAddRow(), 12.5f, Ui.accent(this));
-        add.setPadding(dp(4), dp(11), dp(4), 0);
-        add.setOnClickListener(v -> XinfaEditActivity.create(this));
-        content.addView(add);
+        startActivity(new Intent(this, MainActivity.class)
+                .putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_ZHI)
+                .putExtra(MainActivity.EXTRA_ZHI_GROUP, ZhiPage.PAGE_XINFA)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
     }
 
     private void editCell(final String key) {

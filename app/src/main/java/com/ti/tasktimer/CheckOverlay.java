@@ -668,7 +668,7 @@ public final class CheckOverlay implements BigOverlay.Content {
         box.removeAllViews();
         if (principleAnswered) {
             TextView done = new TextView(ctx);
-            done.setText((Strings.en() ? "Principle noted · " : "已记下 · ") + principleAnswerValue);
+            done.setText((Strings.en() ? "Noted · " : "已记下 · ") + principleAnswerValue);
             done.setTextSize(14);
             done.setTextColor(Ui.sub(ctx));
             done.setGravity(Gravity.CENTER);

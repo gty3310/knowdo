@@ -888,6 +888,12 @@ public class SettingsActivity extends Activity {
         });
         row(Strings.rowScreenGuard(), Strings.en() ? "Details live in Permissions"
                 : "细项在权限页里", sg, null);
+        row(Strings.guardWhitelist(), Strings.guardWhitelistSub(),
+                arrowBtn(Strings.guardWhitelistCount(GuardWhitelist.all(this).size()) + " ›"),
+                v -> startActivity(new Intent(this, GuardWhitelistActivity.class)));
+        row(Strings.workEnv(), Strings.workEnvSub(),
+                arrowBtn(Strings.guardWhitelistCount(WorkEnv.all(this).size()) + " ›"),
+                v -> startActivity(new Intent(this, WorkEnvActivity.class)));
         // 任务衔接守卫（v1.10.0）：只存本地（IdleGuard prefs），不进同步；关掉时看门狗整体停用
         Switch ng = mkSwitch(IdleGuard.enabled(this));
         ng.setOnCheckedChangeListener((b, on) -> {

@@ -37,6 +37,7 @@ public final class AlertHelper {
     public static final int TYPE_OPEN = 4;
     public static final String CHANNEL_OPEN_QUIET = "timer_open_quiet";
     public static final int NOTIF_OPEN = 209;
+    public static final int NOTIF_FORCE = 210;
     public static final int NOTIF_GUARD = 201;
     public static final int NOTIF_BLOCK = 208;
     public static final int NOTIF_TASK_ALARM = 203;
@@ -703,5 +704,26 @@ public final class AlertHelper {
                 .setFullScreenIntent(pi, true);
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify(NOTIF_GUARD, b.build());
+    }
+
+    /** 别的设备开始了「不能解锁」的强制任务：等本人在这台手机上点开确认，确认了才锁。 */
+    static void notifyForceConfirm(Context c, String taskId, String title, long end) {
+        PendingIntent pi = PendingIntent.getActivity(c, NOTIF_FORCE,
+                ForceStartActivity.intent(c, taskId, end),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = new Notification.Builder(c, alertsChannel(c, false))
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle(Strings.forceConfirmTitle(title, ForceMode.hhmm(end)))
+                .setContentText(Strings.forceConfirmNotice())
+                .setContentIntent(pi)
+                .setTimeoutAfter(Math.max(1_000L, end - System.currentTimeMillis()))
+                .setAutoCancel(true);
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.notify(NOTIF_FORCE, b.build());
+    }
+
+    static void cancelForceConfirm(Context c) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel(NOTIF_FORCE);
     }
 }

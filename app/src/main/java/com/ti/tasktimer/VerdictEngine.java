@@ -370,6 +370,11 @@ public final class VerdictEngine {
             return;
         }
         String appName = AppLister.labelOf(c, target);
+        // 宽限途中被加进守卫白名单：到点不处置
+        if (GuardWhitelist.has(c, target)) {
+            TimerState.logEvent(c, "屏幕内容守卫：宽限到点，「" + appName + "」在必要工具里，不处理");
+            return;
+        }
         if (ScreenGuardPrefs.ACTION_BLOCK.equals(act)) {
             // 盖住 3 分钟（v1.80.0）：不回家、不跳回，盖屏拉起来盖住它即可
             AppBlock.start(c, target, cat, true);

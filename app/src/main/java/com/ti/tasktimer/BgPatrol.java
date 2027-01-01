@@ -107,6 +107,8 @@ public final class BgPatrol {
         long now = System.currentTimeMillis();
         if (now - sp(c).getLong("last_pop_ms", 0) < COOLDOWN_MS) { logOld(c, false, "cooldown", false); return; }
 
+        if (GuardWhitelist.foregroundListed(c)) { logOld(c, false, "whitelist_app", false); return; }
+
         ActivityStream.condenseExpired(c);
         long sampled = ActivityStream.sampledMs(c, HALF_HOUR_MS);
         double ratio = ActivityStream.mainlineRatio(c, HALF_HOUR_MS);
@@ -176,6 +178,8 @@ public final class BgPatrol {
         // 生成期间可能已切到免监测任务（issue #27）
         if (GuardGate.suppressed(c)) { logOld(c, true, "exempt_meanwhile", false); return; }
         String cur = TimerState.taskId(c);
+        // 生成期间可能已切进白名单软件
+        if (GuardWhitelist.foregroundListed(c)) { logOld(c, true, "whitelist_app", false); return; }
         if (taskId != null && !taskId.isEmpty() && !taskId.equals(cur)) {
             logOld(c, true, "task_changed", false);
             return;

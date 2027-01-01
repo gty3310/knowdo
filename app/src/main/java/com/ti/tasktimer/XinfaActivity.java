@@ -93,7 +93,26 @@ public class XinfaActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (onList) showList();
+        if (onList) {
+            showList();
+            loadPublished();
+        }
+    }
+
+    /** 拉一次自己发布着哪些，卡片上标「已公开 · 几人拿过」。没登录、没网、集市没开都当没有。 */
+    private void loadPublished() {
+        if (!Supa.isLoggedIn(this)) return;
+        new Thread(() -> {
+            try {
+                XinfaMarket.loadMine(this);
+            } catch (Exception e) {
+                android.util.Log.w("XinfaActivity", "market mine failed", e);
+                return;
+            }
+            runOnUiThread(() -> {
+                if (onList && !isFinishing() && !isDestroyed()) showList();
+            });
+        }, "xinfa-mine").start();
     }
 
     private boolean onList;
@@ -112,6 +131,13 @@ public class XinfaActivity extends Activity {
         col.addView(back);
 
         col.addView(serif(Strings.xinfaTitle(), 26, Ui.text(this), true));
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        Button mineTab = smallButton(Strings.marketTabMine(), null);
+        mineTab.setEnabled(false);
+        tabs.addView(mineTab);
+        tabs.addView(smallButton(Strings.marketTab(), v -> XinfaMarketActivity.open(this)));
+        col.addView(tabs);
         TextView note = tv(Strings.xinfaDemoNote(), 13, Ui.sub(this));
         note.setPadding(0, dp(6), 0, dp(12));
         col.addView(note);
@@ -119,7 +145,7 @@ public class XinfaActivity extends Activity {
         addUsageRow();
         Button create = new Button(this);
         create.setText(Strings.xinfaNew());
-        create.setOnClickListener(v -> pickNew());
+        create.setOnClickListener(v -> pickNew(this, null));
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         np.bottomMargin = dp(12);
@@ -189,33 +215,43 @@ public class XinfaActivity extends Activity {
         card.addView(t);
     }
 
-    /** 新建心法：「空白」「跟 AI 说」「从模板开始」，不替用户选（11.14、B6）。 */
-    private void pickNew() {
+    /**
+     * 新建心法：「空白」「跟 AI 说」「从模板开始」，不替用户选（11.14、B6）。
+     * plain 不为空时（知页的 ＋）多一项排在最前：只写一句话、不会自己出手。
+     */
+    static void pickNew(final Activity a, final Runnable plain) {
         final java.util.List<com.ti.tasktimer.engine.block.SpecTemplates.Template> ts =
                 com.ti.tasktimer.engine.block.SpecTemplates.available(
                         com.ti.tasktimer.engine.block.BlockRegistry.standard());
-        java.util.List<String> items = new java.util.ArrayList<>();
+        final java.util.List<String> items = new java.util.ArrayList<>();
+        final java.util.List<Runnable> runs = new java.util.ArrayList<>();
+        if (plain != null) {
+            items.add(s("只写一句话", "Just write it down"));
+            runs.add(plain);
+        }
         items.add(Strings.xinfaNewBlank());
+        runs.add(() -> XinfaEditActivity.create(a));
         items.add(Strings.xinfaAsk());
-        if (!ts.isEmpty()) items.add(Strings.xinfaNewFromTemplate());
-        new android.app.AlertDialog.Builder(this)
+        runs.add(() -> XinfaAsk.start(a));
+        if (!ts.isEmpty()) {
+            items.add(Strings.xinfaNewFromTemplate());
+            runs.add(() -> pickTemplate(a, ts));
+        }
+        new android.app.AlertDialog.Builder(a)
                 .setTitle(Strings.xinfaNew())
-                .setItems(items.toArray(new String[0]), (d, i) -> {
-                    if (i == 0) XinfaEditActivity.create(this);
-                    else if (i == 1) XinfaAsk.start(this);
-                    else pickTemplate(ts);
-                })
+                .setItems(items.toArray(new String[0]), (d, i) -> runs.get(i).run())
                 .show();
     }
 
-    private void pickTemplate(final java.util.List<com.ti.tasktimer.engine.block.SpecTemplates.Template> ts) {
+    private static void pickTemplate(final Activity a,
+            final java.util.List<com.ti.tasktimer.engine.block.SpecTemplates.Template> ts) {
         String[] items = new String[ts.size()];
         for (int i = 0; i < ts.size(); i++) {
             items[i] = ts.get(i).name(Strings.en()) + "\n" + ts.get(i).desc(Strings.en());
         }
-        new android.app.AlertDialog.Builder(this)
+        new android.app.AlertDialog.Builder(a)
                 .setTitle(Strings.xinfaPickTemplate())
-                .setItems(items, (d, i) -> XinfaEditActivity.fromTemplate(this, ts.get(i).key))
+                .setItems(items, (d, i) -> XinfaEditActivity.fromTemplate(a, ts.get(i).key))
                 .show();
     }
 
@@ -298,6 +334,13 @@ public class XinfaActivity extends Activity {
         TextView trig = tv(triggerText(sp), 13, Ui.sub(this));
         trig.setPadding(0, dp(4), 0, dp(6));
         card.addView(trig);
+        String author = com.ti.tasktimer.engine.block.MarketSpec.author(sp);
+        if (author != null) card.addView(tv(Strings.marketFrom(author), 12, Ui.sub(this)));
+        final org.json.JSONObject pub = XinfaMarket.published(this, id);
+        if (pub != null) {
+            card.addView(tv(pub.optBoolean("hidden") ? Strings.marketHidden()
+                    : Strings.marketPublished(pub.optInt("takes")), 12, Ui.accent(this)));
+        }
         addUsageLine(card, id);
         addBlockControls(card, sp);
 
@@ -317,12 +360,25 @@ public class XinfaActivity extends Activity {
             }));
         }
         card.addView(btnRow);
+        // 拿来的那份不再往回发，只发自己写的和自带的
+        if (author == null) {
+            LinearLayout share = new LinearLayout(this);
+            share.setOrientation(LinearLayout.HORIZONTAL);
+            share.addView(smallButton(pub == null ? Strings.marketPublish() : Strings.marketUpdate(),
+                    v -> XinfaMarketActivity.openPublish(this, id)));
+            if (pub != null) {
+                share.addView(smallButton(Strings.marketUnpublish(),
+                        v -> XinfaMarketActivity.confirmUnpublish(this, id, name, this::showList)));
+            }
+            card.addView(share);
+        }
         if (it == null) {
             LinearLayout own = new LinearLayout(this);
             own.setOrientation(LinearLayout.HORIZONTAL);
             own.addView(smallButton(Strings.xinfaCopy(), v -> XinfaEditActivity.copy(this, sp)));
             own.addView(smallButton(Strings.xinfaDelete(), v -> new android.app.AlertDialog.Builder(this)
                     .setTitle(Strings.xinfaDeleteTitle(name))
+                    .setMessage(pub == null ? null : Strings.marketDeleteKeeps())
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(Strings.xinfaDelete(), (d, w) -> XinfaSaver.delete(this, id, err -> {
                         if (err == null) {
@@ -1069,6 +1125,10 @@ public class XinfaActivity extends Activity {
         final LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.addView(tv("…", 14, Ui.sub(this)));
+        final android.widget.EditText search = AppSearch.box(this, q -> filterApps(list, q));
+        search.setTextColor(Ui.text(this));
+        search.setHintTextColor(Ui.sub(this));
+        col.addView(search);
         col.addView(list);
         new Thread(() -> {
             final java.util.List<AppClass.App> apps = AppClass.launchable(XinfaActivity.this);
@@ -1076,6 +1136,7 @@ public class XinfaActivity extends Activity {
                 if (list.getParent() == null) return;
                 list.removeAllViews();
                 for (AppClass.App app : apps) list.addView(appRow(list, it, app, locked));
+                filterApps(list, search.getText().toString()); // 名单还没读出来就先打了字
             });
         }).start();
     }
@@ -1085,6 +1146,7 @@ public class XinfaActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(10), 0, dp(10));
+        row.setTag(app);
         String name = app.label + (AppClass.isNew(this, app.pkg) ? "  " + Strings.appClassNewTag() : "");
         TextView label = tv(name, 15, Ui.text(this));
         label.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1111,6 +1173,15 @@ public class XinfaActivity extends Activity {
             });
         }
         return row;
+    }
+
+    private void filterApps(LinearLayout list, String query) {
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View v = list.getChildAt(i);
+            if (!(v.getTag() instanceof AppClass.App)) continue;
+            AppClass.App a = (AppClass.App) v.getTag();
+            v.setVisibility(AppSearch.matches(a.label, a.pkg, query) ? View.VISIBLE : View.GONE);
+        }
     }
 
     /** 改完一行就地换掉这一行，列表不跳回顶上。 */

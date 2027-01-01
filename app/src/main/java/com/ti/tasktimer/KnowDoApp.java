@@ -31,6 +31,9 @@ public class KnowDoApp extends Application {
         CrashReporter.crumb("app_start");
         // 设置一改就记时间，跨手机按时间新的胜（见 SettingsSync）
         SettingsSync.watch(this);
+        // 新任务自动挑工作环境（任务清单一变就看一眼）
+        final android.content.Context envCtx = getApplicationContext();
+        TaskStore.addChangeListener(() -> WorkEnvPicker.schedule(envCtx));
         // 完成状态亲手切换 → 该任务聊天场未读清零（v2.13.1，用户亲定）：
         // 钩子挂在 TaskItem.markDone/markUndone 唯一变更点上，全部完成
         // 入口自动生效；清零走 ChatStore.markSeen 唯一写点，列表行、
