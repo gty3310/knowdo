@@ -6,7 +6,7 @@ import android.provider.Settings;
 
 /**
  * 屏幕内容分析管线（组合入口），v1.21.0 起按「先便宜后贵」排序：
- * 0) 豁免口径与专注守卫一致（知行自己、桌面、Muse、任务主软件、任务允许名单、常驻名单）→ 不表态；工作环境里的软件不在此列，照查内容；
+ * 0) 豁免口径与专注守卫一致（知行自己、桌面、Muse、任务主软件、任务允许名单、必要工具）→ 不表态；工作环境里的软件不在此列，照查内容；
  * 1) 无障碍节点文字预筛（零成本，只有无障碍通道有）：只记「与任务强相关」的
  *    放行标记，NudeNet 之后才生效（见下）。v1.94.0 起关键词不再直接定罪；
  * 2) NudeNet 看图：nsfw 只有它看得见。凡前面没给出结论的帧必须过它，
@@ -91,11 +91,13 @@ public class PipelineAnalyzer implements ContentAnalyzer {
             return nn;
         }
 
-        // 工作环境里的软件：照查内容，判的时候带上这个环境的用途
+        // 工作环境里的软件：照查内容，云端判的时候带上这个环境的说明。
+        // 本地关键词预筛仍只看任务自己的字——说明里写「别聊八卦」不能让「八卦」算相关
         String envKey = null;
+        TaskItem judged = task;
         if (task != null && fgPkg != null && WorkEnv.contains(c, task, fgPkg)) {
             envKey = task.id + "|" + fgPkg;
-            task = withPurpose(task, WorkEnv.purpose(c, task, fgPkg));
+            judged = withPurpose(task, WorkEnv.purpose(c, task, fgPkg));
         }
 
         boolean haveNodeText = nodeText != null && !nodeText.trim().isEmpty();
@@ -125,7 +127,7 @@ public class PipelineAnalyzer implements ContentAnalyzer {
 
         if (relevant) {
             // 关键词放行属于「置信不足的放行」：语义层复核，可能维持放行、也可能判不相关
-            Result s = SemanticJudge.refine(c, task, fgPkg, lastText, Result.none());
+            Result s = SemanticJudge.refine(c, judged, fgPkg, lastText, Result.none());
             noteEnvVerdict(envKey, s);
             Result out = s != null ? s : Result.none();
             ActivityStream.noteFrame(c, task, fgPkg, lastText, out);
@@ -141,7 +143,7 @@ public class PipelineAnalyzer implements ContentAnalyzer {
         // judgeText/OCR 现在只有不表态与低置信「无关」两种出口，都升级
         // 语义层复核（语义层可能推翻「无关」为放行）；其余明确结论原样返回
         if (coarse.category == null || CAT_UNRELATED.equals(coarse.category)) {
-            Result s = SemanticJudge.refine(c, task, fgPkg, lastText, coarse);
+            Result s = SemanticJudge.refine(c, judged, fgPkg, lastText, coarse);
             noteEnvVerdict(envKey, s);
             if (s != null) {
                 ActivityStream.noteFrame(c, task, fgPkg, lastText, s);
@@ -152,7 +154,7 @@ public class PipelineAnalyzer implements ContentAnalyzer {
         return coarse;
     }
 
-    /** 判定用的任务副本：备注前面接上环境用途（放前面，长备注截断时不丢）。 */
+    /** 判定用的任务副本：备注前面接上环境说明（放前面，长备注截断时不丢）。 */
     private static TaskItem withPurpose(TaskItem task, String purpose) {
         try {
             TaskItem copy = TaskItem.fromJson(task.toJson());
@@ -160,7 +162,7 @@ public class PipelineAnalyzer implements ContentAnalyzer {
             copy.note = purpose + (copy.note == null ? "" : copy.note);
             return copy;
         } catch (Exception e) {
-            android.util.Log.w("PipelineAnalyzer", "add env purpose failed", e);
+            android.util.Log.w("PipelineAnalyzer", "add env note failed", e);
             return task;
         }
     }

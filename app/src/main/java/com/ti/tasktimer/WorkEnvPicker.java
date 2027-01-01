@@ -77,10 +77,16 @@ final class WorkEnvPicker {
         }
     }
 
+    /** 只勾了强制模式不算填了环境。 */
+    private static boolean noEnv(TaskItem t) {
+        for (String s : t.scenarios) if (!ForceMode.TAG.equals(s)) return false;
+        return true;
+    }
+
     static boolean needsPick(TaskItem t, Set<String> seen) {
         return t != null && t.id != null && !t.deleted && !t.isAi() && !"done".equals(t.status)
                 && t.title != null && !t.title.trim().isEmpty()
-                && t.scenarios.isEmpty() && !seen.contains(t.id);
+                && noEnv(t) && !seen.contains(t.id);
     }
 
     private static void ask(final Context app, final TaskItem task, final List<String> names,
@@ -152,11 +158,12 @@ final class WorkEnvPicker {
             TaskStore store = new TaskStore(app);
             TaskItem t = store.byId(taskId);
             // 等回复的这会儿用户可能自己填了，以用户的为准
-            if (t != null && t.scenarios.isEmpty()) {
+            if (t != null && noEnv(t)) {
                 t.scenarios.add(env);
                 t.touch();
                 store.save();
                 TimerState.logEvent(app, "工作环境：给「" + t.title + "」自动选了「" + env + "」");
+                ForceMode.applyIfRunning(app, t);
             }
         }
         schedule(app); // 还有没挑的接着挑

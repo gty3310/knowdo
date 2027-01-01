@@ -302,6 +302,7 @@ public class MainActivity extends Activity {
         A11yHealth.check(this); // 无障碍服务开着却被系统停了：提醒关了再开
         try { TestPanel.ensure(this); } catch (Exception e) { android.util.Log.w("MainActivity", "test panel failed", e); } // 测试者模式：测试面板小圆点
         store.load();
+        NewApps.sweep(this); // 装了新软件问归哪一类（无障碍没开时靠这里）
         // issue #30 存量清理：日程缓存里自动排进去、但不属于那一天的块（截止在未来等）先摘掉，
         // 必须排在滚入之前——滚入会把「往日日程里出现过」的任务截止日改成新的今天
         purgeNotTodayBlocks();
@@ -4090,10 +4091,12 @@ public class MainActivity extends Activity {
 
     private void dialogScenarios(final TaskItem t) {
         LinkedHashSet<String> knownSet = new LinkedHashSet<>();
+        knownSet.add(ForceMode.TAG);
         knownSet.add("有网");
         knownSet.add("无网");
         knownSet.add("跟 AI 聊天");
         knownSet.addAll(store.allScenarios());
+        knownSet.addAll(WorkEnv.all(this).keySet());
         knownSet.addAll(t.scenarios);
         final List<String> known = new ArrayList<>(knownSet);
         final Set<String> sel = new LinkedHashSet<>(t.scenarios);
@@ -4108,9 +4111,15 @@ public class MainActivity extends Activity {
                         })
                 .setPositiveButton("保存", (d, w) -> {
                     TaskItem cur = freshCopyOf(t);
+                    boolean wasForced = ForceMode.forced(cur.scenarios);
                     cur.scenarios = new ArrayList<>(WorkEnv.checkedScenarios(this,
                             cur.scenarios, new ArrayList<>(sel)));
                     cur.touch(); store.save(); adapter.notifyDataSetChanged();
+                    if (!wasForced && ForceMode.forced(cur.scenarios)) {
+                        // 选完怎么解锁再锁（任务正在计时的话）
+                        final TaskItem forced = cur;
+                        ForceExitPicker.show(this, () -> ForceMode.applyIfRunning(this, forced));
+                    }
                 })
                 .setNeutralButton("＋新增环境", (d, w) -> {
                     final EditText input = new EditText(this);

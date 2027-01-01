@@ -15,12 +15,12 @@ import java.util.TreeSet;
  * 就是一个工作环境。做带这个标签的任务时，名单里的软件打开不拦，只看里面
  * 在做什么／聊什么（屏幕内容照查）。没配软件的情景还是普通标签。
  *
- * 和「常驻名单」（{@link GuardWhitelist}，永远不看）是两回事。先后：常驻名单 ＞
+ * 和「必要工具」（{@link GuardWhitelist}，永远不看）是两回事。先后：必要工具 ＞
  * 任务自己的黑名单 ＞ 工作环境 ＞ 照旧。
  *
  * 存在 screenguard：envapp_环境名|包名（一个软件一个键，跟账号走时两台手机
- * 各加一个不互相盖掉）、envuse_环境名（一句用途，判内容时一起带上）。
- * 锁定中只许移除软件，不许添加、不许改用途、不许给任务换上带名单的环境。
+ * 各加一个不互相盖掉）、envuse_环境名（一句说明：做什么、要注意什么，可不填，判内容时一起带上）。
+ * 锁定中只许移除软件，不许添加、不许改说明、不许给任务换上带名单的环境。
  */
 final class WorkEnv {
     private static final String PREF = "screenguard";
@@ -96,13 +96,15 @@ final class WorkEnv {
         return !("block".equals(task.focusMode) && task.blockedApps.contains(pkg));
     }
 
-    /** 判内容时带上的一段话：软件所在环境的名字和用途。 */
+    /** 判内容时带上的一段话：软件所在环境的名字和用户写的那句说明。 */
     static String purpose(Context c, TaskItem task, String pkg) {
         StringBuilder sb = new StringBuilder();
         for (String name : matching(all(c), task.scenarios, pkg)) {
             String use = use(c, name);
-            sb.append("这个软件属于工作环境「").append(name).append("」，在里面做这类事都算正事：")
-                    .append(use.isEmpty() ? name : use).append('\n');
+            sb.append("这个软件属于工作环境「").append(name).append("」，");
+            if (use.isEmpty()) sb.append("在里面做跟这个环境有关的事算正事");
+            else sb.append("用户对这个环境的说明（什么算正事、要注意什么）：").append(use);
+            sb.append('\n');
         }
         return sb.toString();
     }
@@ -112,7 +114,7 @@ final class WorkEnv {
         return v instanceof String ? (String) v : "";
     }
 
-    /** 改用途；锁定中不改（写一句「什么都行」等于放开），回 false。 */
+    /** 改说明；锁定中不改（写一句「什么都行」等于放开），回 false。 */
     static boolean setUse(Context c, String name, String text) {
         String t = text == null ? "" : text.trim();
         if (t.equals(use(c, name))) return true;
@@ -151,7 +153,8 @@ final class WorkEnv {
         String[] out = new String[names.size()];
         for (int i = 0; i < out.length; i++) {
             Set<String> apps = envs.get(names.get(i));
-            out[i] = apps == null ? names.get(i)
+            out[i] = ForceMode.TAG.equals(names.get(i)) ? Strings.forceOption()
+                    : apps == null ? names.get(i)
                     : names.get(i) + Strings.workEnvAppCount(apps.size());
         }
         return out;

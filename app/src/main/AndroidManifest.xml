@@ -21,6 +21,8 @@
     <!-- 关键：持有此权限是官方认可的后台启动页面豁免之一，亮屏时可直接弹出全屏页，不必经通知 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 强制模式「走够步数才解锁」用计步传感器；只在用户选这个退法时申请 -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <!-- 安卓 11+ 包可见性：不声明就只能看到极少数应用（选择器里只剩商店/云端硬盘/设置）。
          本应用需要列出全部可启动应用供用户给任务挑软件（专注规则、主软件、Muse 应用）。 -->
@@ -81,6 +83,24 @@
             android:name=".XinfaMarketActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ForceExitActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ForceHomeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.ti.tasktimer.forcehome" />
+
+        <activity
+            android:name=".ForceStartActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.ti.tasktimer.forcestart"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog" />
 
         <activity
             android:name=".XinfaEscapeActivity"
@@ -546,6 +566,15 @@
             android:name=".WorkEnvActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- 装了新软件问归哪一类的小窗 -->
+        <activity
+            android:name=".NewAppActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.ti.tasktimer.newapp"
+            android:theme="@android:style/Theme.DeviceDefault.Light.Dialog" />
 
         <!-- AI 对话页（v1.22.0）：带任务聊成型＋提案卡，或通用聊天；历史只存本机 -->
         <activity

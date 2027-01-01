@@ -27,6 +27,30 @@ final class LockRules {
     }
 
     /**
+     * 任务强制模式下哪个前台不盖：不认微信聊天和放行分类，只认这个任务环境里的软件。
+     * 桌面也盖，盖屏上列着能用的软件。
+     */
+    static boolean passesForced(String pkg, String self, Set<String> apps, Set<String> always) {
+        if (pkg == null) return false;
+        return pkg.equals(self) || apps.contains(pkg) || always.contains(pkg)
+                || BedtimeRules.isPhonePkg(pkg) || BedtimeRules.isClockPkg(pkg);
+    }
+
+    /**
+     * 这个页面是不是微信、WhatsApp、Messenger、Signal 的通话页（来电、通话中）。只认通话页本身，
+     * 聊天页、首页都不算，接电话不能顺便进聊天。
+     */
+    static boolean isCallScreen(String pkg, String cls) {
+        if (pkg == null || cls == null) return false;
+        String c = cls.toLowerCase();
+        if ("com.tencent.mm".equals(pkg)) return c.contains("voip") || c.contains("multitalk");
+        if ("com.whatsapp".equals(pkg) || "com.whatsapp.w4b".equals(pkg)) return c.contains("voip");
+        if ("com.facebook.orca".equals(pkg)) return c.contains(".rtc.") || c.contains("incall");
+        if ("org.thoughtcrime.securesms".equals(pkg)) return c.contains("webrtc") || c.contains("callactivity");
+        return false;
+    }
+
+    /**
      * 哪些包算桌面：有默认桌面就只认它；没选默认（系统回的是选择器 "android"）才认全部候选。
      * 系统设置也登记了一个兜底桌面（FallbackHome），不能算，不然锁屏时能进设置把知行关掉。
      */

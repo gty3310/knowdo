@@ -1124,6 +1124,8 @@ public class ChatPanel {
             try {
                 TaskItem t = TaskItem.create(title);
                 applyFieldsTo(t, o, true);
+                t.scenarios = new ArrayList<>(WorkEnv.checkedScenarios(act, new ArrayList<String>(), t.scenarios));
+                if (ForceMode.forced(t.scenarios)) ForceExitPicker.askStepPermission(act);
                 t.touch();
                 store.add(t);
                 o.put("createdId", t.id);
@@ -1172,6 +1174,12 @@ public class ChatPanel {
      * v2.2.0：update 且目标任务还在时改对照式——每项写清「旧值 → 新值」，
      * 用户点应用前一眼看清到底改了什么；目标已删则退回只列新值的旧画法。
      */
+    private void envLines(JSONObject p, List<String> lines) {
+        String env = p.optString("env", "").trim();
+        if (!env.isEmpty()) lines.add((en() ? "Environment: " : "工作环境：") + env);
+        if (p.optBoolean("force")) lines.add(Strings.forceOption());
+    }
+
     private List<String> proposalSummary(String proposalJson, boolean creating) {
         List<String> lines = new ArrayList<>();
         try {
@@ -1222,6 +1230,7 @@ public class ChatPanel {
                     lines.add((en() ? "Deadline: " : "截止：") + old + " → "
                             + (nd.isEmpty() ? (en() ? "none" : "不设") : nd));
                 }
+                envLines(p, lines);
                 if (lines.isEmpty()) lines.add(en() ? "A small change to this task" : "对这个任务做一点调整");
                 return lines;
             }
@@ -1260,6 +1269,7 @@ public class ChatPanel {
             if (p.has("deadline") && !p.optString("deadline").isEmpty()) {
                 lines.add((en() ? "Deadline: " : "截止日期改为 ") + p.optString("deadline"));
             }
+            envLines(p, lines);
         } catch (Exception ignored) { }
         if (lines.isEmpty()) lines.add(en() ? "A small change to this task" : "对这个任务做一点调整");
         return lines;
@@ -1283,7 +1293,9 @@ public class ChatPanel {
             }
             TaskItem t = TaskItem.create(title);
             applyFieldsTo(t, p, true);
+            t.scenarios = new ArrayList<>(WorkEnv.checkedScenarios(act, new ArrayList<String>(), t.scenarios));
             store.add(t);
+            if (ForceMode.forced(t.scenarios)) ForceExitPicker.askStepPermission(act);
             // v2.3.0：把新建任务 id 写回提案 JSON——已应用态渲染活卡片时按它绑定，
             // 聊天记录重开后仍能找回同一件任务（surface 存档即提案本身，不另存一份）
             try {
@@ -1309,10 +1321,18 @@ public class ChatPanel {
             toast(en() ? "Deleted" : "已删除");
             return true;
         }
+        boolean wasForced = ForceMode.forced(t.scenarios);
+        // 锁定中不能靠聊天把带软件名单的环境加到任务上（与任务编辑同一道锁）
+        List<String> before = new ArrayList<>(t.scenarios);
         applyFieldsTo(t, p, false);
+        t.scenarios = new ArrayList<>(WorkEnv.checkedScenarios(act, before, t.scenarios));
         t.touch();
         store.save();
         StartReminder.reschedule(act, store);
+        if (!wasForced && ForceMode.forced(t.scenarios)) {
+            ForceExitPicker.askStepPermission(act);
+            ForceMode.applyIfRunning(act, t);
+        }
         toast(en() ? "Applied" : "已应用，回任务列表就能看到");
         AvatarState.taskWritten(); // v2.11.0：真落库了，小王阳明埋头记一笔
         return true;
@@ -1388,6 +1408,10 @@ public class ChatPanel {
                 t.aiState = "queued";
             }
         }
+        String env = p.optString("env", "").trim();
+        if (!env.isEmpty() && !t.scenarios.contains(env)) t.scenarios.add(env);
+        // 强制只加不减：聊天里不能用一张卡把强制摘掉
+        if (p.optBoolean("force") && !t.scenarios.contains(ForceMode.TAG)) t.scenarios.add(ForceMode.TAG);
         JSONArray subs = p.optJSONArray("subtasks");
         if (subs != null && subs.length() > 0) {
             List<Subtask> list = new ArrayList<>();
@@ -2201,6 +2225,8 @@ public class ChatPanel {
                 if (!o.optString("deadline", "").isEmpty()) {
                     t.put("deadline", o.optString("deadline", ""));
                 }
+                if (!o.optString("env", "").trim().isEmpty()) t.put("env", o.optString("env", "").trim());
+                if (o.optBoolean("force")) t.put("force", true);
                 if (!o.optString("nextStartAt", "").isEmpty()) {
                     t.put("nextStartAt", o.optString("nextStartAt", ""));
                 }
@@ -2431,10 +2457,19 @@ public class ChatPanel {
           .append("用户一次说了好几件要新建的事时，不要拆成多个提案——用一个批量提案一次出完：action 用 create_batch（不要带 taskId），另加 tasks 数组，每件是一个对象，字段与 create 相同（title 必填，其余可选）。")
           .append("每件还可带两个额外字段：assignee 写 \"ai\" 表示这件交给 AI 做（只在用户明说这件让 AI 做时才给，其余件不要给）；")
           .append("repeat 写 \"daily\"＝每天重复、\"weekly\"＝每周重复（weekly 必须同时给 repeatWeekdays，数字数组，1＝周一…7＝周日）。")
+          .append("env＝工作环境名（做这件事时可以直接用哪组软件）")
+          .append(envNames())
+          .append("；force 写 true＝强制模式：开始计时后只能开这个环境里的软件。只有他亲口说了「强制」才给 force，并且要同时给 env。")
           .append("他没说清的字段宁可不给，系统会按默认补上并在卡上标明，不要替他瞎编截止日期。")
           .append("一次回复最多给一个提案（批量新建算一个）。提案只是建议：用户点「应用」才生效，删除也不例外；点「不用」就当没提过。")
           .append("只是闲聊或追问时不要输出代码块。");
         return sb.toString();
+    }
+
+    private String envNames() {
+        java.util.Set<String> names = WorkEnv.all(act).keySet();
+        if (names.isEmpty()) return "，他还没给任何环境配软件";
+        return "，现有：" + android.text.TextUtils.join("、", names);
     }
 
     /** 设置提案的出块格式（v1.24.0，两种对话都拼；白名单与 SettingProposal 一致）。 */
@@ -2546,7 +2581,7 @@ public class ChatPanel {
 
     private static final String MANUAL_ZH =
             "《知行使用手册》摘要（用户问软件怎么用时以此为准，不要编造不存在的功能）：\n"
-            + "知行是任务计时应用。日程页是 Excel 式任务表（任务/环境标签/截止日期或每日重复/计划时长/优先级），点行展开编辑，点行首 ▶ 开始计时；计时中可暂停，暂停要选目的和时长；有子任务的任务按子任务逐个倒数，总时长等于子任务之和。计时过半和结束时有全屏检查页：结束页可选「做完了」、加时（+50%、+5/+10/+15 分钟或自定义），加时前可以记一下当前状态。任务结束还没开始下一个时，会弹「接下来，做点什么」页，选下一个任务或休息一会。底部页签：日程、习惯、知行、聊聊（就是这里）。日程页右上「日历」展开日历面板：任务行能拖进日历排时间；必做任务和昨天滚进来的未完成任务，App 会自动填进今天的空档，排不下会在时间账下方点名。今日时间账在日程页最上方：今天还剩多少小时、必干的活占多少（按计划时长×1.5 算）、空余多少。习惯：每天早上有晨间页，填昨天的习惯记录和日记；习惯页看长年累月的账。知行页看知行指数＝习惯达成×50%＋任务完成×35%＋分神控制×15%。屏幕内容守卫：在设置 → 守卫里开总开关；计时中会采样屏幕内容，判和当前任务合不合，不合就弹问询页（立即回到任务／给我 30 或 60 秒宽限／这是误判本次放行），截图只在本机分析、随即销毁、不保存不上传。语义判定是守卫的一层（设置里有独立开关）：本地拿不准时，把打码后的屏幕文字发云端大模型终判，只发文字不发图；关掉语义判定就全部本地判。常驻名单：设置 → 守卫 → 常驻名单，用户自己勾选软件（取消勾选就是移除），名单里的软件屏幕内容守卫和专注守卫都不看也不拦，适合输入法和悬浮工具。工作环境：任务上的「环境」标签（原来叫情景）可以在 设置 → 守卫 → 工作环境 里配一份软件名单和一句用途；做带这个标签的任务时，名单里的软件打开不拦，只查里面的内容；还没填环境的新任务会由 AI 自动挑一个，点任务上的环境格就能改。两种名单都跟账号走，锁定中只能移除不能添加。它们和任务详情里的「软件名单」、到点睡觉的放行软件是三份不同的名单。模型下载在设置里：黄色识别模型和语义小模型按需下载，谁用谁下，装机包里不带。跟我聊天时，我给的改任务、排日程、改设置建议都会先出提案卡，你点应用才生效；在聊天里一次说好几件要做的事，我会整理成一张批量卡，点一次「都加上」就一次建完，哪件是给 AI 做的在话里点明就行；在聊天里能改的设置只有四个：语义判定、测试者模式、屏幕内容守卫总开关、空档催促档位（温和/标准/严格），其余设置要去设置页。设置里还有：更新日志、清除聊天记录、账号与同步。";
+            + "知行是任务计时应用。日程页是 Excel 式任务表（任务/环境标签/截止日期或每日重复/计划时长/优先级），点行展开编辑，点行首 ▶ 开始计时；计时中可暂停，暂停要选目的和时长；有子任务的任务按子任务逐个倒数，总时长等于子任务之和。计时过半和结束时有全屏检查页：结束页可选「做完了」、加时（+50%、+5/+10/+15 分钟或自定义），加时前可以记一下当前状态。任务结束还没开始下一个时，会弹「接下来，做点什么」页，选下一个任务或休息一会。底部页签：日程、习惯、知行、聊聊（就是这里）。日程页右上「日历」展开日历面板：任务行能拖进日历排时间；必做任务和昨天滚进来的未完成任务，App 会自动填进今天的空档，排不下会在时间账下方点名。今日时间账在日程页最上方：今天还剩多少小时、必干的活占多少（按计划时长×1.5 算）、空余多少。习惯：每天早上有晨间页，填昨天的习惯记录和日记；习惯页看长年累月的账。知行页看知行指数＝习惯达成×50%＋任务完成×35%＋分神控制×15%。屏幕内容守卫：在设置 → 守卫里开总开关；计时中会采样屏幕内容，判和当前任务合不合，不合就弹问询页（立即回到任务／给我 30 或 60 秒宽限／这是误判本次放行），截图只在本机分析、随即销毁、不保存不上传。语义判定是守卫的一层（设置里有独立开关）：本地拿不准时，把打码后的屏幕文字发云端大模型终判，只发文字不发图；关掉语义判定就全部本地判。必要工具：设置 → 守卫 → 必要工具，名单里的软件屏幕内容守卫和专注守卫都不看也不拦；电话、短信、相机、计算器、日历、相册、VPN、启用着的输入法默认勾好，用户可以自己加减。工作环境：任务上的「环境」标签（原来叫情景）可以在 设置 → 守卫 → 工作环境 里配一份软件名单和一句说明（做什么、要注意什么，可不填）；做带这个标签的任务时，名单里的软件打开不拦，只查里面的内容（看屏幕上的文字；图片只认得出黄图）；还没填环境的新任务会由 AI 自动挑一个，点任务上的环境格就能改。强制模式：在任务的环境里勾上「强制模式」，或在聊天里说「强制」，开始计时后在计划时长内只能开环境里的软件，电话、短信、闹钟、紧急呼叫照常；回到桌面或打开别的软件时会盖上一页，只列能用的软件，点了直接打开，必要工具收在一栏里点开用（系统设置除外）；别的软件的悬浮窗照常浮在上面用，从悬浮窗点进不放行的软件会回到这页；微信、WhatsApp、Messenger、Signal 来电照样能接，只放通话页，打完回到这页；消息通知照常出，能在通知上直接回的可以回；停表、划掉知行、重启都解不开。解锁方式四选一（点选，长按改数字）：走或跑够步数（默认 250 步）、打够随机字符、等几分钟、不能解锁；前三种过关后说用几分钟，到点自动锁回。只锁点开始的那台手机。两种名单都跟账号走，锁定中只能移除不能添加。装了新软件会弹一个小窗问归到必要工具、哪个环境还是不归类（锁定中不弹）。它们和任务详情里的「软件名单」、到点睡觉的放行软件是三份不同的名单。模型下载在设置里：黄色识别模型和语义小模型按需下载，谁用谁下，装机包里不带。跟我聊天时，我给的改任务、排日程、改设置建议都会先出提案卡，你点应用才生效；在聊天里一次说好几件要做的事，我会整理成一张批量卡，点一次「都加上」就一次建完，哪件是给 AI 做的在话里点明就行；在聊天里能改的设置只有四个：语义判定、测试者模式、屏幕内容守卫总开关、空档催促档位（温和/标准/严格），其余设置要去设置页。设置里还有：更新日志、清除聊天记录、账号与同步。";
 
     private static final String MANUAL_EN =
             "KnowDo manual digest (when the user asks how the app works, go by this — never invent features):\n"

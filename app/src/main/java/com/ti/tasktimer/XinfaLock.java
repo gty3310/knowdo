@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -18,6 +19,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -29,7 +32,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 心法积木「盖住软件」「锁定到」「临时放行」的那份状态和那张盖屏（4f，XINFA-BLOCKS 11.16）。
@@ -53,6 +58,8 @@ final class XinfaLock {
 
     static final String KIND_COVER = "cover";
     static final String KIND_LOCK = "lock";
+    /** 任务的强制模式（{@link ForceMode}）：只放行这一把记下的软件和电话、短信、闹钟。 */
+    static final String KIND_ENV = "env";
 
     private XinfaLock() {}
 
@@ -65,10 +72,18 @@ final class XinfaLock {
         String until = "";
         LockClock.Timer timer = new LockClock.Timer();
         long grantUntil;
+        Set<String> apps = new HashSet<>();
+        /** 强制模式：上锁时的必要工具。 */
+        Set<String> tools = new HashSet<>();
+        /** 强制模式：上锁那一刻记下的退法和它的数（{@link ForceExit}）。 */
+        String exit = "";
+        int exitParam;
 
         JSONObject toJson() throws Exception {
             return new JSONObject().put("xinfa", xinfa).put("name", name).put("kind", kind).put("pkg", pkg)
-                    .put("until", until).put("timer", timer.toJson()).put("grant", grantUntil);
+                    .put("until", until).put("timer", timer.toJson()).put("grant", grantUntil)
+                    .put("apps", new JSONArray(apps)).put("tools", new JSONArray(tools))
+                    .put("exit", exit).put("param", exitParam);
         }
 
         static Entry fromJson(JSONObject o) {
@@ -80,6 +95,12 @@ final class XinfaLock {
             e.until = o.optString("until", "");
             e.timer = LockClock.Timer.fromJson(o.optJSONObject("timer"));
             e.grantUntil = o.optLong("grant", 0);
+            e.exit = o.optString("exit", "");
+            e.exitParam = o.optInt("param", 0);
+            JSONArray apps = o.optJSONArray("apps");
+            if (apps != null) for (int i = 0; i < apps.length(); i++) e.apps.add(apps.optString(i));
+            JSONArray tools = o.optJSONArray("tools");
+            if (tools != null) for (int i = 0; i < tools.length(); i++) e.tools.add(tools.optString(i));
             return e;
         }
     }
@@ -165,15 +186,72 @@ final class XinfaLock {
     static synchronized String cover(Context c, String xinfa, String name, String pkg, long durMs) {
         if (pkg == null || pkg.isEmpty()) return "no_app";
         if (pkg.equals(c.getPackageName())) return "own_app";
-        return add(c, xinfa, name, KIND_COVER, pkg, "", durMs);
+        return add(c, xinfa, name, KIND_COVER, pkg, "", null, durMs);
     }
 
     /** 锁定 durMs 这么久（已按 12 小时截过），untilLabel 是给盖屏看的「到几点」。 */
     static synchronized String lock(Context c, String xinfa, String name, String untilLabel, long durMs) {
-        return add(c, xinfa, name, KIND_LOCK, "", untilLabel, durMs);
+        return add(c, xinfa, name, KIND_LOCK, "", untilLabel, null, durMs);
     }
 
-    private static String add(Context c, String xinfa, String name, String kind, String pkg, String until, long durMs) {
+    /**
+     * 任务的强制模式：durMs 内只放行 apps。这个任务已经锁着就保持原样——时长、退法都按上锁
+     * 那一刻的算，改任务再点开始改不动它。
+     */
+    static synchronized String lockToApps(Context c, String id, String name, String untilLabel,
+                                          Set<String> apps, long durMs) {
+        if (isLocking(c, id)) return null;
+        return add(c, id, name, KIND_ENV, "", untilLabel, apps, durMs);
+    }
+
+    /** 强制页要显示的东西。同时锁着两个强制任务时，只列两边都放行的。 */
+    static final class Focus {
+        String id = "";
+        String name = "";
+        String until = "";
+        String exit = "";
+        long leftMs;
+        final Set<String> apps = new HashSet<>();
+        final Set<String> tools = new HashSet<>();
+    }
+
+    /** 现在生效中（没在临时解锁）的强制锁；没有回 null。 */
+    static synchronized Focus focus(Context c) {
+        Focus f = null;
+        long now = System.currentTimeMillis();
+        for (Entry e : live(c, chain(c))) {
+            if (!KIND_ENV.equals(e.kind) || e.grantUntil > now) continue;
+            if (f == null) {
+                f = new Focus();
+                f.id = e.xinfa;
+                f.name = e.name;
+                f.until = e.until;
+                f.exit = e.exit;
+                f.leftMs = e.timer.remaining(SystemClock.elapsedRealtime(), boot(c), now);
+                f.apps.addAll(e.apps);
+                f.tools.addAll(e.tools);
+            } else {
+                Set<String> both = new HashSet<>(e.apps);
+                both.addAll(e.tools);
+                f.apps.retainAll(both);
+                f.tools.retainAll(both);
+            }
+        }
+        return f;
+    }
+
+    /** 这把强制锁的 {退法, 数}；没锁着回 null。 */
+    static synchronized String[] exitOf(Context c, String id) {
+        for (Entry e : live(c, chain(c))) {
+            if (e.xinfa.equals(id) && KIND_ENV.equals(e.kind)) {
+                return new String[]{e.exit, String.valueOf(e.exitParam)};
+            }
+        }
+        return null;
+    }
+
+    private static String add(Context c, String xinfa, String name, String kind, String pkg, String until,
+                              Set<String> apps, long durMs) {
         LockClock.Chain ch = chain(c);
         List<Entry> list = live(c, ch);
         long now = System.currentTimeMillis();
@@ -190,6 +268,12 @@ final class XinfaLock {
         e.kind = kind;
         e.pkg = pkg;
         e.until = until;
+        if (apps != null) e.apps.addAll(apps);
+        if (KIND_ENV.equals(kind)) {
+            e.tools.addAll(ForceMode.tools(c));
+            e.exit = ForceExit.method(c);
+            e.exitParam = ForceExit.param(c, e.exit);
+        }
         e.timer = LockClock.Timer.start(ms, SystemClock.elapsedRealtime(), boot(c), now);
         list.add(e);
         save(c, list, ch);
@@ -261,6 +345,13 @@ final class XinfaLock {
     private static String cardFor = "";
     private static TextView cardLeft;
     private static boolean polling;
+    /** 强制页：这次从什么时候开始该出页面、上次什么时候叫过它（elapsedRealtime）。 */
+    private static long envSince;
+    private static long envAskedAt;
+    /** 响铃最长按这么久算：还没接通时系统不一定报「通话中」。 */
+    private static final long RING_MS = 90_000L;
+    private static String callPkg = "";
+    private static long callSince;
 
     private static void refreshSoon() {
         MAIN.post(() -> {
@@ -293,24 +384,65 @@ final class XinfaLock {
         startPolling(svc);
         com.ti.tasktimer.engine.Foreground fg = Engine.get(svc).foreground();
         String pkg = fg.pkg();
-        // 熄屏、锁屏、通话中、闹钟在响、知行自己的页面开着：都不盖
-        if (!screenUsable(svc) || Engine.inCall(svc) || LockPass.alarmRinging(svc)
+        // 熄屏、锁屏、闹钟在响、知行自己的页面开着：都不盖。通话中心法的锁让开；
+        // 强制模式不整个让开，只放通话页（见 appOutside）
+        boolean inCall = Engine.inCall(svc);
+        if (!screenUsable(svc) || LockPass.alarmRinging(svc) || LockPass.phoneRinging(svc)
                 || KnowDoApp.ownActivityVisible() || pkg == null) {
+            envSince = 0;
             hide(svc);
             return;
         }
         long now = System.currentTimeMillis();
         Entry hit = null;
+        Set<String> always = null;
         for (Entry e : list) {
             if (e.grantUntil > now) continue;
-            if (KIND_COVER.equals(e.kind) ? pkg.equals(e.pkg) : !LockPass.passes(svc, fg)) {
+            boolean cover;
+            if (inCall && !KIND_ENV.equals(e.kind)) {
+                continue;
+            } else if (KIND_COVER.equals(e.kind)) {
+                cover = pkg.equals(e.pkg);
+            } else if (KIND_ENV.equals(e.kind)) {
+                if (always == null) always = ForceMode.always(svc);
+                cover = appOutside(svc, pkg, e, always);
+            } else {
+                cover = !LockPass.passes(svc, fg);
+            }
+            if (cover) {
                 hit = e;
                 break;
             }
         }
         if (hit == null) {
+            envSince = 0;
             hide(svc);
             return;
+        }
+        // 强制模式用一个全屏页面而不是盖屏层：别的软件的悬浮窗浮在页面上面照常能用。
+        // 连着 0.4 秒都在不放行的地方才弹（切换软件的一瞬间不算）；叫了页面 1.5 秒还没出来
+        // （有的手机拦着不让弹）才退回盖屏层。
+        if (KIND_ENV.equals(hit.kind)) {
+            long t = SystemClock.elapsedRealtime();
+            if (envSince == 0) {
+                envSince = t;
+                MAIN.postDelayed(() -> evaluate(svc), 450L);
+            }
+            if (t - envSince < 400L) {
+                hide(svc);
+                return;
+            }
+            if (t - envAskedAt >= 1000L) {
+                envAskedAt = t;
+                openForceHome(svc);
+                MAIN.postDelayed(() -> evaluate(svc), 1600L);
+            }
+            if (t - envSince < 1900L) {
+                hide(svc);
+                return;
+            }
+        } else {
+            envSince = 0;
         }
         long left = hit.timer.remaining(SystemClock.elapsedRealtime(), boot(svc), now);
         String key = hit.xinfa + "|" + hit.kind + "|" + (KIND_LOCK.equals(hit.kind) && !LockPass.picked(svc) ? "pick" : "card")
@@ -322,6 +454,56 @@ final class XinfaLock {
         hide(svc);
         if (KIND_LOCK.equals(hit.kind) && !LockPass.picked(svc)) showPicker(svc, key);
         else showCard(svc, hit, left, key);
+    }
+
+    /**
+     * 屏幕上有没有不放行的软件。只看普通的软件窗口：别的软件的悬浮窗、画中画和输入法不算
+     * （看「最近谁发了窗口事件」的话，悬浮窗一动就会被当成换了软件）。读不到窗口时按前台记录判。
+     */
+    private static boolean appOutside(AccessibilityService svc, String fgPkg, Entry e, Set<String> always) {
+        boolean seen = false;
+        try {
+            for (AccessibilityWindowInfo w : svc.getWindows()) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                if (Build.VERSION.SDK_INT >= 26 && w.isInPictureInPictureMode()) continue;
+                AccessibilityNodeInfo root = w.getRoot();
+                if (root == null || root.getPackageName() == null) continue;
+                seen = true;
+                String p = root.getPackageName().toString();
+                if (!forcedOk(svc, p, e, always)) return true;
+            }
+        } catch (Exception ex) {
+            Log.w(TAG, "read windows failed", ex);
+        }
+        return !seen && !forcedOk(svc, fgPkg, e, always);
+    }
+
+    private static boolean forcedOk(Context c, String pkg, Entry e, Set<String> always) {
+        return e.tools.contains(pkg) || LockPass.passesForced(c, pkg, e.apps, always) || onCall(c, pkg);
+    }
+
+    /** 微信这类网络通话：通话页放行；打完（不在通话中且过了响铃那一会儿）就不放了。 */
+    private static boolean onCall(Context c, String pkg) {
+        String cls = Engine.get(c).foreground().screenClass(pkg);
+        if (!LockRules.isCallScreen(pkg, cls)) {
+            if (pkg.equals(callPkg)) callPkg = "";
+            return false;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (!pkg.equals(callPkg)) {
+            callPkg = pkg;
+            callSince = now;
+        }
+        return Engine.inCall(c) || now - callSince < RING_MS;
+    }
+
+    private static void openForceHome(AccessibilityService svc) {
+        try {
+            svc.startActivity(new Intent(svc, ForceHomeActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ex) {
+            Log.w(TAG, "open force page failed", ex);
+        }
     }
 
     private static boolean screenUsable(Context c) {
@@ -360,6 +542,7 @@ final class XinfaLock {
 
         TextView title = new TextView(svc);
         title.setText(KIND_COVER.equals(e.kind) ? Strings.xinfaCoverTitle(e.name, AppLister.labelOf(svc, e.pkg))
+                : KIND_ENV.equals(e.kind) ? Strings.forceTitle(e.name, e.until)
                 : Strings.xinfaLockTitle(e.name, e.until));
         title.setTextSize(24);
         title.setTypeface(Typeface.SERIF, Typeface.BOLD);
@@ -373,13 +556,17 @@ final class XinfaLock {
         l.setPadding(0, dp(svc, 10), 0, dp(svc, 18));
         root.addView(l);
 
+        if (KIND_ENV.equals(e.kind)) addAllowedApps(svc, root, e);
+
         TextView note = new TextView(svc);
-        note.setText(Strings.xinfaLockStillWorks());
+        note.setText(KIND_ENV.equals(e.kind) ? Strings.forceStillWorks(ForceExit.NONE.equals(e.exit))
+                : Strings.xinfaLockStillWorks());
         note.setTextSize(14);
         note.setTextColor(Color.rgb(110, 100, 90));
         root.addView(note);
 
-        root.addView(button(svc, Strings.lockGoHome(), true, v -> goHome(svc)));
+        // 强制模式里桌面本身也盖着，这一页就是能用软件的入口
+        if (!KIND_ENV.equals(e.kind)) root.addView(button(svc, Strings.lockGoHome(), true, v -> goHome(svc)));
         final XinfaEarn.Offer earn = XinfaEarn.offer(svc, e.xinfa);
         if (earn != null) {
             // 按两下：第一下换成确认字样，免得顺手一点就放开
@@ -394,7 +581,13 @@ final class XinfaLock {
                 grant(svc, e.xinfa, earn.minutes * 60_000L);
             }));
         }
-        root.addView(button(svc, Strings.xinfaLockNeedIt(), false, v -> openEscape(svc, e)));
+        if (KIND_ENV.equals(e.kind)) {
+            if (!ForceExit.NONE.equals(e.exit)) {
+                root.addView(button(svc, Strings.forceExitButton(), false, v -> openForceExit(svc, e)));
+            }
+        } else {
+            root.addView(button(svc, Strings.xinfaLockNeedIt(), false, v -> openEscape(svc, e)));
+        }
 
         android.widget.ScrollView sv = new android.widget.ScrollView(svc);
         sv.setFillViewport(true);
@@ -402,6 +595,41 @@ final class XinfaLock {
         sv.addView(root);
         attach(svc, sv, key);
         cardLeft = l;
+    }
+
+    /** 强制模式那一页：列这些能用的软件，点了直接打开；必要工具收着，点一下展开。 */
+    private static void addAllowedApps(final AccessibilityService svc, LinearLayout root, Entry e) {
+        TextView head = new TextView(svc);
+        head.setText(Strings.forceOnlyThese());
+        head.setTextSize(16);
+        head.setTextColor(Color.rgb(40, 34, 28));
+        root.addView(head);
+        List<String> main = ForceMode.shown(svc, e.apps);
+        for (String pkg : main) addOpenButton(svc, root, pkg, true);
+
+        final LinearLayout more = new LinearLayout(svc);
+        more.setOrientation(LinearLayout.VERTICAL);
+        more.setVisibility(View.GONE);
+        for (String pkg : e.tools) if (!main.contains(pkg)) addOpenButton(svc, more, pkg, false);
+        if (more.getChildCount() == 0) return;
+        root.addView(button(svc, Strings.forceTools(), false,
+                v -> more.setVisibility(more.getVisibility() == View.GONE ? View.VISIBLE : View.GONE)));
+        root.addView(more);
+    }
+
+    private static void addOpenButton(final AccessibilityService svc, LinearLayout box, String pkg,
+                                      boolean primary) {
+        final Intent open = svc.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (open == null) return; // 输入法这类没有图标的不列
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        box.addView(button(svc, AppLister.labelOf(svc, pkg), primary, v -> {
+            hide(svc);
+            try {
+                svc.startActivity(open);
+            } catch (Exception ex) {
+                Log.w(TAG, "open allowed app failed", ex);
+            }
+        }));
     }
 
     private static void attach(AccessibilityService svc, View v, String key) {
@@ -457,6 +685,19 @@ final class XinfaLock {
         }
     }
 
+    private static void openForceExit(AccessibilityService svc, Entry e) {
+        hide(svc);
+        Intent i = new Intent(svc, ForceExitActivity.class);
+        i.putExtra(ForceExitActivity.EXTRA_ID, e.xinfa);
+        i.putExtra(ForceExitActivity.EXTRA_NAME, e.name);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            svc.startActivity(i);
+        } catch (Exception ex) {
+            Log.w(TAG, "open force exit failed", ex);
+        }
+    }
+
     private static void startPolling(AccessibilityService svc) {
         if (polling) return;
         polling = true;
@@ -468,7 +709,7 @@ final class XinfaLock {
         AccessibilityService s = KnowDoAccessibilityService.get();
         if (s == null) return;
         try {
-            android.view.accessibility.AccessibilityNodeInfo root = s.getRootInActiveWindow();
+            AccessibilityNodeInfo root = s.getRootInActiveWindow();
             if (root != null && root.getPackageName() != null) {
                 Engine.get(s).foreground().onRoot(root.getPackageName().toString(), System.currentTimeMillis());
             }

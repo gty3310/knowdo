@@ -871,6 +871,7 @@ public final class TaskEditSheet {
                     ? new ArrayList<>(weekdays) : new ArrayList<>();
             if (!subtaskLocked) target.durationMinutes = dur;
             target.alarmMode = alarmMode[0];
+            final boolean wasForced = ForceMode.forced(target.scenarios);
             target.scenarios = new ArrayList<>(scenarios);
             boolean recurring = TaskItem.REPEAT_DAILY.equals(repeat[0])
                     || TaskItem.REPEAT_WEEKLY.equals(repeat[0]);
@@ -903,6 +904,7 @@ public final class TaskEditSheet {
                 target.noGuard = noGuard[0]; // 只改开关本身，不碰 focusMode 等原配置
                 target.touch();
             if (creating) store.add(target); else store.save();
+                if (!wasForced) ForceMode.applyIfRunning(ctx, target); // 计时中才勾上强制
                 GuardGate.invalidate();
                 if (!creating && !wasNoGuard && noGuard[0]
                         && TimerState.isRunning(ctx) && target.id.equals(TimerState.taskId(ctx))) {
@@ -1063,10 +1065,12 @@ public final class TaskEditSheet {
                                       final TaskItem src, final Set<String> sel,
                                       final Runnable onDone) {
         LinkedHashSet<String> knownSet = new LinkedHashSet<>();
+        knownSet.add(ForceMode.TAG);
         knownSet.add("有网");
         knownSet.add("无网");
         knownSet.add("跟 AI 聊天");
         knownSet.addAll(store.allScenarios());
+        knownSet.addAll(WorkEnv.all(act).keySet());
         knownSet.addAll(sel);
         final List<String> known = new ArrayList<>(knownSet);
         // 临时集：点「完成」才写回工作集，取消不留痕（与既有 dialogScenarios 同语义）
@@ -1083,9 +1087,11 @@ public final class TaskEditSheet {
                 .setPositiveButton(Strings.en() ? "Done" : "完成", (d, w) -> {
                     List<String> kept = WorkEnv.checkedScenarios(act,
                             new ArrayList<>(sel), new ArrayList<>(tmp));
+                    boolean newlyForced = ForceMode.forced(kept) && !ForceMode.forced(new ArrayList<>(sel));
                     sel.clear();
                     sel.addAll(kept);
                     onDone.run();
+                    if (newlyForced) ForceExitPicker.show(act, null);
                 })
                 .setNeutralButton(Strings.en() ? "+ New environment" : "＋新增环境", (d, w) -> {
                     final EditText input = new EditText(act);

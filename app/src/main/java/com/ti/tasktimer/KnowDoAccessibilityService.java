@@ -88,6 +88,9 @@ public class KnowDoAccessibilityService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        // 装了新软件问归哪一类
+        NewApps.listen(this);
+        NewApps.sweep(this);
         try { BedtimeLock.onAlarm(this); } catch (Exception ignored) { }
         // 心法积木锁着的（重启、进程被杀后）接着锁（4f）
         try { XinfaLock.onConnected(this); } catch (Exception ignored) { }
@@ -110,6 +113,7 @@ public class KnowDoAccessibilityService extends AccessibilityService {
     @Override
     public boolean onUnbind(Intent intent) {
         guardActive = false;
+        NewApps.stopListening(this);
         try { WechatVideoWatch.shutdown(this); } catch (Exception ignored) { }
         try { BedtimeLock.shutdown(this); } catch (Exception ignored) { }
         if (handler != null) handler.removeCallbacksAndMessages(null);
@@ -139,7 +143,7 @@ public class KnowDoAccessibilityService extends AccessibilityService {
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 && event.getPackageName() != null) {
             String pkg = event.getPackageName().toString();
-            // 键盘和常驻名单里的悬浮窗浮在别的软件上面，不算换了软件
+            // 键盘和必要工具里的悬浮窗浮在别的软件上面，不算换了软件
             if (!floatsOver(event, pkg)) lastFgPkg = pkg;
             // 分神处置盖住（v1.80.0）：前台回到被盖软件→拉起盖屏；切去别的软件→收起盖屏
             try { AppBlock.checkForeground(this, pkg); } catch (Exception ignored) { }
@@ -154,7 +158,7 @@ public class KnowDoAccessibilityService extends AccessibilityService {
         }
     }
 
-    /** 这个窗口事件是不是浮层：只看输入法和常驻名单里的软件，再按窗口类型确认。 */
+    /** 这个窗口事件是不是浮层：只看输入法和必要工具里的软件，再按窗口类型确认。 */
     private boolean floatsOver(AccessibilityEvent event, String pkg) {
         try {
             boolean keyboard = SysPkgs.isIme(this, pkg);
