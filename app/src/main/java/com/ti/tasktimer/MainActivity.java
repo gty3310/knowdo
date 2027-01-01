@@ -300,7 +300,7 @@ public class MainActivity extends Activity {
         if (Ui.dark(this) != appliedDark || Ui.en(this) != appliedEn) { recreate(); return; }
         FloatingWindow.ensureShown(this); // 回前台补一次：系统卸掉 overlay 时立刻重建
         A11yHealth.check(this); // 无障碍服务开着却被系统停了：提醒关了再开
-        try { TestPanel.ensure(this); } catch (Exception e) { android.util.Log.w("MainActivity", "test panel failed", e); } // 测试者模式：测试面板小圆点
+        try { TestPanel.ensure(this); } catch (Exception e) { android.util.Log.w("MainActivity", "test panel failed", e); } // 测试者模式：测试面板小标签
         store.load();
         // issue #30 存量清理：日程缓存里自动排进去、但不属于那一天的块（截止在未来等）先摘掉，
         // 必须排在滚入之前——滚入会把「往日日程里出现过」的任务截止日改成新的今天
