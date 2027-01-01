@@ -4095,6 +4095,7 @@ public class MainActivity extends Activity {
         knownSet.add("无网");
         knownSet.add("跟 AI 聊天");
         knownSet.addAll(store.allScenarios());
+        knownSet.addAll(WorkEnv.all(this).keySet());
         knownSet.addAll(t.scenarios);
         final List<String> known = new ArrayList<>(knownSet);
         final Set<String> sel = new LinkedHashSet<>(t.scenarios);
