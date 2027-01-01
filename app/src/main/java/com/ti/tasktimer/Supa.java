@@ -309,6 +309,13 @@ public final class Supa {
         return send(con, bodyJson);
     }
 
+    /** 调数据库函数（心法集市只走函数，不直接读写表）。回原样的响应体：数组、带引号的串或空。 */
+    static String rpc(Context c, String fn, JSONObject args) throws Exception {
+        Resp r = rest(c, "POST", "rpc/" + fn, args, null);
+        if (r.status >= 400) throw new Err(r.status, r.body);
+        return r.body;
+    }
+
     // ---------------- HTTP 核心 ----------------
     private static Resp request(String method, String url, JSONObject body, String bearer) throws Exception {
         HttpURLConnection con = open(url, method);

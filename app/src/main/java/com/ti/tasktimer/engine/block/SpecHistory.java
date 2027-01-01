@@ -154,6 +154,7 @@ public final class SpecHistory {
             case "user_edit": return en ? "edited in the editor" : "在编辑器里改";
             case "revert": return en ? "rolled back to an earlier version" : "退回到以前的一版";
             case "restore": return en ? "restored from recently deleted" : "从最近删除恢复";
+            case "market": return en ? "taken from the market" : "从心法集市拿来";
             case "user_delete": return en ? "deleted" : "删掉";
             case "conflict_mine": return en ? "edited elsewhere at the same time; this copy wasn't used"
                     : "两边同时改过，这一份当时没用上";

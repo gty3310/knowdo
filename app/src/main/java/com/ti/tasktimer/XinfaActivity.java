@@ -93,7 +93,26 @@ public class XinfaActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (onList) showList();
+        if (onList) {
+            showList();
+            loadPublished();
+        }
+    }
+
+    /** 拉一次自己发布着哪些，卡片上标「已公开 · 几人拿过」。没登录、没网、集市没开都当没有。 */
+    private void loadPublished() {
+        if (!Supa.isLoggedIn(this)) return;
+        new Thread(() -> {
+            try {
+                XinfaMarket.loadMine(this);
+            } catch (Exception e) {
+                android.util.Log.w("XinfaActivity", "market mine failed", e);
+                return;
+            }
+            runOnUiThread(() -> {
+                if (onList && !isFinishing() && !isDestroyed()) showList();
+            });
+        }, "xinfa-mine").start();
     }
 
     private boolean onList;
@@ -112,6 +131,13 @@ public class XinfaActivity extends Activity {
         col.addView(back);
 
         col.addView(serif(Strings.xinfaTitle(), 26, Ui.text(this), true));
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        Button mineTab = smallButton(Strings.marketTabMine(), null);
+        mineTab.setEnabled(false);
+        tabs.addView(mineTab);
+        tabs.addView(smallButton(Strings.marketTab(), v -> XinfaMarketActivity.open(this)));
+        col.addView(tabs);
         TextView note = tv(Strings.xinfaDemoNote(), 13, Ui.sub(this));
         note.setPadding(0, dp(6), 0, dp(12));
         col.addView(note);
@@ -298,6 +324,13 @@ public class XinfaActivity extends Activity {
         TextView trig = tv(triggerText(sp), 13, Ui.sub(this));
         trig.setPadding(0, dp(4), 0, dp(6));
         card.addView(trig);
+        String author = com.ti.tasktimer.engine.block.MarketSpec.author(sp);
+        if (author != null) card.addView(tv(Strings.marketFrom(author), 12, Ui.sub(this)));
+        final org.json.JSONObject pub = XinfaMarket.published(this, id);
+        if (pub != null) {
+            card.addView(tv(pub.optBoolean("hidden") ? Strings.marketHidden()
+                    : Strings.marketPublished(pub.optInt("takes")), 12, Ui.accent(this)));
+        }
         addUsageLine(card, id);
         addBlockControls(card, sp);
 
@@ -317,12 +350,25 @@ public class XinfaActivity extends Activity {
             }));
         }
         card.addView(btnRow);
+        // 拿来的那份不再往回发，只发自己写的和自带的
+        if (author == null) {
+            LinearLayout share = new LinearLayout(this);
+            share.setOrientation(LinearLayout.HORIZONTAL);
+            share.addView(smallButton(pub == null ? Strings.marketPublish() : Strings.marketUpdate(),
+                    v -> XinfaMarketActivity.openPublish(this, id)));
+            if (pub != null) {
+                share.addView(smallButton(Strings.marketUnpublish(),
+                        v -> XinfaMarketActivity.confirmUnpublish(this, id, name, this::showList)));
+            }
+            card.addView(share);
+        }
         if (it == null) {
             LinearLayout own = new LinearLayout(this);
             own.setOrientation(LinearLayout.HORIZONTAL);
             own.addView(smallButton(Strings.xinfaCopy(), v -> XinfaEditActivity.copy(this, sp)));
             own.addView(smallButton(Strings.xinfaDelete(), v -> new android.app.AlertDialog.Builder(this)
                     .setTitle(Strings.xinfaDeleteTitle(name))
+                    .setMessage(pub == null ? null : Strings.marketDeleteKeeps())
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(Strings.xinfaDelete(), (d, w) -> XinfaSaver.delete(this, id, err -> {
                         if (err == null) {
