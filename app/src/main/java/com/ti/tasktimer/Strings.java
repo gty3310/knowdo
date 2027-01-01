@@ -104,7 +104,7 @@ public final class Strings {
     public static String grpGeneral() { return s("通用", "General"); }
     public static String guardWhitelist() { return s("必要工具", "Essential tools"); }
     public static String guardWhitelistSub() {
-        return s("永远不看也不拦。电话、短信、相机、计算器、输入法默认勾好",
+        return s("永远不看也不拦。电话、短信、相机、计算器、日历、相册、VPN、输入法默认勾好",
                 "Never watched or blocked. Phone, messages, camera, calculator and keyboards are ticked by default");
     }
     public static String newAppTitle(String app) {
@@ -127,6 +127,7 @@ public final class Strings {
     public static String workEnvNew() { return s("＋ 新建环境", "+ New environment"); }
     public static String forceOption() { return s("强制模式（计时中只能开环境里的软件）", "Forced mode (only this environment's apps while timing)"); }
     public static String forceTitle(String name, String until) { return s("强制模式「" + name + "」到 " + until, "Forced mode \"" + name + "\" until " + until); }
+    public static String forceTools() { return s("必要工具", "Essential tools"); }
     public static String forceOnlyThese() { return s("只有这些能用", "Only these are available"); }
     public static String forceStillWorks(boolean noExit) { return noExit ? s("电话、短信、闹钟和紧急呼叫照常能用。到点才解开", "Calls, texts, alarms and emergency calls still work. It lifts only when time is up") : s("电话、短信、闹钟和紧急呼叫照常能用", "Calls, texts, alarms and emergency calls still work"); }
     public static String forceNoApps() { return s("强制模式没开：这个任务的环境里还没有软件", "Forced mode is off: no apps in this task's environment"); }

@@ -2,6 +2,8 @@ package com.ti.tasktimer;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ResolveInfo;
+import android.provider.Settings;
 import android.provider.Telephony;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -141,6 +143,24 @@ final class ForceMode {
         out.addAll(apps);
         out.add(c.getPackageName());
         return new ArrayList<>(out);
+    }
+
+    /**
+     * 强制模式里也一直能开的必要工具（盖屏上收在「必要工具」里）。系统设置除外：
+     * 能进设置就能把知行关掉，强制就不成立了。
+     */
+    static Set<String> tools(Context c) {
+        Set<String> out = new TreeSet<>(GuardWhitelist.all(c));
+        out.remove("com.android.settings");
+        try {
+            for (ResolveInfo r : c.getPackageManager()
+                    .queryIntentActivities(new Intent(Settings.ACTION_SETTINGS), 0)) {
+                out.remove(r.activityInfo.packageName);
+            }
+        } catch (Exception e) {
+            android.util.Log.w("ForceMode", "find settings failed", e);
+        }
+        return out;
     }
 
     private static void toast(Context c, String s) {

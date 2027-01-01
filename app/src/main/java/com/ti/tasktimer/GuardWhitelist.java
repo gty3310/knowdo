@@ -89,7 +89,7 @@ final class GuardWhitelist {
     private static Set<String> presets;
     private static long presetsAt;
 
-    /** 这台手机上默认算必要工具的软件：默认电话、默认短信、系统相机和计算器、启用着的输入法。 */
+    /** 这台手机上默认算必要工具的软件：默认电话、默认短信、系统相机、计算器、日历、相册、VPN、启用着的输入法。 */
     static synchronized Set<String> presets(Context c) {
         long now = System.currentTimeMillis();
         if (presets != null && now - presetsAt < PRESET_TTL_MS) return presets;
@@ -118,6 +118,33 @@ final class GuardWhitelist {
             }
         } catch (Exception e) {
             android.util.Log.w("GuardWhitelist", "find camera or calculator failed", e);
+        }
+        try {
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            for (String category : new String[]{android.content.Intent.CATEGORY_APP_CALENDAR,
+                    android.content.Intent.CATEGORY_APP_GALLERY}) {
+                android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                        .addCategory(category);
+                for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(i, 0)) {
+                    String pkg = r.activityInfo.packageName;
+                    if (SysPkgs.isSystemApp(c, pkg)) out.add(pkg);
+                }
+            }
+            Set<String> browsers = new TreeSet<>();
+            android.content.Intent web = new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("http://example.com"))
+                    .addCategory(android.content.Intent.CATEGORY_BROWSABLE);
+            for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(web,
+                    android.content.pm.PackageManager.MATCH_ALL)) {
+                browsers.add(r.activityInfo.packageName);
+            }
+            // 带 VPN 功能的浏览器不算：浏览器里的内容照查
+            for (android.content.pm.ResolveInfo r : pm.queryIntentServices(
+                    new android.content.Intent("android.net.VpnService"), 0)) {
+                if (!browsers.contains(r.serviceInfo.packageName)) out.add(r.serviceInfo.packageName);
+            }
+        } catch (Exception e) {
+            android.util.Log.w("GuardWhitelist", "find calendar, gallery or vpn failed", e);
         }
         try {
             // 只认用户启用着的输入法：有些大软件里带一个没启用的输入法，不能整个放过

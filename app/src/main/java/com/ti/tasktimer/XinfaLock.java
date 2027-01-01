@@ -70,6 +70,8 @@ final class XinfaLock {
         LockClock.Timer timer = new LockClock.Timer();
         long grantUntil;
         Set<String> apps = new HashSet<>();
+        /** 强制模式：上锁时的必要工具。 */
+        Set<String> tools = new HashSet<>();
         /** 强制模式：上锁那一刻记下的退法和它的数（{@link ForceExit}）。 */
         String exit = "";
         int exitParam;
@@ -77,7 +79,7 @@ final class XinfaLock {
         JSONObject toJson() throws Exception {
             return new JSONObject().put("xinfa", xinfa).put("name", name).put("kind", kind).put("pkg", pkg)
                     .put("until", until).put("timer", timer.toJson()).put("grant", grantUntil)
-                    .put("apps", new JSONArray(apps))
+                    .put("apps", new JSONArray(apps)).put("tools", new JSONArray(tools))
                     .put("exit", exit).put("param", exitParam);
         }
 
@@ -94,6 +96,8 @@ final class XinfaLock {
             e.exitParam = o.optInt("param", 0);
             JSONArray apps = o.optJSONArray("apps");
             if (apps != null) for (int i = 0; i < apps.length(); i++) e.apps.add(apps.optString(i));
+            JSONArray tools = o.optJSONArray("tools");
+            if (tools != null) for (int i = 0; i < tools.length(); i++) e.tools.add(tools.optString(i));
             return e;
         }
     }
@@ -227,6 +231,7 @@ final class XinfaLock {
         e.until = until;
         if (apps != null) e.apps.addAll(apps);
         if (KIND_ENV.equals(kind)) {
+            e.tools.addAll(ForceMode.tools(c));
             e.exit = ForceExit.method(c);
             e.exitParam = ForceExit.param(c, e.exit);
         }
@@ -349,7 +354,7 @@ final class XinfaLock {
                 cover = pkg.equals(e.pkg);
             } else if (KIND_ENV.equals(e.kind)) {
                 if (always == null) always = ForceMode.always(svc);
-                cover = !LockPass.passesForced(svc, pkg, e.apps, always);
+                cover = !e.tools.contains(pkg) && !LockPass.passesForced(svc, pkg, e.apps, always);
             } else {
                 cover = !LockPass.passes(svc, fg);
             }
@@ -465,26 +470,39 @@ final class XinfaLock {
         cardLeft = l;
     }
 
-    /** 强制模式那一页：只列这些能用的软件，点了直接打开。电话总在里面。 */
+    /** 强制模式那一页：列这些能用的软件，点了直接打开；必要工具收着，点一下展开。 */
     private static void addAllowedApps(final AccessibilityService svc, LinearLayout root, Entry e) {
         TextView head = new TextView(svc);
         head.setText(Strings.forceOnlyThese());
         head.setTextSize(16);
         head.setTextColor(Color.rgb(40, 34, 28));
         root.addView(head);
-        for (final String pkg : ForceMode.shown(svc, e.apps)) {
-            final Intent open = svc.getPackageManager().getLaunchIntentForPackage(pkg);
-            if (open == null) continue;
-            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            root.addView(button(svc, AppLister.labelOf(svc, pkg), true, v -> {
-                hide(svc);
-                try {
-                    svc.startActivity(open);
-                } catch (Exception ex) {
-                    Log.w(TAG, "open allowed app failed", ex);
-                }
-            }));
-        }
+        List<String> main = ForceMode.shown(svc, e.apps);
+        for (String pkg : main) addOpenButton(svc, root, pkg, true);
+
+        final LinearLayout more = new LinearLayout(svc);
+        more.setOrientation(LinearLayout.VERTICAL);
+        more.setVisibility(View.GONE);
+        for (String pkg : e.tools) if (!main.contains(pkg)) addOpenButton(svc, more, pkg, false);
+        if (more.getChildCount() == 0) return;
+        root.addView(button(svc, Strings.forceTools(), false,
+                v -> more.setVisibility(more.getVisibility() == View.GONE ? View.VISIBLE : View.GONE)));
+        root.addView(more);
+    }
+
+    private static void addOpenButton(final AccessibilityService svc, LinearLayout box, String pkg,
+                                      boolean primary) {
+        final Intent open = svc.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (open == null) return; // 输入法这类没有图标的不列
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        box.addView(button(svc, AppLister.labelOf(svc, pkg), primary, v -> {
+            hide(svc);
+            try {
+                svc.startActivity(open);
+            } catch (Exception ex) {
+                Log.w(TAG, "open allowed app failed", ex);
+            }
+        }));
     }
 
     private static void attach(AccessibilityService svc, View v, String key) {
