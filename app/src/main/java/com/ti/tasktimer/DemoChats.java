@@ -64,7 +64,7 @@ public final class DemoChats {
                 "改一个任务的时间", "Moving a task",
                 "昨天", "Yesterday", false));
         ALL.add(new Session("demo_plain_principle",
-                "问一句原则", "Asking about a principle",
+                "问一句心法", "Asking about a rule",
                 "上周", "Last week", false));
     }
 
@@ -168,7 +168,7 @@ public final class DemoChats {
                 break;
             }
             case "demo_plain_principle": {
-                ms.add(u("我有条原则是说，答应别人的事之前先问问自己的心，是什么意思来着"));
+                ms.add(u("我有条心法是说，答应别人的事之前先问问自己的心，是什么意思来着"));
                 ms.add(a("就是：先别急着答应。问问自己——这件事，是真心想做，还是怕拒绝了不好意思"));
                 ms.add(u("怕不好意思的时候多"));
                 ms.add(a("那就更要先停一停。答应了做不到，比当时拒绝更伤人"));

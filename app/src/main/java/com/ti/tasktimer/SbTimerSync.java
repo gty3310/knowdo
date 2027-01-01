@@ -253,6 +253,7 @@ public final class SbTimerSync {
                 }
                 ResumeReminder.cancel(c);
                 TimerState.clearPaused(c);
+                ForceMode.onStopped(c);
                 AlertHelper.cancelAlert(c);
                 TimerState.logEvent(c, "跨设备同步：远端已结束计时，本机跟随停止");
                 changed = true;

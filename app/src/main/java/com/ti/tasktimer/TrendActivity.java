@@ -373,7 +373,7 @@ public class TrendActivity extends Activity {
         metricRow.removeAllViews();
         metricRow.addView(chip(s("知行指数", "Unity index"), metric == METRIC_ZHIXING,
                 v -> { metric = METRIC_ZHIXING; rebuild(); }));
-        metricRow.addView(chip(s("原则践行", "Principles"), metric == METRIC_PRINCIPLE,
+        metricRow.addView(chip(s("心法践行", "Rules"), metric == METRIC_PRINCIPLE,
                 v -> { metric = METRIC_PRINCIPLE; rebuild(); }));
         metricRow.addView(chip(s("动机至善", "Motive"), metric == METRIC_MOTIVE,
                 v -> { metric = METRIC_MOTIVE; rebuild(); }));

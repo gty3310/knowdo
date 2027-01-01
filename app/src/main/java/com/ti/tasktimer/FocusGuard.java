@@ -146,6 +146,12 @@ public final class FocusGuard {
         }
         if (p.getStringSet("session_allow", new HashSet<>()).contains(fg)) return;
 
+        // 工作环境里的软件：打开不拦（内容另由屏幕内容守卫看）
+        if (WorkEnv.allowsOpening(c, task, fg)) {
+            if (gracePkg != null && !gracePkg.equals(fg)) clearGrace(c);
+            return;
+        }
+
         // 任务软件名单·白（v1.26.0）：当前任务名单里放行的软件，本次计时内
         // 不再触发专注规则问询（与 session_allow 同位，排在宽限处理之前）
         if (AppLists.TIER_WHITE.equals(AppLists.tierFor(c, task.id, fg))) {
@@ -196,7 +202,7 @@ public final class FocusGuard {
 
     private static boolean isExempt(Context c, String fg, TaskItem task) {
         if (fg.equals(c.getPackageName())) return true;
-        if (GuardWhitelist.has(c, fg)) return true; // 守卫白名单
+        if (GuardWhitelist.has(c, fg)) return true; // 必要工具
         if (fg.equals("com.android.systemui") || fg.equals("android")) return true;
         String launcher = AppLister.launcherPackage(c);
         if (launcher != null && fg.equals(launcher)) return true;

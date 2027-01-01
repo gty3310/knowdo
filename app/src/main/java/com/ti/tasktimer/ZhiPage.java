@@ -27,6 +27,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.ti.tasktimer.engine.block.BlockRegistry;
+import com.ti.tasktimer.engine.block.PrincipleRemind;
+import com.ti.tasktimer.engine.block.SpecException;
+import com.ti.tasktimer.engine.block.SpecReadback;
+import com.ti.tasktimer.engine.block.XinfaSpec;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -90,15 +96,17 @@ public final class ZhiPage {
     // 隐藏列表页（不在切换条里，回退高亮「志」）。PAGE_DIARY 保留为察组的别名
     // （日记的家在察组，旧引用按别名走）。
     public static final int PAGE_ZHIASP = 0;
-    public static final int PAGE_MING = 1;
+    public static final int PAGE_XINFA = 1;
     public static final int PAGE_JIE = 2;
     public static final int PAGE_CHA = 3;
     public static final int PAGE_QUESTION = 4;
     public static final int PAGE_PERSON = 5;
     public static final int PAGE_VALUE = 6;
     private static final int PAGE_DIARY = PAGE_CHA;
-    private static final String[] PAGE_NAMES = {"志", "明", "戒", "察", "问", "人"};
-    private static final String[] PAGE_NAMES_EN = {"Aspiration", "Mind", "Precepts", "Reflect", "Questions", "People"};
+    private static final String[] PAGE_NAMES = {"志", "心法", "戒", "察", "问", "人"};
+    private static final String[] PAGE_NAMES_EN = {"Aspiration", "Rules", "Precepts", "Reflect", "Questions", "People"};
+    /** 切换条上的先后（用户 2027-01-01：心法排第一）；上面的组号不变，外部深链照旧。 */
+    private static final int[] SEG_ORDER = {PAGE_XINFA, PAGE_ZHIASP, PAGE_JIE, PAGE_CHA, PAGE_QUESTION, PAGE_PERSON};
 
     private static final String PREF = "zhi_cache";
     private static final String MODE_PREF = "zhi2_mode";
@@ -165,7 +173,7 @@ public final class ZhiPage {
     private final Map<String, Runnable> rtPending = new HashMap<>();
 
     // 列表状态（三页各自一份）
-    private int page = PAGE_ZHIASP;
+    private int page = PAGE_XINFA;
     private final String[] queries = {"", "", "", "", "", "", ""};
     private final List<Set<String>> tagSel = new ArrayList<>();
     private FrameLayout root;
@@ -583,7 +591,7 @@ public final class ZhiPage {
     }
     private List<String> pageTags() {
         List<String> out = new ArrayList<>();
-        if (page == PAGE_MING || page == PAGE_JIE || page == PAGE_VALUE) {
+        if (page == PAGE_XINFA || page == PAGE_VALUE) {
             for (Principle p : principles) for (String tg : p.tags) if (!out.contains(tg)) out.add(tg);
         } else if (page == PAGE_QUESTION) {
             for (Question q : questions) for (String tg : q.tags) if (!out.contains(tg)) out.add(tg);
@@ -1319,7 +1327,7 @@ public final class ZhiPage {
      *  编辑页；本地模型里还没有这条时只停在原则列表，不硬开空页。 */
     public void openPrincipleById(String id) {
         Principle _p = principleById(id);
-        page = _p != null ? pageForKind(_p.kind) : PAGE_MING;
+        page = _p != null ? pageForKind(_p.kind) : PAGE_XINFA;
         if (principleById(id) == null) { renderList(); return; }
         pushEdit(T_PRINCIPLE, id);
     }
@@ -1373,7 +1381,7 @@ public final class ZhiPage {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(18), dp(20), dp(18), dp(24));
         col.addView(headRowWithBurger(serif(s("致良知", "Liangzhi"), 23, inkC(), true)));
-        TextView hint = tv(s("先登录，这里才有你的知", "Sign in first — your principles and questions live here"), 15, inkC());
+        TextView hint = tv(s("先登录，这里才有你的知", "Sign in first — your rules and questions live here"), 15, inkC());
         hint.setPadding(0, dp(22), 0, 0);
         col.addView(hint);
         TextView sub = tv(s("到日程页右上角的设置里登录你的账号", "Sign in from Settings on the Schedule page"), 12.5f, subC());
@@ -1418,7 +1426,7 @@ public final class ZhiPage {
 
         col.addView(headRowWithBurger(serif(s("致良知", "Liangzhi"), 23, inkC(), true)));
 
-        if (fetchFailed) {
+        if (fetchFailed && page != PAGE_XINFA) {   // 心法里有只存本机的那些，连不上也照常列
             TextView t = tv(s("连不上，暂时看不到你的知", "Can't connect — your entries are out of reach for now"), 15, inkC());
             t.setPadding(0, dp(22), 0, 0);
             col.addView(t);
@@ -1449,7 +1457,7 @@ public final class ZhiPage {
             col.addView(off);
         }
 
-        // 六组切换：志 / 明 / 戒 / 察 / 问 / 人（v1.82.0）
+        // 六组切换：心法 / 志 / 戒 / 察 / 问 / 人
         LinearLayout seg = new LinearLayout(act);
         seg.setOrientation(LinearLayout.HORIZONTAL);
         seg.setBackground(roundBg(washC(), 0, 9));
@@ -1458,9 +1466,8 @@ public final class ZhiPage {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         segLp.topMargin = dp(14);
         col.addView(seg, segLp);
-        for (int i = 0; i < PAGE_NAMES.length; i++) {
-            final int idx = i;
-            TextView t = tv(s(PAGE_NAMES[i], PAGE_NAMES_EN[i]), 13, idx == selPage() ? inkC() : subC());
+        for (final int idx : SEG_ORDER) {
+            TextView t = tv(s(PAGE_NAMES[idx], PAGE_NAMES_EN[idx]), 13, idx == selPage() ? inkC() : subC());
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, dp(7), 0, dp(7));
             if (idx == selPage()) {
@@ -1486,7 +1493,7 @@ public final class ZhiPage {
 
         // 搜索（输字只重画结果区，不丢焦点）；志组不搜索
         final EditText search = new EditText(act);
-        if (page == PAGE_ZHIASP) search.setVisibility(View.GONE);
+        if (!hasFilters()) search.setVisibility(View.GONE);
         search.setHint(s("搜索" + pageName() + "…", "Search…"));
         search.setText(queries[page]);
         search.setTextSize(13.5f);
@@ -1507,8 +1514,8 @@ public final class ZhiPage {
         });
 
         // 筛选行（v1.67.0）：最前面永远钉 ★★ 与 ★（独立星筛选维度，与 tag 筛选
-        // 是 AND；tag 之间仍 OR）；点已选中的星取消。志组与察组无筛选行。
-        if (page != PAGE_ZHIASP && page != PAGE_CHA) {
+        // 是 AND；tag 之间仍 OR）；点已选中的星取消。志组、戒组（只剩习惯）与察组无筛选行。
+        if (hasFilters()) {
             FlowLayout flow = new FlowLayout(act, dp(6), dp(6));
             LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -1550,9 +1557,14 @@ public final class ZhiPage {
         col.addView(tools, tLp);
         countView = tv("", 11.5f, weakC());
         tools.addView(countView);
-        if (page != PAGE_ZHIASP && page != PAGE_CHA) {   // 志组/察组工具行只有计数（无复制、无卡片/列表双模式）
+        if (hasFilters()) {   // 志组/戒组/察组工具行只有计数（无复制、无卡片/列表双模式）
         View spacer = new View(act);
         tools.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
+        if (page == PAGE_XINFA) {
+            // 集市与管理（严格度、花费、最近删除、试一下、公开）仍在心法页里
+            tools.addView(toolButton(Strings.marketTab(), () -> XinfaMarketActivity.open(act)));
+            tools.addView(toolButton(s("管理", "Manage"), () -> act.startActivity(new Intent(act, XinfaActivity.class))));
+        }
         TextView copy = tv(s("复制", "Copy"), 12, inkC());
         copy.setPadding(dp(12), dp(5), dp(12), dp(5));
         copy.setBackground(roundBg(cardC(), subC(), 8));
@@ -1601,8 +1613,12 @@ public final class ZhiPage {
         FrameLayout.LayoutParams fabLp = new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.BOTTOM | Gravity.END);
         fabLp.rightMargin = dp(18);
         fabLp.bottomMargin = dp(18);
-        fabBtn.setOnClickListener(v -> openNew(pageType()));
-        if (page != PAGE_CHA && page != PAGE_ZHIASP) r.addView(fabBtn, fabLp);   // 日记不在这里新建；志组不新建条目（价值观经志组块进入）
+        fabBtn.setOnClickListener(v -> {
+            if (page == PAGE_XINFA) XinfaActivity.pickNew(act, () -> openNew(T_PRINCIPLE));
+            else openNew(pageType());
+        });
+        // 日记不在这里新建；志组不新建条目（价值观经志组块进入）；戒组的「添加习惯」在习惯卡下面
+        if (hasFilters()) r.addView(fabBtn, fabLp);
         fab = fabBtn;
 
         renderResults();
@@ -1611,6 +1627,23 @@ public final class ZhiPage {
     private String pageType() {
         return page == PAGE_QUESTION ? T_QUESTION : page == PAGE_PERSON ? T_PERSON
                 : page == PAGE_CHA ? T_DIARY : T_PRINCIPLE;
+    }
+
+    /** 有搜索、筛选、复制、卡片／列表和右下 ＋ 的组。 */
+    private boolean hasFilters() {
+        return page != PAGE_ZHIASP && page != PAGE_JIE && page != PAGE_CHA;
+    }
+
+    private TextView toolButton(String text, Runnable run) {
+        TextView t = tv(text, 12, inkC());
+        t.setPadding(dp(10), dp(5), dp(10), dp(5));
+        t.setBackground(roundBg(cardC(), subC(), 8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(6);
+        t.setLayoutParams(lp);
+        t.setOnClickListener(v -> run.run());
+        return t;
     }
 
     private boolean hitTags(List<String> tags) {
@@ -1629,7 +1662,7 @@ public final class ZhiPage {
     }
     /** 当前页对应的表若没拉到最新（stale）返回表名；关联表 stale 对所有页都算。 */
     private String staleTableForPage() {
-        String t = (page == PAGE_MING || page == PAGE_JIE || page == PAGE_VALUE) ? TB_PRINCIPLES
+        String t = (page == PAGE_XINFA || page == PAGE_VALUE) ? TB_PRINCIPLES
                 : page == PAGE_QUESTION ? TB_QUESTIONS
                 : page == PAGE_PERSON ? TB_PEOPLE : null;
         if (t != null && staleTables.contains(t)) return t;
@@ -1638,12 +1671,10 @@ public final class ZhiPage {
     }
     private List<Principle> filteredPrinciples() {
         String q = queries[page].trim();
-        // v1.82.0 按组分 kind：明=think、戒=act、价值观列表=value（其它页不走这里）
-        String kindFilter = page == PAGE_JIE ? "act" : page == PAGE_VALUE ? "value"
-                : page == PAGE_MING ? "think" : null;
+        // 按组分 kind：心法=思维＋行为、价值观列表=value（其它页不走这里）
         List<Principle> out = new ArrayList<>();
         for (Principle p : principles) {
-            if (kindFilter != null && !kindFilter.equals(p.kind)) continue;
+            if ("value".equals(p.kind) != (page == PAGE_VALUE)) continue;
             if (!hitTags(p.tags)) continue;
             if (!hitImportance(p.importance)) continue;
             if (!q.isEmpty() && !(p.title.contains(q) || p.body.contains(q))) continue;
@@ -1685,10 +1716,11 @@ public final class ZhiPage {
         if (rail != null) { rail.removeAllViews(); rail.setVisibility(View.GONE); }
         if (page == PAGE_ZHIASP) renderZhiAspResults();
         else if (page == PAGE_JIE) renderJieResults();
+        else if (page == PAGE_XINFA) renderXinfaResults();
         else if (page == PAGE_CHA) renderChaResults();
         else if (page == PAGE_QUESTION) renderQuestionResults();
         else if (page == PAGE_PERSON) renderPeopleResults();
-        else renderPrincipleResults();   // 明组与价值观列表：原则列表（按 kind 分组过滤）
+        else renderPrincipleResults();   // 价值观列表
     }
 
 
@@ -1704,7 +1736,7 @@ public final class ZhiPage {
     /** 六组页顶格言（Strings 双语）；价值观列表是志组的下钻，用志组格言。 */
     private String groupMotto() {
         switch (page) {
-            case PAGE_MING: return Strings.zhiMottoMing();
+            case PAGE_XINFA: return Strings.zhiMottoMing();
             case PAGE_JIE: return Strings.zhiMottoJie();
             case PAGE_CHA: return Strings.zhiMottoCha();
             case PAGE_QUESTION: return Strings.zhiMottoWen();
@@ -1790,19 +1822,14 @@ public final class ZhiPage {
                 .show();
     }
 
-    // ---- 戒组：守（max 习惯）＋行（行为原则＋其余习惯＋新建习惯入口） ----
+    // ---- 戒组：守（max 习惯）＋行（其余习惯＋新建习惯入口）；行为原则已并进心法 ----
     private void renderJieResults() {
+        countView.setText("");
         if (sectionHasHabits(HabitPage.SECTION_JIE_GUARD)) {
             resultsCol.addView(groupLabel(s("守 · 止持", "Hold back")));
             embedHabits(HabitPage.SECTION_JIE_GUARD);
         }
         resultsCol.addView(groupLabel(s("行 · 作持", "Act")));
-        List<Principle> list = filteredPrinciples();   // 本组已按 kind=act 过滤
-        countView.setText(s(list.size() + " 条", list.size() + " entries"));
-        if (!list.isEmpty()) {
-            boolean card = "card".equals(modeOf(page));
-            for (final Principle p : list) resultsCol.addView(card ? principleCard(p) : principleRow(p));
-        }
         // 其余习惯卡＋「＋ 添加习惯」：无其余习惯时也渲染（只出添加入口）
         embedHabits(HabitPage.SECTION_JIE_DO);
     }
@@ -1914,7 +1941,325 @@ public final class ZhiPage {
         for (String t : tags) meta.addView(tagChip(t));
     }
 
-    // ---- 原则 ----
+    // ---- 心法：会自己出手的（XinfaSpec 与三条旧心法）＋记在心里的（原来的原则） ----
+    /** 知页列表里的一条会出手的心法。 */
+    private static final class Rule {
+        String id, name = "", desc = "", state = "", find = "", principleId = "";
+        boolean on, block;
+    }
+
+    private List<Rule> rules() {
+        List<Rule> out = new ArrayList<>();
+        for (Xinfa.Item it : Xinfa.STARTERS) {
+            if (XinfaBlocks.isBlockXinfa(it.id)) {
+                XinfaSpec sp = XinfaBlocks.spec(act, it.id);
+                if (sp != null) out.add(ruleOf(sp));
+                continue;
+            }
+            Rule r = new Rule();
+            r.id = it.id;
+            r.name = Strings.en() ? it.nameEn : it.nameZh;
+            r.desc = Xinfa.desc(act, it);
+            r.on = Xinfa.isOn(act, it);
+            r.state = Strings.xinfaState(r.on ? XinfaSpec.MODE_LIVE : XinfaSpec.MODE_OFF);
+            out.add(r);
+        }
+        Set<String> merged = new HashSet<>();
+        for (XinfaSpec sp : XinfaBlocks.userSpecs(act)) {
+            Rule r = ruleOf(sp);
+            // 是某条文字的提醒：并成那一条（名字、正文跟文字走，点开进文字页）
+            Principle p = principleById(PrincipleRemind.principleOf(sp));
+            if (p != null && !"value".equals(p.kind) && merged.add(p.id)) {
+                r.principleId = p.id;
+                r.name = displayOf(p);
+                r.desc = firstLine(p.body);
+                r.find = p.title + "\n" + p.body;
+            }
+            out.add(r);
+        }
+        for (XinfaDrafts.Draft d : XinfaDrafts.unsaved(act)) {
+            Rule r = new Rule();
+            r.id = d.id;
+            r.block = true;
+            r.name = Strings.xinfaNewName();
+            try {
+                r.name = XinfaSpec.parse(d.json).name();
+            } catch (SpecException e) {
+                android.util.Log.w("ZhiPage", "unsaved draft unreadable: " + d.id, e);
+            }
+            r.state = Strings.xinfaNotSaved();
+            out.add(r);
+        }
+        out.sort((a, b) -> Boolean.compare(b.on, a.on));   // 开着的在前，其余保持原序
+        return out;
+    }
+
+    private Rule ruleOf(XinfaSpec sp) {
+        Rule r = new Rule();
+        r.id = sp.id();
+        r.block = true;
+        Xinfa.Item it = Xinfa.byId(r.id);
+        r.name = it == null ? sp.name() : Xinfa.nameOf(act, r.id);
+        r.desc = firstLine(it == null ? sp.body() : Xinfa.desc(act, it));
+        r.on = XinfaSpec.MODE_LIVE.equals(sp.mode());
+        r.state = Strings.xinfaState(sp.mode());
+        return r;
+    }
+
+    /** 会出手的心法没有星级和标签：点了这两种筛选时只看文字心法。 */
+    private List<Rule> filteredRules() {
+        List<Rule> out = new ArrayList<>();
+        if (starSel[page] != 0 || !tagSel.get(page).isEmpty()) return out;
+        String q = queries[page].trim();
+        for (Rule r : rules()) {
+            if (q.isEmpty() || r.name.contains(q) || r.desc.contains(q) || r.find.contains(q)) out.add(r);
+        }
+        return out;
+    }
+
+    /** 没有并进上面「会自己出手」里的那些文字心法。 */
+    private List<Principle> plainPrinciples(List<Rule> shown) {
+        Set<String> merged = new HashSet<>();
+        for (Rule r : shown) merged.add(r.principleId);
+        List<Principle> out = filteredPrinciples();
+        out.removeIf(p -> merged.contains(p.id));
+        return out;
+    }
+
+    private void renderXinfaResults() {
+        List<Rule> live = filteredRules();
+        List<Principle> plain = plainPrinciples(live);
+        int n = live.size() + plain.size();
+        countView.setText(s(n + " 条", n + " entries"));
+        if (n == 0) { resultsCol.addView(emptyHint()); return; }
+        boolean card = "card".equals(modeOf(page));
+        if (!live.isEmpty()) {
+            resultsCol.addView(groupLabel(s("会自己出手", "Acts on its own")));
+            for (Rule r : live) resultsCol.addView(card ? ruleCard(r) : ruleRow(r));
+        }
+        if (!plain.isEmpty()) {
+            resultsCol.addView(groupLabel(s("记在心里", "Kept in mind")));
+            for (Principle p : plain) resultsCol.addView(card ? principleCard(p) : principleRow(p));
+        }
+    }
+
+    private void openRule(Rule r) {
+        if (!r.principleId.isEmpty()) openEdit(T_PRINCIPLE, r.principleId);
+        else if (r.block) XinfaEditActivity.open(act, r.id);
+        else act.startActivity(new Intent(act, XinfaActivity.class).putExtra(XinfaActivity.EXTRA_ITEM, r.id));
+    }
+
+    private View ruleCard(final Rule r) {
+        LinearLayout box = cardBox();
+        LinearLayout head = new LinearLayout(act);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(serif(r.name, 15.5f, inkC(), true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView state = tv(r.state, 11, r.on ? cardC() : subC());
+        state.setPadding(dp(10), dp(2), dp(10), dp(2));
+        state.setBackground(roundBg(r.on ? inkC() : Color.TRANSPARENT, r.on ? 0 : weakC(), 20));
+        head.addView(state);
+        box.addView(head);
+        if (!r.desc.isEmpty()) box.addView(bodyPreview(r.desc));
+        box.setOnClickListener(v -> openRule(r));
+        return box;
+    }
+
+    private View ruleRow(final Rule r) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(2), dp(9), dp(2), dp(9));
+        View dot = new View(act);
+        dot.setBackground(circleBg(r.on ? redC() : weakC(), 0));
+        row.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+        TextView title = tv(r.name, 14.5f, inkC());
+        title.setMaxLines(1);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        tLp.leftMargin = dp(10);
+        row.addView(title, tLp);
+        row.addView(tv(r.state, 11.5f, subC()));
+        row.setOnClickListener(v -> openRule(r));
+        return row;
+    }
+
+    // ---- 文字心法的「让它自己提醒我」（PrincipleRemind）：只选一个时间 ----
+
+    /** 这条文字的提醒（可能因两台设备各设过而多于一条）。 */
+    private List<XinfaSpec> remindersOf(String principleId) {
+        List<XinfaSpec> out = new ArrayList<>();
+        for (XinfaSpec sp : XinfaBlocks.userSpecs(act)) {
+            if (principleId.equals(PrincipleRemind.principleOf(sp))) out.add(sp);
+        }
+        return out;
+    }
+
+    private void addRemindSection(LinearLayout col, final String pid) {
+        Principle p = principleById(pid);
+        if (p == null) return;
+        List<XinfaSpec> mine = remindersOf(pid);
+        if (mine.isEmpty()) {
+            if ("value".equals(p.kind)) return;
+            TextView add = tv(Strings.remindMe(), 14, inkC());
+            add.setGravity(Gravity.CENTER);
+            add.setBackground(roundBg(Color.TRANSPARENT, inkC(), 10));
+            add.setPadding(0, dp(10), 0, dp(10));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(12);
+            col.addView(add, lp);
+            add.setOnClickListener(v -> startRemind(pid));
+            return;
+        }
+        col.addView(fieldLabel(Strings.remindHead()));
+        for (final XinfaSpec sp : mine) {
+            final String at = PrincipleRemind.timeOf(sp);
+            final boolean on = XinfaSpec.MODE_LIVE.equals(sp.mode());
+            LinearLayout box = cardBox();
+            LinearLayout head = new LinearLayout(act);
+            head.setOrientation(LinearLayout.HORIZONTAL);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            String when = at != null ? Strings.remindDaily(at)
+                    : sp.triggers().isEmpty() ? Strings.xinfaNoTrigger()
+                    : new SpecReadback(BlockRegistry.standard(), Strings.en()).step(sp.triggers().get(0), sp);
+            head.addView(tv(when, 14, inkC()),
+                    new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            TextView state = tv(Strings.xinfaState(sp.mode()), 11, on ? cardC() : subC());
+            state.setPadding(dp(10), dp(2), dp(10), dp(2));
+            state.setBackground(roundBg(on ? inkC() : Color.TRANSPARENT, on ? 0 : weakC(), 20));
+            state.setOnClickListener(v -> XinfaSaver.setMode(act, sp.id(),
+                    on ? XinfaSpec.MODE_OFF : XinfaSpec.MODE_LIVE, "user_edit",
+                    err -> afterRemind(pid, sp.id(), err)));
+            head.addView(state);
+            box.addView(head);
+            box.setOnClickListener(v -> {
+                if (at != null) pickTime(at, time -> changeRemindTime(pid, sp.id(), time));
+                else XinfaEditActivity.open(act, sp.id());
+            });
+            col.addView(box);
+
+            LinearLayout links = new LinearLayout(act);
+            links.setOrientation(LinearLayout.HORIZONTAL);
+            TextView change = tv(Strings.remindChange(), 12.5f, subC());
+            change.setPadding(dp(2), dp(2), dp(16), dp(6));
+            change.setOnClickListener(v -> XinfaEditActivity.open(act, sp.id()));
+            links.addView(change);
+            TextView stop = tv(Strings.remindStop(), 12.5f, subC());
+            stop.setPadding(dp(2), dp(2), dp(2), dp(6));
+            stop.setOnClickListener(v -> new AlertDialog.Builder(act)
+                    .setTitle(Strings.remindStop())
+                    .setMessage(Strings.remindStopNote())
+                    .setPositiveButton(Strings.remindStop(), (d, w) ->
+                            XinfaSaver.delete(act, sp.id(), err -> redrawPrinciple(pid)))
+                    .setNegativeButton(Strings.btnCancel(), null)
+                    .show());
+            links.addView(stop);
+            col.addView(links);
+        }
+    }
+
+    private interface TimePicked { void on(String at); }
+
+    private void pickTime(String at, TimePicked done) {
+        int h = 8, m = 0;
+        String[] hm = at.split(":");
+        if (hm.length == 2) {
+            try {
+                h = Integer.parseInt(hm[0]);
+                m = Integer.parseInt(hm[1]);
+            } catch (NumberFormatException e) {
+                android.util.Log.w("ZhiPage", "bad time: " + at, e);
+            }
+        }
+        new android.app.TimePickerDialog(act, (view, hour, minute) ->
+                done.on(String.format(java.util.Locale.US, "%02d:%02d", hour, minute)), h, m, true).show();
+    }
+
+    /** 点按钮 → 选一个时间 → 就生效了。 */
+    private void startRemind(final String pid) {
+        if (XinfaEditActivity.full(act)) return;
+        pickTime("08:00", at -> {
+            Principle p = principleById(pid);
+            if (p == null || !remindersOf(pid).isEmpty()) return;
+            final String id = XinfaBlocks.newSpecId();
+            String json;
+            try {
+                json = PrincipleRemind.make(id, pid, remindName(p), remindBody(p), at, Strings.remindButton());
+            } catch (SpecException e) {
+                android.util.Log.w("ZhiPage", "remind failed", e);
+                toast(Strings.remindFailed());
+                return;
+            }
+            XinfaSaver.save(act, id, json, "user_edit", 0, err -> {
+                afterRemind(pid, id, err);
+                if (err == null) toast(Strings.remindDaily(at));
+            });
+        });
+    }
+
+    private void changeRemindTime(String pid, String specId, String at) {
+        XinfaSpec sp = XinfaBlocks.spec(act, specId);
+        if (sp == null) return;
+        try {
+            XinfaSaver.save(act, specId, PrincipleRemind.withTime(sp, at), "user_edit", sp.rev(),
+                    err -> afterRemind(pid, specId, err));
+        } catch (SpecException e) {
+            android.util.Log.w("ZhiPage", "remind time failed", e);
+            toast(Strings.remindFailed());
+        }
+    }
+
+    /** 存过提醒之后：重画；开着却缺权限（悬浮窗）时当场说并带去开。 */
+    private void afterRemind(String pid, String specId, String err) {
+        if (err != null && (err.startsWith(XinfaBlocks.ERR_INVALID) || err.equals(XinfaBlocks.ERR_CONFLICT))) {
+            toast(Strings.remindFailed());
+        }
+        redrawPrinciple(pid);
+        XinfaSpec sp = XinfaBlocks.spec(act, specId);
+        if (err != null || sp == null || !XinfaSpec.MODE_LIVE.equals(sp.mode())) return;
+        final List<String> lack = XinfaPerms.missing(act, sp);
+        if (lack.isEmpty()) return;
+        new AlertDialog.Builder(act)
+                .setTitle(Strings.xinfaMissingPerm(XinfaPerms.names(lack)))
+                .setPositiveButton(Strings.xinfaGoGrant(), (d, w) -> XinfaPerms.open(act, lack.get(0)))
+                .setNegativeButton(Strings.xinfaLater(), null)
+                .show();
+    }
+
+    /** 还停在这条文字的编辑页时重画（正在写的字先收进草稿）。 */
+    private void redrawPrinciple(String pid) {
+        if (!editing || es == null || !T_PRINCIPLE.equals(es.ref.type) || !pid.equals(es.ref.id)) return;
+        collectDraft();
+        renderEdit();
+    }
+
+    private String remindName(Principle p) {
+        return WikiLinks.plainDisplay(act, displayOf(p));
+    }
+
+    private String remindBody(Principle p) {
+        return WikiLinks.plainDisplay(act, p.body.trim().isEmpty() ? p.title : p.body);
+    }
+
+    /** 文字改了，提醒里的话跟着改。 */
+    private void syncReminders(Principle p) {
+        if (p == null) return;
+        String name = remindName(p), body = remindBody(p);
+        for (XinfaSpec sp : remindersOf(p.id)) {
+            if (name.equals(sp.name()) && body.equals(sp.body())) continue;
+            try {
+                String err = XinfaBlocks.saveSpec(act, sp.id(), PrincipleRemind.withText(sp, name, body), "user_edit", false);
+                if (err != null) toast(Strings.remindTextKept());
+            } catch (SpecException e) {
+                android.util.Log.w("ZhiPage", "remind text failed", e);
+                toast(Strings.remindTextKept());
+            }
+        }
+    }
+
+    // ---- 价值观列表 ----
     private void renderPrincipleResults() {
         List<Principle> list = filteredPrinciples();
         countView.setText(s(list.size() + " 条", list.size() + " entries"));
@@ -2295,7 +2640,7 @@ public final class ZhiPage {
         int hn = linkedIds(T_DIARY, date, T_PERSON).size();
         if (pn > 0 || hn > 0) {
             List<String> parts = new ArrayList<>();
-            if (pn > 0) parts.add(s("原则 ", "Principles ") + pn);
+            if (pn > 0) parts.add(s("心法 ", "Rules ") + pn);
             if (hn > 0) parts.add(s("人 ", "People ") + hn);
             TextView c = tv(TextUtils.join(" · ", parts), 11, weakC());
             c.setPadding(0, dp(6), 0, 0);
@@ -2603,8 +2948,10 @@ public final class ZhiPage {
     // ---------------- 复制筛选结果 ----------------
     private void copyFiltered() {
         List<String> lines = new ArrayList<>();
-        if (page == PAGE_MING || page == PAGE_JIE || page == PAGE_VALUE) {
-            for (Principle p : filteredPrinciples()) {
+        if (page == PAGE_XINFA || page == PAGE_VALUE) {
+            List<Rule> shown = page == PAGE_XINFA ? filteredRules() : new ArrayList<>();
+            for (Rule r : shown) lines.add(r.state + "｜" + r.name + "｜" + oneLine(r.desc));
+            for (Principle p : plainPrinciples(shown)) {
                 lines.add(kindLabel(p.kind) + "｜" + displayOf(p)
                         + "｜" + oneLine(p.body) + "｜" + TextUtils.join("，", p.tags));
             }
@@ -2707,18 +3054,18 @@ public final class ZhiPage {
     }
 
     private static String typeName(String type) {
-        return T_PRINCIPLE.equals(type) ? s("原则", "Principle")
+        return T_PRINCIPLE.equals(type) ? s("心法", "Rule")
                 : T_QUESTION.equals(type) ? s("问题", "Question")
                 : T_DIARY.equals(type) ? s("日记", "Diary")
                 : T_TASK.equals(type) ? s("任务", "Task") : s("人名", "Person");
     }
     private int pageOfType(String type) {
-        return T_PRINCIPLE.equals(type) ? PAGE_MING : T_QUESTION.equals(type) ? PAGE_QUESTION
+        return T_PRINCIPLE.equals(type) ? PAGE_XINFA : T_QUESTION.equals(type) ? PAGE_QUESTION
                 : T_DIARY.equals(type) ? PAGE_CHA : PAGE_PERSON;
     }
-    /** 原则按 kind 落组：思维→明、行为→戒、价值→价值观列表。 */
+    /** 文字心法按 kind 落组：价值→价值观列表，思维与行为→心法。 */
     private int pageForKind(String kind) {
-        return "act".equals(kind) ? PAGE_JIE : "value".equals(kind) ? PAGE_VALUE : PAGE_MING;
+        return "value".equals(kind) ? PAGE_VALUE : PAGE_XINFA;
     }
     private String kindLabel(String kind) {
         return "think".equals(kind) ? s("思维", "Thinking")
@@ -2771,8 +3118,8 @@ public final class ZhiPage {
         es = stateFromModel(ref);
         editing = true;
         if (T_PRINCIPLE.equals(type)) {
-            // 新建原则的 kind 由入口组定：戒组→行为、价值观列表→价值、其余→思维
-            es.kind = page == PAGE_JIE ? "act" : page == PAGE_VALUE ? "value" : "think";
+            // 新建的 kind 由入口组定：价值观列表→价值、其余→思维（编辑页里可改）
+            es.kind = page == PAGE_VALUE ? "value" : "think";
             page = pageForKind(es.kind);
         } else page = pageOfType(type);
         renderEdit();
@@ -2882,7 +3229,8 @@ public final class ZhiPage {
         r.addView(scroll, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        TextView back = tv("‹ " + typeName(type), 13, subC());
+        TextView back = tv("‹ " + (T_PRINCIPLE.equals(type) && "value".equals(st.kind)
+                ? s("价值观", "Values") : typeName(type)), 13, subC());
         back.setPadding(0, dp(4), 0, dp(2));
         back.setOnClickListener(v -> backFromEdit());
         col.addView(back);
@@ -2916,10 +3264,11 @@ public final class ZhiPage {
             }
             col.addView(fieldLabel(s("内 容", "Body")));
             st.bodyIn = fieldBox(st.body, T_QUESTION.equals(type)
-                    ? s("写下这个问题", "Write the question") : s("写下这条原则", "Write the principle"), 4);
+                    ? s("写下这个问题", "Write the question") : s("写下这条心法", "Write the rule"), 4);
             col.addView(st.bodyIn);
             WikiLinks.attach(act, st.bodyIn, wikiHost);
             mountPhotoStrip(col, type, st.ref.id);
+            if (T_PRINCIPLE.equals(type) && st.ref.id != null) addRemindSection(col, st.ref.id);
             if (T_QUESTION.equals(type)) {
                 col.addView(fieldLabel(s("状 态", "Status")));
                 col.addView(twoChoice(new String[]{"pending", "asked"},
@@ -3044,7 +3393,7 @@ public final class ZhiPage {
         h.setPadding(0, dp(18), 0, dp(4));
         box.addView(h);
         if (mine.isEmpty()) {
-            TextView none = tv(s("还没有记录。做完有关联这条原则的任务，在完成页答一次就会记下",
+            TextView none = tv(s("还没有记录。做完有关联这条心法的任务，在完成页答一次就会记下",
                     "No records yet — answer once on a linked task's finish page"), 12.5f, subC());
             none.setPadding(0, dp(3), 0, 0);
             box.addView(none);
@@ -3103,7 +3452,7 @@ public final class ZhiPage {
                 : T_QUESTION.equals(otherType) ? s("问题", "questions")
                 : T_DIARY.equals(otherType) ? s("日记", "diary")
                 : T_TASK.equals(otherType) ? s("任务", "tasks")
-                : T_HABIT.equals(otherType) ? s("习惯", "habits") : s("原则", "principles"));
+                : T_HABIT.equals(otherType) ? s("习惯", "habits") : s("心法", "rules"));
     }
 
     private View linkSection(final String otherType) {
@@ -3478,6 +3827,7 @@ public final class ZhiPage {
             } catch (Exception ignored) { }
         }
         st.ref.id = id;
+        if (T_PRINCIPLE.equals(type)) syncReminders(principleById(id));
         // 以本地新值刷新草稿，再重画（关联区随之可用）
         EditState fresh = stateFromModel(st.ref);
         fresh.addingType = st.addingType;
@@ -3698,6 +4048,12 @@ public final class ZhiPage {
     }
 
     /** MainActivity.onResume 调用：从全屏查看页回来后就地刷新照片区（3.6.3）。 */
+    /** 从心法编辑、集市、管理页回来：开关和名字可能变了，重画心法列表。 */
+    public void onReturn() {
+        if (!editing && !diaryDetail && page == PAGE_XINFA && resultsCol != null) renderResults();
+        else if (editing && es != null && es.ref.id != null) redrawPrinciple(es.ref.id);
+    }
+
     public void onPhotosChanged() {
         if (photoStrip != null && editing) photoStrip.refresh();
     }
@@ -3707,9 +4063,14 @@ public final class ZhiPage {
         String head = T_PERSON.equals(st.ref.type) ? st.name : displayOfText(st.title, st.body);
         new AlertDialog.Builder(act)
                 .setTitle(s("删除「" + head + "」？", "Delete \"" + head + "\"?"))
-                .setMessage(s("它在各处的关联也会一起解除", "Its links will be removed too"))
+                .setMessage(T_PRINCIPLE.equals(st.ref.type) && !remindersOf(st.ref.id).isEmpty()
+                        ? s("它的提醒和各处的关联也会一起删掉", "Its reminder and links will be removed too")
+                        : s("它在各处的关联也会一起解除", "Its links will be removed too"))
                 .setPositiveButton(s("删除", "Delete"), (d, w) -> {
                     final String type = st.ref.type, id = st.ref.id;
+                    if (T_PRINCIPLE.equals(type)) {
+                        for (XinfaSpec sp : remindersOf(id)) XinfaBlocks.deleteSpec(act, sp.id(), false);
+                    }
                     deleteItem(type, id, () -> {
                         editStack.removeIf(rf -> id.equals(rf.id) && type.equals(rf.type));
                         es = null;

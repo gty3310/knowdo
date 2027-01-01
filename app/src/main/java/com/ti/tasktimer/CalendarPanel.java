@@ -1232,8 +1232,6 @@ afterTaskEdited();
 
 private void dialogFocus(final TaskItem t) {
 final List<AppLister.AppInfo> apps = AppLister.launchableApps(ctx);
-final String[] labels = new String[apps.size()];
-for (int i = 0; i < apps.size(); i++) labels[i] = apps.get(i).label;
 final String[] mode = {t.focusMode == null ? "off" : t.focusMode};
 final List<String> blocked = new ArrayList<>(t.blockedApps);
 final List<String> allowed = new ArrayList<>(t.allowedApps);
@@ -1294,26 +1292,18 @@ box.addView(summary);
 
 Button pickBlocked = new Button(ctx);
 pickBlocked.setText("选择要拦截的软件（黑名单）");
-pickBlocked.setOnClickListener(v -> pickAppsMulti("拦截这些软件", apps, labels, blocked, refresh[0]));
+pickBlocked.setOnClickListener(v -> AppSearch.multi(ctx, "拦截这些软件", apps, blocked, refresh[0]));
 box.addView(pickBlocked);
 Button pickAllowed = new Button(ctx);
 pickAllowed.setText("选择只允许用的软件（白名单）");
-pickAllowed.setOnClickListener(v -> pickAppsMulti("只允许这些软件", apps, labels, allowed, refresh[0]));
+pickAllowed.setOnClickListener(v -> AppSearch.multi(ctx, "只允许这些软件", apps, allowed, refresh[0]));
 box.addView(pickAllowed);
 Button pickPrimary = new Button(ctx);
 pickPrimary.setText("选择主软件（被拦下时跳回它）");
-pickPrimary.setOnClickListener(v -> {
-String[] items = new String[labels.length + 1];
-items[0] = "无（跳回知行的当前任务页）";
-System.arraycopy(labels, 0, items, 1, labels.length);
-new AlertDialog.Builder(host)
-.setTitle("主软件")
-.setItems(items, (d, which) -> {
-primary[0] = which == 0 ? null : apps.get(which - 1).pkg;
+pickPrimary.setOnClickListener(v -> AppSearch.single(ctx, "主软件", "无（跳回知行的当前任务页）", apps, pkg -> {
+primary[0] = pkg;
 refresh[0].run();
-})
-.show();
-});
+}));
 box.addView(pickPrimary);
 refresh[0].run();
 
@@ -1330,26 +1320,6 @@ cur.primaryApp = primary[0];
 cur.touch();
 store.save();
 afterTaskEdited();
-})
-.setNegativeButton("取消", null)
-.show();
-}
-
-private void pickAppsMulti(String title, List<AppLister.AppInfo> apps, String[] labels,
-List<String> target, Runnable onDone) {
-final Set<String> sel = new LinkedHashSet<>(target);
-boolean[] checked = new boolean[apps.size()];
-for (int i = 0; i < apps.size(); i++) checked[i] = sel.contains(apps.get(i).pkg);
-new AlertDialog.Builder(host)
-.setTitle(title)
-.setMultiChoiceItems(labels, checked, (d, which, isChecked) -> {
-if (isChecked) sel.add(apps.get(which).pkg);
-else sel.remove(apps.get(which).pkg);
-})
-.setPositiveButton("确定", (d, w) -> {
-target.clear();
-target.addAll(sel);
-onDone.run();
 })
 .setNegativeButton("取消", null)
 .show();
