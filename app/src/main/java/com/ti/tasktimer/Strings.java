@@ -127,7 +127,8 @@ public final class Strings {
     public static String workEnvNew() { return s("＋ 新建环境", "+ New environment"); }
     public static String forceOption() { return s("强制模式（计时中只能开环境里的软件）", "Forced mode (only this environment's apps while timing)"); }
     public static String forceTitle(String name, String until) { return s("强制模式「" + name + "」到 " + until, "Forced mode \"" + name + "\" until " + until); }
-    public static String forceStillWorks(boolean noExit) { return noExit ? s("这个环境里的软件、电话、短信、闹钟和桌面照常能用。到点才解开", "This environment's apps, calls, texts, alarms and the home screen still work. It lifts only when time is up") : s("这个环境里的软件、电话、短信、闹钟和桌面照常能用", "This environment's apps, calls, texts, alarms and the home screen still work"); }
+    public static String forceOnlyThese() { return s("只有这些能用", "Only these are available"); }
+    public static String forceStillWorks(boolean noExit) { return noExit ? s("电话、短信、闹钟和紧急呼叫照常能用。到点才解开", "Calls, texts, alarms and emergency calls still work. It lifts only when time is up") : s("电话、短信、闹钟和紧急呼叫照常能用", "Calls, texts, alarms and emergency calls still work"); }
     public static String forceNoApps() { return s("强制模式没开：这个任务的环境里还没有软件", "Forced mode is off: no apps in this task's environment"); }
     public static String forceNoService() { return s("无障碍服务没连上，连上后才会锁", "The accessibility service is not connected; the lock starts once it is"); }
     public static String forceRefused() { return s("强制模式没开：刚锁满 12 小时，要过一小时才能再锁", "Forced mode is off: locked for 12 hours, wait an hour"); }

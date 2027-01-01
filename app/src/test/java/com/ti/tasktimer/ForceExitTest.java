@@ -61,14 +61,13 @@ public class ForceExitTest {
         assertTrue(ForceMode.forced(Arrays.asList("冥想", ForceMode.TAG)));
         assertFalse(ForceMode.forced(Collections.singletonList("冥想")));
 
-        Set<String> homes = Collections.singleton("home");
         Set<String> always = Collections.singleton("sms");
-        for (String ok : new String[]{"com.interaxon.muse", "sms", "home", "self",
+        for (String ok : new String[]{"com.interaxon.muse", "sms", "self",
                 "com.google.android.dialer", "com.google.android.deskclock"}) {
-            assertTrue(ok, LockRules.passesForced(ok, "self", homes, apps, always));
+            assertTrue(ok, LockRules.passesForced(ok, "self", apps, always));
         }
-        for (String no : new String[]{"com.tencent.mm", "com.android.settings", "com.android.chrome"}) {
-            assertFalse(no, LockRules.passesForced(no, "self", homes, apps, always));
+        for (String no : new String[]{"com.tencent.mm", "com.android.settings", "com.android.chrome", "com.miui.home"}) {
+            assertFalse(no, LockRules.passesForced(no, "self", apps, always));
         }
     }
 }

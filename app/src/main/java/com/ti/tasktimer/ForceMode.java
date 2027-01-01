@@ -10,8 +10,10 @@ import android.widget.Toast;
 import com.ti.tasktimer.engine.block.LockClock;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -122,6 +124,23 @@ final class ForceMode {
             android.util.Log.w("ForceMode", "read keyboards failed", e);
         }
         return out;
+    }
+
+    /** 盖屏上列哪些：电话、短信、闹钟在前（永远能用），再是环境里的软件和知行自己。 */
+    static List<String> shown(Context c, Set<String> apps) {
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        String dialer = LockPass.dialer(c);
+        if (dialer != null) out.add(dialer);
+        try {
+            String sms = Telephony.Sms.getDefaultSmsPackage(c);
+            if (sms != null) out.add(sms);
+        } catch (Exception e) {
+            android.util.Log.w("ForceMode", "read sms app failed", e);
+        }
+        out.addAll(LockPass.alarmApps(c));
+        out.addAll(apps);
+        out.add(c.getPackageName());
+        return new ArrayList<>(out);
     }
 
     private static void toast(Context c, String s) {

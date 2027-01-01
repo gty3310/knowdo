@@ -26,12 +26,13 @@ final class LockRules {
         return BedtimeRules.allowed(pkg, wechatCls);
     }
 
-    /** 任务强制模式下哪个前台不盖：不认微信聊天和放行分类，只认这个任务环境里的软件。 */
-    static boolean passesForced(String pkg, String self, Set<String> homes, Set<String> apps,
-                                Set<String> always) {
+    /**
+     * 任务强制模式下哪个前台不盖：不认微信聊天和放行分类，只认这个任务环境里的软件。
+     * 桌面也盖，盖屏上列着能用的软件。
+     */
+    static boolean passesForced(String pkg, String self, Set<String> apps, Set<String> always) {
         if (pkg == null) return false;
         return pkg.equals(self) || apps.contains(pkg) || always.contains(pkg)
-                || (homes != null && homes.contains(pkg))
                 || BedtimeRules.isPhonePkg(pkg) || BedtimeRules.isClockPkg(pkg);
     }
 

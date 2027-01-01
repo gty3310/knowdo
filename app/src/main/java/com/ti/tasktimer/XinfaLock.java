@@ -424,6 +424,8 @@ final class XinfaLock {
         l.setPadding(0, dp(svc, 10), 0, dp(svc, 18));
         root.addView(l);
 
+        if (KIND_ENV.equals(e.kind)) addAllowedApps(svc, root, e);
+
         TextView note = new TextView(svc);
         note.setText(KIND_ENV.equals(e.kind) ? Strings.forceStillWorks(ForceExit.NONE.equals(e.exit))
                 : Strings.xinfaLockStillWorks());
@@ -431,7 +433,8 @@ final class XinfaLock {
         note.setTextColor(Color.rgb(110, 100, 90));
         root.addView(note);
 
-        root.addView(button(svc, Strings.lockGoHome(), true, v -> goHome(svc)));
+        // 强制模式里桌面本身也盖着，这一页就是能用软件的入口
+        if (!KIND_ENV.equals(e.kind)) root.addView(button(svc, Strings.lockGoHome(), true, v -> goHome(svc)));
         final XinfaEarn.Offer earn = XinfaEarn.offer(svc, e.xinfa);
         if (earn != null) {
             // 按两下：第一下换成确认字样，免得顺手一点就放开
@@ -460,6 +463,28 @@ final class XinfaLock {
         sv.addView(root);
         attach(svc, sv, key);
         cardLeft = l;
+    }
+
+    /** 强制模式那一页：只列这些能用的软件，点了直接打开。电话总在里面。 */
+    private static void addAllowedApps(final AccessibilityService svc, LinearLayout root, Entry e) {
+        TextView head = new TextView(svc);
+        head.setText(Strings.forceOnlyThese());
+        head.setTextSize(16);
+        head.setTextColor(Color.rgb(40, 34, 28));
+        root.addView(head);
+        for (final String pkg : ForceMode.shown(svc, e.apps)) {
+            final Intent open = svc.getPackageManager().getLaunchIntentForPackage(pkg);
+            if (open == null) continue;
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            root.addView(button(svc, AppLister.labelOf(svc, pkg), true, v -> {
+                hide(svc);
+                try {
+                    svc.startActivity(open);
+                } catch (Exception ex) {
+                    Log.w(TAG, "open allowed app failed", ex);
+                }
+            }));
+        }
     }
 
     private static void attach(AccessibilityService svc, View v, String key) {
