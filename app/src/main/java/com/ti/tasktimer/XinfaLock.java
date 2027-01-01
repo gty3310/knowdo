@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -18,6 +19,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -201,6 +204,42 @@ final class XinfaLock {
         return add(c, id, name, KIND_ENV, "", untilLabel, apps, durMs);
     }
 
+    /** 强制页要显示的东西。同时锁着两个强制任务时，只列两边都放行的。 */
+    static final class Focus {
+        String id = "";
+        String name = "";
+        String until = "";
+        String exit = "";
+        long leftMs;
+        final Set<String> apps = new HashSet<>();
+        final Set<String> tools = new HashSet<>();
+    }
+
+    /** 现在生效中（没在临时解锁）的强制锁；没有回 null。 */
+    static synchronized Focus focus(Context c) {
+        Focus f = null;
+        long now = System.currentTimeMillis();
+        for (Entry e : live(c, chain(c))) {
+            if (!KIND_ENV.equals(e.kind) || e.grantUntil > now) continue;
+            if (f == null) {
+                f = new Focus();
+                f.id = e.xinfa;
+                f.name = e.name;
+                f.until = e.until;
+                f.exit = e.exit;
+                f.leftMs = e.timer.remaining(SystemClock.elapsedRealtime(), boot(c), now);
+                f.apps.addAll(e.apps);
+                f.tools.addAll(e.tools);
+            } else {
+                Set<String> both = new HashSet<>(e.apps);
+                both.addAll(e.tools);
+                f.apps.retainAll(both);
+                f.tools.retainAll(both);
+            }
+        }
+        return f;
+    }
+
     /** 这把强制锁的 {退法, 数}；没锁着回 null。 */
     static synchronized String[] exitOf(Context c, String id) {
         for (Entry e : live(c, chain(c))) {
@@ -306,6 +345,9 @@ final class XinfaLock {
     private static String cardFor = "";
     private static TextView cardLeft;
     private static boolean polling;
+    /** 强制页：这次从什么时候开始该出页面、上次什么时候叫过它（elapsedRealtime）。 */
+    private static long envSince;
+    private static long envAskedAt;
 
     private static void refreshSoon() {
         MAIN.post(() -> {
@@ -341,6 +383,7 @@ final class XinfaLock {
         // 熄屏、锁屏、通话中、闹钟在响、知行自己的页面开着：都不盖
         if (!screenUsable(svc) || Engine.inCall(svc) || LockPass.alarmRinging(svc)
                 || KnowDoApp.ownActivityVisible() || pkg == null) {
+            envSince = 0;
             hide(svc);
             return;
         }
@@ -354,7 +397,7 @@ final class XinfaLock {
                 cover = pkg.equals(e.pkg);
             } else if (KIND_ENV.equals(e.kind)) {
                 if (always == null) always = ForceMode.always(svc);
-                cover = !e.tools.contains(pkg) && !LockPass.passesForced(svc, pkg, e.apps, always);
+                cover = appOutside(svc, pkg, e, always);
             } else {
                 cover = !LockPass.passes(svc, fg);
             }
@@ -364,8 +407,34 @@ final class XinfaLock {
             }
         }
         if (hit == null) {
+            envSince = 0;
             hide(svc);
             return;
+        }
+        // 强制模式用一个全屏页面而不是盖屏层：别的软件的悬浮窗浮在页面上面照常能用。
+        // 连着 0.4 秒都在不放行的地方才弹（切换软件的一瞬间不算）；叫了页面 1.5 秒还没出来
+        // （有的手机拦着不让弹）才退回盖屏层。
+        if (KIND_ENV.equals(hit.kind)) {
+            long t = SystemClock.elapsedRealtime();
+            if (envSince == 0) {
+                envSince = t;
+                MAIN.postDelayed(() -> evaluate(svc), 450L);
+            }
+            if (t - envSince < 400L) {
+                hide(svc);
+                return;
+            }
+            if (t - envAskedAt >= 1000L) {
+                envAskedAt = t;
+                openForceHome(svc);
+                MAIN.postDelayed(() -> evaluate(svc), 1600L);
+            }
+            if (t - envSince < 1900L) {
+                hide(svc);
+                return;
+            }
+        } else {
+            envSince = 0;
         }
         long left = hit.timer.remaining(SystemClock.elapsedRealtime(), boot(svc), now);
         String key = hit.xinfa + "|" + hit.kind + "|" + (KIND_LOCK.equals(hit.kind) && !LockPass.picked(svc) ? "pick" : "card")
@@ -377,6 +446,37 @@ final class XinfaLock {
         hide(svc);
         if (KIND_LOCK.equals(hit.kind) && !LockPass.picked(svc)) showPicker(svc, key);
         else showCard(svc, hit, left, key);
+    }
+
+    /**
+     * 屏幕上有没有不放行的软件。只看普通的软件窗口：别的软件的悬浮窗、画中画和输入法不算
+     * （看「最近谁发了窗口事件」的话，悬浮窗一动就会被当成换了软件）。读不到窗口时按前台记录判。
+     */
+    private static boolean appOutside(AccessibilityService svc, String fgPkg, Entry e, Set<String> always) {
+        boolean seen = false;
+        try {
+            for (AccessibilityWindowInfo w : svc.getWindows()) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                if (Build.VERSION.SDK_INT >= 26 && w.isInPictureInPictureMode()) continue;
+                AccessibilityNodeInfo root = w.getRoot();
+                if (root == null || root.getPackageName() == null) continue;
+                seen = true;
+                String p = root.getPackageName().toString();
+                if (!e.tools.contains(p) && !LockPass.passesForced(svc, p, e.apps, always)) return true;
+            }
+        } catch (Exception ex) {
+            Log.w(TAG, "read windows failed", ex);
+        }
+        return !seen && !e.tools.contains(fgPkg) && !LockPass.passesForced(svc, fgPkg, e.apps, always);
+    }
+
+    private static void openForceHome(AccessibilityService svc) {
+        try {
+            svc.startActivity(new Intent(svc, ForceHomeActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ex) {
+            Log.w(TAG, "open force page failed", ex);
+        }
     }
 
     private static boolean screenUsable(Context c) {
@@ -582,7 +682,7 @@ final class XinfaLock {
         AccessibilityService s = KnowDoAccessibilityService.get();
         if (s == null) return;
         try {
-            android.view.accessibility.AccessibilityNodeInfo root = s.getRootInActiveWindow();
+            AccessibilityNodeInfo root = s.getRootInActiveWindow();
             if (root != null && root.getPackageName() != null) {
                 Engine.get(s).foreground().onRoot(root.getPackageName().toString(), System.currentTimeMillis());
             }
