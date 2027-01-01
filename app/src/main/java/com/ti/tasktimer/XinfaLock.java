@@ -348,6 +348,10 @@ final class XinfaLock {
     /** 强制页：这次从什么时候开始该出页面、上次什么时候叫过它（elapsedRealtime）。 */
     private static long envSince;
     private static long envAskedAt;
+    /** 响铃最长按这么久算：还没接通时系统不一定报「通话中」。 */
+    private static final long RING_MS = 90_000L;
+    private static String callPkg = "";
+    private static long callSince;
 
     private static void refreshSoon() {
         MAIN.post(() -> {
@@ -380,8 +384,10 @@ final class XinfaLock {
         startPolling(svc);
         com.ti.tasktimer.engine.Foreground fg = Engine.get(svc).foreground();
         String pkg = fg.pkg();
-        // 熄屏、锁屏、通话中、闹钟在响、知行自己的页面开着：都不盖
-        if (!screenUsable(svc) || Engine.inCall(svc) || LockPass.alarmRinging(svc)
+        // 熄屏、锁屏、闹钟在响、知行自己的页面开着：都不盖。通话中心法的锁让开；
+        // 强制模式不整个让开，只放通话页（见 appOutside）
+        boolean inCall = Engine.inCall(svc);
+        if (!screenUsable(svc) || LockPass.alarmRinging(svc)
                 || KnowDoApp.ownActivityVisible() || pkg == null) {
             envSince = 0;
             hide(svc);
@@ -393,7 +399,9 @@ final class XinfaLock {
         for (Entry e : list) {
             if (e.grantUntil > now) continue;
             boolean cover;
-            if (KIND_COVER.equals(e.kind)) {
+            if (inCall && !KIND_ENV.equals(e.kind)) {
+                continue;
+            } else if (KIND_COVER.equals(e.kind)) {
                 cover = pkg.equals(e.pkg);
             } else if (KIND_ENV.equals(e.kind)) {
                 if (always == null) always = ForceMode.always(svc);
@@ -462,12 +470,31 @@ final class XinfaLock {
                 if (root == null || root.getPackageName() == null) continue;
                 seen = true;
                 String p = root.getPackageName().toString();
-                if (!e.tools.contains(p) && !LockPass.passesForced(svc, p, e.apps, always)) return true;
+                if (!forcedOk(svc, p, e, always)) return true;
             }
         } catch (Exception ex) {
             Log.w(TAG, "read windows failed", ex);
         }
-        return !seen && !e.tools.contains(fgPkg) && !LockPass.passesForced(svc, fgPkg, e.apps, always);
+        return !seen && !forcedOk(svc, fgPkg, e, always);
+    }
+
+    private static boolean forcedOk(Context c, String pkg, Entry e, Set<String> always) {
+        return e.tools.contains(pkg) || LockPass.passesForced(c, pkg, e.apps, always) || onCall(c, pkg);
+    }
+
+    /** 微信这类网络通话：通话页放行；打完（不在通话中且过了响铃那一会儿）就不放了。 */
+    private static boolean onCall(Context c, String pkg) {
+        String cls = Engine.get(c).foreground().screenClass(pkg);
+        if (!LockRules.isCallScreen(pkg, cls)) {
+            if (pkg.equals(callPkg)) callPkg = "";
+            return false;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (!pkg.equals(callPkg)) {
+            callPkg = pkg;
+            callSince = now;
+        }
+        return Engine.inCall(c) || now - callSince < RING_MS;
     }
 
     private static void openForceHome(AccessibilityService svc) {

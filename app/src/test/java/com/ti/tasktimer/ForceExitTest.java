@@ -52,6 +52,18 @@ public class ForceExitTest {
     }
 
     @Test
+    public void onlyCallScreensOfChatAppsAreCallScreens() {
+        assertTrue(LockRules.isCallScreen("com.tencent.mm", "com.tencent.mm.plugin.voip.ui.VideoActivity"));
+        assertTrue(LockRules.isCallScreen("com.tencent.mm", "com.tencent.mm.plugin.multitalk.ui.MultiTalkMainUI"));
+        assertTrue(LockRules.isCallScreen("com.whatsapp", "com.whatsapp.calling.VoipActivityV2"));
+        assertFalse(LockRules.isCallScreen("com.tencent.mm", "com.tencent.mm.ui.LauncherUI"));
+        assertFalse(LockRules.isCallScreen("com.tencent.mm", "com.tencent.mm.ui.chatting.ChattingUI"));
+        assertFalse(LockRules.isCallScreen("com.whatsapp", "com.whatsapp.HomeActivity"));
+        assertFalse(LockRules.isCallScreen("com.android.chrome", "org.voip.VoipActivity"));
+        assertFalse(LockRules.isCallScreen("com.tencent.mm", null));
+    }
+
+    @Test
     public void forcedModeAllowsOnlyEnvironmentAppsAndCalls() {
         Map<String, Set<String>> envs = new HashMap<>();
         envs.put("冥想", new HashSet<>(Arrays.asList("com.interaxon.muse", "com.brainfm.app")));

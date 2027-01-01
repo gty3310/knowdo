@@ -37,6 +37,19 @@ final class LockRules {
     }
 
     /**
+     * 这个页面是不是微信、WhatsApp、Messenger 的通话页（来电、通话中）。只认通话页本身，
+     * 聊天页、首页都不算，接电话不能顺便进聊天。
+     */
+    static boolean isCallScreen(String pkg, String cls) {
+        if (pkg == null || cls == null) return false;
+        String c = cls.toLowerCase();
+        if ("com.tencent.mm".equals(pkg)) return c.contains("voip") || c.contains("multitalk");
+        if ("com.whatsapp".equals(pkg) || "com.whatsapp.w4b".equals(pkg)) return c.contains("voip");
+        if ("com.facebook.orca".equals(pkg)) return c.contains(".rtc.") || c.contains("incall");
+        return false;
+    }
+
+    /**
      * 哪些包算桌面：有默认桌面就只认它；没选默认（系统回的是选择器 "android"）才认全部候选。
      * 系统设置也登记了一个兜底桌面（FallbackHome），不能算，不然锁屏时能进设置把知行关掉。
      */
