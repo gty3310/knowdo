@@ -36,6 +36,42 @@ public final class Changelog {
     public static List<Entry> entries() {
         List<Entry> out = new ArrayList<>();
 
+        Entry e2_33_0 = new Entry("v2.33.0", "2027-01-02");
+        e2_33_0.add(new Group(s("新增", "Added"),
+                s("任务可以开「强制模式」：计时内只能开这个任务环境里的软件，回到桌面只列能用的；解锁四选一（走或跑够步数、打随机字符、等几分钟、不能解锁），默认走 250 步",
+                  "Forced mode: during a task you can only open apps in its environment; unlock by steps, typing, waiting, or not at all (250 steps by default)"),
+                s("工作环境：给任务配一份软件名单和一句用途，环境里的软件打开不拦、只查里面的内容；新任务会自动挑一个环境",
+                  "Work environments: give a task an app list and a one-line purpose; those apps open freely and only their content is checked"),
+                s("环境分四类名单：手机软件、电脑软件、手机网页、电脑网页，名单里的网页打开不拦",
+                  "Environments hold four lists: phone apps, computer apps, phone sites and computer sites; listed sites open freely"),
+                s("必要工具：电话、短信、相机、计算器、日历、相册、VPN、输入法默认放行，永远不看也不拦，跟账号走",
+                  "Essential tools (phone, messages, camera, calculator, calendar, photos, VPN, keyboard) are always allowed, never watched, and follow your account"),
+                s("别的设备开始任务时，手机也跟着开屏幕守卫、工作环境和强制模式",
+                  "When a task starts on another device, this phone turns on the guard, environment and forced mode too"),
+                s("文字心法可以选个时间，每天到点全屏弹出这段话提醒你",
+                  "A written rule can remind you: pick a time and it pops up full-screen every day"),
+                s("心法集市：可以公开自己写的心法，也能看别人的、拿一份来用（拿来的默认关着；要等云端建表后才能用）",
+                  "Rule market: publish your own rules and take others' to use (taken rules start off; needs the cloud table before it works)"),
+                s("装了新软件会问归到哪一类；挑软件的地方都能搜了",
+                  "Newly installed apps ask which group they belong to; every app picker now has search")));
+        e2_33_0.add(new Group(s("改进", "Changed"),
+                s("强制模式下电话和微信、WhatsApp、Messenger、Signal 来电照样能接，别的软件的悬浮窗照常用",
+                  "In forced mode, calls (phone, WeChat, WhatsApp, Messenger, Signal) still come through and other apps' floating windows keep working"),
+                s("「知」里的原则并进心法、排在第一位，界面上的「原则」改叫「心法」",
+                  "Principles moved into Rules at the front of the Know tab; the label now reads Rules"),
+                s("测试面板变成贴在右边的半透明小标签，能上下拖；测试清单能翻以前版本的，每条能点「跳过」",
+                  "The test panel is now a small translucent edge tab you can drag; test lists keep older versions and each item can be skipped")));
+        e2_33_0.add(new Group(s("修复", "Fixed"),
+                s("微信视频号里看评论、写评论时，「一次只看一个」不再弹出来",
+                  "Watching or writing comments in WeChat Channels no longer triggers the one-at-a-time prompt"),
+                s("键盘浮在别的软件上面不再被当成「换了软件」；选环境时还没任务用过的环境也列得出来",
+                  "A keyboard floating over another app no longer counts as switching apps; unused environments now show in the picker")));
+        e2_33_0.why = s("把守卫从拦软件升级成按工作环境放行加任务强制模式，并让心法能定时提醒、能互相分享",
+                  "Upgrade the guard from blocking apps to per-environment allowances plus a forced mode, and let rules remind you and be shared");
+        e2_33_0.tryIt = s("给一个任务开强制模式开始计时，再试着打开环境外的软件，看会不会被挡回来",
+                  "Turn on forced mode for a task, start it, then try opening an app outside its environment");
+        out.add(e2_33_0);
+
         Entry e2_32_0 = new Entry("v2.32.0", "2026-12-30");
         e2_32_0.add(new Group(s("新增", "Added"),
                 s("心法积木：可以一块一块自己拼心法，也可以「跟 AI 说」一句话生成；打开前按最近 7 天试运行",
