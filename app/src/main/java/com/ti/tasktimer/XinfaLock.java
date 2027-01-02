@@ -414,6 +414,7 @@ final class XinfaLock {
             } else if (KIND_ENV.equals(e.kind)) {
                 if (always == null) always = ForceMode.always(svc);
                 cover = appOutside(svc, pkg, e, always);
+                if (!cover) ForceUse.note(svc, e.xinfa, pkg);
             } else {
                 cover = !LockPass.passes(svc, fg);
             }
@@ -634,8 +635,30 @@ final class XinfaLock {
         more.setVisibility(View.GONE);
         for (String pkg : e.tools) if (!main.contains(pkg)) addOpenButton(svc, more, pkg, false);
         if (more.getChildCount() == 0) return;
-        root.addView(button(svc, Strings.forceTools(), false,
-                v -> more.setVisibility(more.getVisibility() == View.GONE ? View.VISIBLE : View.GONE)));
+        toolsSection(svc, root, more);
+    }
+
+    /** 盖屏层的「必要工具」开合栏。盖屏层底色固定是米白，颜色不跟主题。 */
+    private static void toolsSection(Context c, LinearLayout root, final LinearLayout more) {
+        View line = new View(c);
+        line.setBackgroundColor(Color.rgb(227, 220, 207));
+        LinearLayout.LayoutParams lineAt = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(c, 1)));
+        lineAt.topMargin = dp(c, 22);
+        root.addView(line, lineAt);
+        final int count = more.getChildCount();
+        final TextView head = new TextView(c);
+        head.setText(Strings.forceToolsHeader(false, count));
+        head.setTextSize(14);
+        head.setTextColor(Color.rgb(95, 107, 101));
+        head.setPadding(0, dp(c, 14), 0, dp(c, 6));
+        head.setOnClickListener(v -> {
+            boolean open = more.getVisibility() != View.VISIBLE;
+            more.setVisibility(open ? View.VISIBLE : View.GONE);
+            head.setText(Strings.forceToolsHeader(open, count));
+        });
+        root.addView(head, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(more);
     }
 

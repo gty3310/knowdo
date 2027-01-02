@@ -126,8 +126,22 @@ public final class Strings {
     }
     public static String workEnvNew() { return s("＋ 新建环境", "+ New environment"); }
     public static String forceOption() { return s("强制模式（计时中只能开环境里的软件）", "Forced mode (only this environment's apps while timing)"); }
+    public static String forceShort() { return s("强制模式", "Forced mode"); }
+    public static String forceShortNote() { return s("计时中只能开环境里的软件和网页", "While timing, only this environment's apps and sites"); }
+    public static String forceStatus(String until, int min) { return s("强制模式到 " + until + "，还有 " + min + " 分钟", "Forced mode until " + until + ", " + min + " min left"); }
+    public static String forceSiteNote() { return s("网页", "Site"); }
+    public static String forceToolsName(int n) { return s("必要工具（" + n + "）", "Essential tools (" + n + ")"); }
+    public static String workEnvPickTitle() { return s("工作环境", "Work environments"); }
+    public static String cancel() { return s("取消", "Cancel"); }
     public static String forceTitle(String name, String until) { return s("强制模式「" + name + "」到 " + until, "Forced mode \"" + name + "\" until " + until); }
-    public static String forceTools() { return s("必要工具", "Essential tools"); }
+    public static String forceToolsHeader(boolean open, int n) {
+        return (open ? "▾ " : "▸ ") + s("必要工具（" + n + "）", "Essential tools (" + n + ")");
+    }
+    public static String forceTop() { return s("最常用", "Most used"); }
+    public static String forceTopMore(int n) { return s("展开到 " + n + " 个", "Show " + n); }
+    public static String forceTopLess() { return s("收起", "Show fewer"); }
+    public static String forceRest() { return s("其他能用的", "Also available"); }
+    public static String forceNoMatch() { return s("能用的里面没有这个", "Nothing available matches"); }
     public static String forceOnlyThese() { return s("只有这些能用", "Only these are available"); }
     public static String forceStillWorks(boolean noExit) { return noExit ? s("电话、短信、闹钟和紧急呼叫照常能用。到点才解开", "Calls, texts, alarms and emergency calls still work. It lifts only when time is up") : s("电话、短信、闹钟和紧急呼叫照常能用", "Calls, texts, alarms and emergency calls still work"); }
     public static String forceNoApps() { return s("强制模式没开：这个任务的环境里还没有手机软件和网页", "Forced mode is off: no phone apps or sites in this task's environment"); }
@@ -166,12 +180,17 @@ public final class Strings {
     public static String forceExitUnlock() { return s("解锁", "Unlock"); }
     public static String forceExitUnlocked(int min) { return s("解锁 " + min + " 分钟", "Unlocked for " + min + " min"); }
     public static String workEnvNameHint() { return s("如：跟 AI 聊天、写代码", "e.g. AI chat, coding"); }
-    public static String workEnvCounts(int apps, int sites) {
-        if (apps == 0 && sites == 0) return "";
-        if (sites == 0) return s("（" + apps + " 个软件）", " (" + apps + " apps)");
-        if (apps == 0) return s("（" + sites + " 个网页）", " (" + sites + " sites)");
-        return s("（" + apps + " 个软件、" + sites + " 个网页）", " (" + apps + " apps, " + sites + " sites)");
+    public static String workEnvSummary(int apps, int sites) {
+        if (apps == 0 && sites == 0) return s("还没配", "Empty");
+        if (sites == 0) return s(apps + " 个软件", apps + " apps");
+        if (apps == 0) return s(sites + " 个网页", sites + " sites");
+        return s(apps + " 个软件、" + sites + " 个网页", apps + " apps, " + sites + " sites");
     }
+    public static String workEnvArrow(int apps, int sites) {
+        if (sites == 0) return s(apps + " 个软件", apps + " apps");
+        return s(apps + " 软件 · " + sites + " 网页", apps + " apps · " + sites + " sites");
+    }
+    public static String workEnvBack() { return s("返回", "Back"); }
     public static String workEnvTab(int kind, int n) {
         String[] zh = {"手机软件", "电脑软件", "手机网页", "电脑网页"};
         String[] en = {"Phone apps", "Mac apps", "Phone sites", "Mac sites"};

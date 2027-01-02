@@ -93,4 +93,35 @@ public class ForceExitTest {
             assertFalse(no, LockRules.passesForced(no, "self", apps, always));
         }
     }
+
+    @Test
+    public void mostUsedTakesTheLongestAmongTheAllowedOnly() {
+        java.util.Map<String, Long> time = new java.util.HashMap<>();
+        time.put("a", 10L);
+        time.put("b", 30L);
+        time.put("c", 20L);
+        time.put("zero", 0L);
+        time.put("not.allowed", 99L);
+        org.junit.Assert.assertEquals(java.util.Arrays.asList("b", "c"),
+                ForceMode.mostUsed(java.util.Arrays.asList("a", "b", "c", "zero", "never"), time, 2));
+    }
+
+    @Test
+    public void usedInThisTaskComesFirstThenMostUsed() {
+        java.util.Map<String, Long> time = new java.util.HashMap<>();
+        time.put("a", 10L);
+        time.put("b", 30L);
+        time.put("c", 20L);
+        time.put("gone", 99L);
+        java.util.List<String> open = java.util.Arrays.asList("a", "b", "c", "d", "gemini");
+        // 用过的在前（哪怕系统记录里没有它），不在能开名单里的不出现，也不重复
+        org.junit.Assert.assertEquals(java.util.Arrays.asList("gemini", "a", "b", "c"),
+                ForceUse.rank(open, java.util.Arrays.asList("gemini", "gone", "a"), time, 5));
+        org.junit.Assert.assertEquals(java.util.Arrays.asList("gemini", "a", "b"),
+                ForceUse.rank(open, java.util.Arrays.asList("gemini", "a"), time, 3));
+        org.junit.Assert.assertEquals(java.util.Arrays.asList("c", "a", "b"),
+                ForceUse.push(java.util.Arrays.asList("a", "c", "b"), "c", 5));
+        org.junit.Assert.assertEquals(java.util.Arrays.asList("d", "a"),
+                ForceUse.push(java.util.Arrays.asList("a", "c"), "d", 2));
+    }
 }
