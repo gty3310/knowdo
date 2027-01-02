@@ -725,6 +725,14 @@ public final class Strings {
     public static String noGuardOnHint() { return s("计时中不问询、不盖屏", "No prompts or covers while timing"); }
     public static String focusRuleInactiveNoGuard() { return s("已设不需要监测分神，规则暂不生效", "Watch is off for this task — rules paused"); }
     public static String focusCellNoGuard() { return s("免监测", "No watch"); }
+    // 免监测任务里的心法（2027-01-02）：用到屏幕监测的默认停，长按齿轮挑保留的
+    public static String noGuardXinfaPaused(String names) { return s("心法也停：" + names, "Rules paused too: " + names); }
+    public static String noGuardXinfaGearTip() { return s("长按选要保留的心法", "Long-press to keep some rules on"); }
+    public static String noGuardXinfaTitle() { return s("免监测时照常的心法", "Rules that stay on"); }
+    public static String noGuardXinfaSub() { return s("任务不需要监测分神时，用到屏幕监测的心法默认一起停，打开的照常", "With no distraction watch, rules that watch the screen pause. Switched-on ones keep going"); }
+    public static String noGuardXinfaNone() { return s("现在没有用到屏幕监测的心法", "No rule watches the screen now"); }
+    public static String noGuardXinfaOff() { return s("没开", "Off"); }
+    public static String noGuardXinfaDone() { return s("好", "Done"); }
 
     // ---------------- 设置页两级（v1.83.0） ----------------
     public static String settingsBack() { return s("‹ 设置", "‹ Settings"); }

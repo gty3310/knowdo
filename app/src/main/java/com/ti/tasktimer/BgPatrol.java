@@ -97,7 +97,8 @@ public final class BgPatrol {
 
         if (!ScreenGuardPrefs.enabled(c)) { logOld(c, false, "guard_off", false); return; }
         if (!TimerState.isRunning(c)) { logOld(c, false, "no_timer", false); return; }
-        if (GuardGate.suppressed(c)) { logOld(c, false, "exempt", false); return; } // 免监测任务不巡查（issue #27）
+        // 免监测任务不巡查（issue #27）；用户在任务编辑页长按齿轮保留了「分神提醒」的照常巡查（2027-01-02）
+        if (NoGuardXinfa.paused(c, "distract")) { logOld(c, false, "exempt", false); return; }
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         if (hour >= 23 || hour < 6) { logOld(c, false, "hours", false); return; }
 
@@ -176,7 +177,7 @@ public final class BgPatrol {
     private static void show(Context c, String taskId, String text, String detail) {
         if (!TimerState.isRunning(c)) { logOld(c, true, "stopped_meanwhile", false); return; }
         // 生成期间可能已切到免监测任务（issue #27）
-        if (GuardGate.suppressed(c)) { logOld(c, true, "exempt_meanwhile", false); return; }
+        if (NoGuardXinfa.paused(c, "distract")) { logOld(c, true, "exempt_meanwhile", false); return; }
         String cur = TimerState.taskId(c);
         // 生成期间可能已切进白名单软件
         if (GuardWhitelist.foregroundListed(c)) { logOld(c, true, "whitelist_app", false); return; }

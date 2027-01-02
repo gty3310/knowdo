@@ -45,6 +45,8 @@ final class SettingsCatalog {
             {"screenguard", "envuse_*", TEXT},
             // Mac 端传上来的已装软件清单，手机上挑电脑软件时用
             {"screenguard", "macapp_*", TEXT},
+            // 免监测任务里照常跑的心法（用到屏幕监测的默认停）：一条心法一个键
+            {"screenguard", "ngkeep_*", BOOL},
             // 强制模式怎么解锁，和各自的数
             {"screenguard", "force_exit", TEXT},
             {"screenguard", "force_steps", INT},
