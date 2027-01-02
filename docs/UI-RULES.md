@@ -1,7 +1,7 @@
 # 知行 KnowDo 界面与文案规矩
 
 改任何界面或用户可见文字（含设计稿）前必读。本文件与 `AGENTS.md` 同等效力，隐私红线见 `AGENTS.md`。
-给人读的版本（理念、做法、现有样子图哪里不合）：https://claude.ai/artifact/MMuMeqLRJcqfhnZphL6pYd ，两边要一致。
+给人读的版本（理念、研究、做法、新样子图）：https://claude.ai/artifact/MMuMeqLRJcqfhnZphL6pYd ，两边要一致。
 
 ## 设计理念
 
