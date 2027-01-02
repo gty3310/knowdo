@@ -51,6 +51,7 @@ public final class VerdictEngine {
                 .remove("cooldown_until")
                 .remove("session_allow_cats")
                 .remove("noauth_logged")
+                .remove("patrol_muted")
                 .apply();
     }
 
@@ -239,6 +240,15 @@ public final class VerdictEngine {
                 + "」（置信 " + String.format(java.util.Locale.US, "%.2f", r.confidence) + "）" + r.detail);
         FloatingWindow.setSuppressed(true);
         AlertHelper.fireGuardContent(c, r.category, r.detail);
+    }
+
+    /** 巡查提醒被说清楚过（AI 认可）：本次计时内不再巡查提醒。 */
+    static void mutePatrol(Context c) {
+        prefs(c).edit().putBoolean("patrol_muted", true).apply();
+    }
+
+    static boolean patrolMuted(Context c) {
+        return prefs(c).getBoolean("patrol_muted", false);
     }
 
     // ---- GuardActivity（content 模式）的三个选择 ----

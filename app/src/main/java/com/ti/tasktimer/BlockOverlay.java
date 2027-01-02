@@ -2,7 +2,6 @@ package com.ti.tasktimer;
 
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -33,36 +32,30 @@ public final class BlockOverlay implements BigOverlay.Content {
 
         LinearLayout root = new LinearLayout(c);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(247, 243, 236));
+        root.setBackgroundColor(Kit.bg(c));
         int pad = dp(c, 28);
         root.setPadding(pad, dp(c, 56), pad, pad);
 
         TextView title = new TextView(c);
         title.setText(Strings.blockTitle(appName));
-        title.setTextSize(28);
-        title.setTextColor(Color.rgb(31, 47, 42));
+        title.setTextSize(Kit.TITLE);
+        title.setTextColor(Kit.ink(c));
         root.addView(title);
 
         countView = new TextView(c);
         countView.setTextSize(54);
-        countView.setTextColor(Color.rgb(31, 47, 42));
+        countView.setTextColor(Kit.ink(c));
         countView.setPadding(0, dp(c, 28), 0, dp(c, 8));
         root.addView(countView);
 
         TextView task = new TextView(c);
         task.setText(Strings.blockTaskLine(TimerState.taskTitle(c)));
-        task.setTextSize(18);
-        task.setTextColor(Color.rgb(31, 47, 42));
+        task.setTextSize(Kit.BODY);
+        task.setTextColor(Kit.ink(c));
         task.setPadding(0, dp(c, 10), 0, dp(c, 36));
         root.addView(task);
 
-        Button back = new Button(c);
-        back.setText(Strings.backToTask());
-        back.setTextSize(20);
-        back.setTextColor(Color.WHITE);
-        back.setBackgroundColor(Color.rgb(46, 125, 50));
-        back.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(c, 70)));
+        Button back = Kit.primary(c, Strings.backToTask(), null);
         back.setOnClickListener(v -> {
             String id = TimerState.taskId(c);
             TaskItem t = (id == null || id.isEmpty()) ? null : new TaskStore(c).byId(id);
@@ -71,14 +64,12 @@ public final class BlockOverlay implements BigOverlay.Content {
         });
         root.addView(back);
 
-        Button overturn = new Button(c);
-        overturn.setText(Strings.overturnThis());
-        overturn.setTextSize(18);
-        overturn.setTextColor(Color.WHITE);
-        overturn.setBackgroundColor(Color.rgb(117, 117, 117));
+        // 简单档点了就放行；中等/困难是原地跟 AI 说清楚（转原页聊）
+        boolean easy = ScreenGuardPrefs.DIFF_EASY.equals(ScreenGuardPrefs.guardDifficulty(c));
+        Button overturn = Kit.secondary(c, easy ? Strings.overturnThis() : Strings.notDrifting(), null);
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(c, 56));
-        op.topMargin = dp(c, 16);
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        op.topMargin = dp(c, 12);
         overturn.setLayoutParams(op);
         overturn.setOnClickListener(v -> {
             // 申诉流程需要 Activity 宿主（输入框/AI 复核）：收回大窗转原页

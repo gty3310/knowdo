@@ -104,6 +104,9 @@ public final class BgPatrol {
         Xinfa.Item xf = Xinfa.byId("distract");
         if (xf == null || !Xinfa.isOn(c, xf)) { logOld(c, false, "xinfa_off", false); return; }
 
+        // 这次计时里已经跟 AI 说清楚过，不为同一件事再提醒
+        if (VerdictEngine.patrolMuted(c)) { logOld(c, false, "explained", false); return; }
+
         long now = System.currentTimeMillis();
         if (now - sp(c).getLong("last_pop_ms", 0) < COOLDOWN_MS) { logOld(c, false, "cooldown", false); return; }
 

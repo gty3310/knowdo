@@ -111,7 +111,7 @@ public final class XinfaTexts {
         new Slot(OV_REASON_GO, VIDEO, "重档：继续按钮", "Heavy tier: go-on button", "继续看", "Go on", false),
 
         new Slot(DI_FALLBACK, DISTRACT, "AI 没回话时用的那句", "Line used when the AI doesn't answer", "不要分神了，你应该把主要的精力都花在修身上", "No more drifting — put your main energy back into your practice", true),
-        new Slot(DI_RIGHT, DISTRACT, "按钮：在做正事", "Button: on task", "我在做正事", "I am on task", false),
+        new Slot(DI_RIGHT, DISTRACT, "按钮：没分神", "Button: not drifting", "我那并不是在分神", "I wasn't drifting", false),
         new Slot(DI_GOT, DISTRACT, "按钮：知道了", "Button: got it", "知道了", "Got it", false),
         new Slot(DI_PROMPT, DISTRACT, "给 AI 的说明（生成提醒话用）", "Instructions to the AI (for the reminder)", DISTRACT_PROMPT_DEFAULT, DISTRACT_PROMPT_DEFAULT, true),
     };

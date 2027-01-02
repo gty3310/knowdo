@@ -217,6 +217,14 @@
             android:taskAffinity=""
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
+        <activity
+            android:name=".PatrolChatActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
 
         <!-- 分神处置盖屏（v1.80.0）：与守卫问询页同样的展示属性 -->
         <activity

@@ -180,6 +180,15 @@ final class Kit {
         return button(c, s, l, pill(c, field(c), 0), ink(c), false);
     }
 
+    /** 一排次按钮里选中了哪个：墨色描边加中粗字，不用朱砂红做底。 */
+    static void chosen(Button b, boolean on) {
+        Context c = b.getContext();
+        GradientDrawable d = round(c, field(c), 0, 16);
+        if (on) d.setStroke(dp(c, 2), ink(c));
+        b.setBackground(ripple(c, d, null));
+        b.setTypeface(on ? medium() : Typeface.DEFAULT);
+    }
+
     private static Button button(Context c, String s, View.OnClickListener l, GradientDrawable shape,
                                  int textColor, boolean strong) {
         Button b = new Button(c);
