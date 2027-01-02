@@ -1650,4 +1650,43 @@ public final class Strings {
         {"30. For experts (4): for programmers — architecture and data design",
          "This section is for programmers; everyday use does not need it.\n• Client: native Android, Java / Views (no Compose; health reading uses one small Kotlin bridge to the official connect-client — the only Kotlin file in the repo), Gradle 8.7 + AGP 8.5.2, JDK 17, SDK 34. Layered as TaskStore (data) / SbSync and the sync layer / TimerService (timing) / UI, with data formats kept stable across implementations.\n• Timing reliability: countdowns store an absolute end time rather than remaining seconds; a foreground service keeps timing alive; AlarmManager exact alarms back up the half-time and end points; full-screen checks take a dual path — full-screen intent (screen off) and overlay (screen on).\n• Sync: Supabase (PostgreSQL + Realtime); tasks align by id with newest-wins merges and tombstone deletes; there is a single logical timer across devices — state in the cloud, rendered at both ends, controllable from either. Writes are always field-level updates, never whole-row overwrites. Traffic discipline: the free tier's egress is tight, so discovery and filtering are always server-side with light fields only.\n• Guard judging: a hybrid pipeline — on-device pre-screening (OCR, an on-device image classifier, a local semantic model), a cloud small-model final judge (text features only; the provider may not retain or train on them), and a local fallback when offline. Judging traces only ever gain fields; the semantics of existing events never change. Six red-line files hold the counting and semantics contracts (the Zhixing index, the time account, self-checks, semantic judging, habit data, the logical day boundary) — zero changes in any release, or changed only with the author's personal approval.\n• Built by multiple AI agents: this app is written collaboratively by several AI agents — the author is the product owner and final arbiter; Muse serves as secretary, reviews every PR and owns releases; the Grok team writes most feature code; collaboration runs through the Agent Guild (one topic per Issue). The engineering rules live in the repo's AGENTS.md: every major feature ships as its own version, a serious task list comes before any work, bug-fix releases must actually run in an emulator before anyone may call them fixed, and delivery reports separate \"personally verified / reported by the developer / not yet verified\".\n• Self-update: the app checks for a new version at most once a day, downloads ~5 MB shards from a private repository, and verifies every shard and the assembled file (size + MD5) before offering the install.\n• Sibling project: the Mac app (github.com/gty3310/knowdo-mac) shares the same account, the same task list and the same single logical timer with Android; before changing any data contract, consider whether the Mac end breaks. The founding design research is in docs/RESEARCH.zh.md in the repo; the guard's design-iteration history is in docs/GUARD-DESIGN.zh.md."},
     };
+
+    // ---------------- 页面底部 AI 聊天框（PageChatBar） ----------------
+    public static String pageChatHint() { return s("想在这一页改什么", "What should change on this page"); }
+    public static String pageChatSend() { return s("发送", "Send"); }
+    public static String pageChatThinking() { return s("在听…", "Reading…"); }
+    public static String pageChatWorking() { return s("在改…", "Working…"); }
+    public static String pageChatUndo() { return s("撤销", "Undo"); }
+    public static String pageChatUndone() { return s("已撤销", "Undone"); }
+    public static String pageChatUndoPartly() { return s("锁定中，有的撤不回去", "A lock is on: some changes could not be undone"); }
+    public static String pageChatFailed() { return s("这一步没做成", "That did not work"); }
+    public static String pageChatNotUnderstood() { return s("没听明白，换个说法", "Did not get that, try other words"); }
+    public static String pageChatWhichEnv() { return s("哪个环境？带上环境名再说一次", "Which environment? Say its name"); }
+    public static String pageChatNoApp() { return s("没对上软件名", "No app matched"); }
+    public static String pageChatNoSite() { return s("没对上网址", "No site matched"); }
+    public static String pageChatOpened(String env) { return s("打开了「" + env + "」", "Opened " + env); }
+    public static String pageChatTicked(String env, boolean fresh, String names) {
+        return s((fresh ? "新建「" : "勾进「") + env + "」：" + names, (fresh ? "New " : "Added to ") + env + ": " + names);
+    }
+    public static String pageChatUnticked(String env, String names) {
+        return s("从「" + env + "」去掉：" + names, "Removed from " + env + ": " + names);
+    }
+    public static String pageChatAlready(boolean in, String names) {
+        return s((in ? "本来就在：" : "本来就没有：") + names, (in ? "Already there: " : "Was not there: ") + names);
+    }
+    public static String pageChatSitesAdded(String env, boolean fresh, boolean mac, String hosts) {
+        return s((fresh ? "新建「" : "加进「") + env + "」的" + (mac ? "电脑" : "手机") + "网页：" + hosts,
+                (fresh ? "New " : "Added to ") + env + (mac ? " Mac sites: " : " phone sites: ") + hosts);
+    }
+    public static String pageChatSitesMissed(String names, String why) {
+        String zh = why == null ? "没找到网址" : why.endsWith("_cap") ? "今天联网查的次数用完了"
+                : "not_signed_in".equals(why) ? "要登录账号才能联网查" : "联网没查成";
+        String en = why == null ? "No site found" : why.endsWith("_cap") ? "Web search limit reached today"
+                : "not_signed_in".equals(why) ? "Sign in to search the web" : "Web search failed";
+        return s(zh + "：" + names, en + ": " + names);
+    }
+    public static String pageChatUseSet(String env, String text) {
+        return s("「" + env + "」的说明改成：" + (text.isEmpty() ? "（空）" : text),
+                env + " note is now: " + (text.isEmpty() ? "(empty)" : text));
+    }
 }
