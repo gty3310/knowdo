@@ -113,12 +113,12 @@ public final class Strings {
     public static String newAppNone() { return s("不归类", "None of these"); }
     public static String workEnv() { return s("工作环境", "Work environments"); }
     public static String workEnvSub() {
-        return s("给情景配软件：做这类任务时打开不拦，只查里面的内容",
-                "Give a context some apps: during its tasks they open freely and only what is in them is checked");
+        return s("给情景配软件和网页：做这类任务时打开不拦，只查里面的内容",
+                "Give a context some apps and sites: during its tasks they open freely and only what is in them is checked");
     }
     public static String workEnvOneNote() {
-        return s("勾上的软件打开不拦，里面的内容照查。必要工具在哪个环境都不查",
-                "Ticked apps open freely, their content is checked. Essential tools are never checked");
+        return s("名单里的软件和网页打开不拦，里面的内容照查。必要工具在哪个环境都不查",
+                "Listed apps and sites open freely, their content is checked. Essential tools are never checked");
     }
     public static String workEnvUseHint() {
         return s("一句话：做什么、要注意什么（可不填）",
@@ -130,7 +130,7 @@ public final class Strings {
     public static String forceTools() { return s("必要工具", "Essential tools"); }
     public static String forceOnlyThese() { return s("只有这些能用", "Only these are available"); }
     public static String forceStillWorks(boolean noExit) { return noExit ? s("电话、短信、闹钟和紧急呼叫照常能用。到点才解开", "Calls, texts, alarms and emergency calls still work. It lifts only when time is up") : s("电话、短信、闹钟和紧急呼叫照常能用", "Calls, texts, alarms and emergency calls still work"); }
-    public static String forceNoApps() { return s("强制模式没开：这个任务的环境里还没有软件", "Forced mode is off: no apps in this task's environment"); }
+    public static String forceNoApps() { return s("强制模式没开：这个任务的环境里还没有手机软件和网页", "Forced mode is off: no phone apps or sites in this task's environment"); }
     public static String forceNoService() { return s("无障碍服务没连上，连上后才会锁", "The accessibility service is not connected; the lock starts once it is"); }
     public static String forceRefused() { return s("强制模式没开：刚锁满 12 小时，要过一小时才能再锁", "Forced mode is off: locked for 12 hours, wait an hour"); }
     public static String forceExitButton() { return s("解锁一会", "Unlock for a while"); }
@@ -166,9 +166,26 @@ public final class Strings {
     public static String forceExitUnlock() { return s("解锁", "Unlock"); }
     public static String forceExitUnlocked(int min) { return s("解锁 " + min + " 分钟", "Unlocked for " + min + " min"); }
     public static String workEnvNameHint() { return s("如：跟 AI 聊天、写代码", "e.g. AI chat, coding"); }
-    public static String workEnvAppCount(int n) { return s("（" + n + " 个软件）", " (" + n + " apps)"); }
+    public static String workEnvCounts(int apps, int sites) {
+        if (apps == 0 && sites == 0) return "";
+        if (sites == 0) return s("（" + apps + " 个软件）", " (" + apps + " apps)");
+        if (apps == 0) return s("（" + sites + " 个网页）", " (" + sites + " sites)");
+        return s("（" + apps + " 个软件、" + sites + " 个网页）", " (" + apps + " apps, " + sites + " sites)");
+    }
+    public static String workEnvTab(int kind, int n) {
+        String[] zh = {"手机软件", "电脑软件", "手机网页", "电脑网页"};
+        String[] en = {"Phone apps", "Mac apps", "Phone sites", "Mac sites"};
+        return s(zh[kind], en[kind]) + (n == 0 ? "" : "\n" + n);
+    }
+    public static String workEnvSiteHint() { return s("加网址，如 zhihu.com", "Add a site, e.g. zhihu.com"); }
+    public static String workEnvSiteAdd() { return s("添加", "Add"); }
+    public static String workEnvSiteRemove() { return s("删除", "Remove"); }
+    public static String workEnvSiteBad() { return s("这不像一个网址", "That does not look like a site"); }
+    public static String workEnvSiteNote() { return s("认得 Chrome、Edge、Brave、Firefox、Opera 和三星浏览器的地址栏，子域名也算", "Reads the address bar of Chrome, Edge, Brave, Firefox, Opera and Samsung Internet; subdomains count"); }
+    public static String workEnvSiteBrowserOpen() { return s("浏览器在「手机软件」里整个放行着，网页名单不起作用。只想放这些网页，就把浏览器从手机软件里去掉", "The whole browser is allowed under Phone apps, so this list has no effect. Remove the browser there to allow only these sites"); }
+    public static String workEnvNoMacApps() { return s("电脑上的知行还没传软件清单上来，传上来后在这里勾", "The Mac app has not sent its app list yet; tick them here once it has"); }
     public static String workEnvLocked() {
-        return s("锁定中，现在不能加软件或换环境", "A lock is on: you cannot add apps or switch environments now");
+        return s("锁定中，现在不能往名单里加东西或换环境", "A lock is on: you cannot add to lists or switch environments now");
     }
     public static String guardWhitelistCount(int n) { return s(n + " 个", String.valueOf(n)); }
     public static String guardWhitelistSearch() { return s("搜软件名", "Search apps"); }
@@ -1344,13 +1361,18 @@ public final class Strings {
     public static String a11yDeadLater() { return s("等会儿", "Later"); }
     // 测试面板（测试者模式）
     public static String testDot() { return s("测", "Test"); }
-    public static String testTitle(String ver) { return s("这一版要测的 " + ver, "To test in " + ver); }
+    public static String testTitle() { return s("测试清单", "Test list"); }
+    public static String testCurrent(String ver) { return s("这一版 " + ver, "This version " + ver); }
+    public static String testOlder() { return s("▸ 更早的版本", "▸ Earlier versions"); }
+    public static String testLoading() { return s("正在拉…", "Loading…"); }
+    public static String testLoadFailed() { return s("没拉到，再点一次试试", "Couldn't fetch, tap to retry"); }
     public static String testRefreshing() { return s("正在拉测试清单", "Fetching the test list"); }
     public static String testRefreshFailed() { return s("没拉到，先用上次的清单", "Couldn't fetch, using the last list"); }
     public static String testNotLoggedIn() { return s("没登录：结果只存在本机", "Not signed in: results stay on this phone"); }
     public static String testEmpty() { return s("这一版还没有测试清单", "No test list for this version yet"); }
     public static String testFastForward() { return s("快进", "Fast-forward"); }
     public static String testFastForwardDone() { return s("已快进：1 分钟后问几点睡，3 分钟后到点，15 分钟后解除", "Fast-forwarded: asks in 1 min, bedtime in 3 min, unlocks in 15 min"); }
+    public static String testSkip() { return s("跳过", "Skip"); }
     public static String testNoteHint() { return s("发生了什么", "What happened"); }
     public static String testNoteSend() { return s("交", "Send"); }
     // 松开约束的那道门（XinfaGate）

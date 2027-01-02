@@ -186,7 +186,7 @@ public final class ScreenGuardPrefs {
     }
 
     /**
-     * 和云端 update_prefs 合并：云端更新就采用（并让测试小圆点跟着出现或收掉），
+     * 和云端 update_prefs 合并：云端更新就采用（并让测试小标签跟着出现或收掉），
      * 返回合并后该有的值。
      */
     static org.json.JSONObject mergeDiagMode(Context c, org.json.JSONObject updatePrefs) {

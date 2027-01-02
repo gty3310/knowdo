@@ -73,7 +73,7 @@ KNOWDO_TOKEN_DOC_ID=<部署文档ID> tools/release/release_all.sh --version X.Y.
    python3 tools/release/gitee_publish.py <versionName> <versionCode> <apk路径> <更新说明>
    ```
    脚本建 release＋分片上传（可断点续跑，断了重跑同一条命令即可）。完成后**回读 update.json** 确认指向新版（Gitee API 会失真，update.json 以仓库 commit 佐证）；清理旧版只保留最近 6 版，逐个 release 回读确认删净。
-9. **写测试清单**：往 Supabase `test_plans` 表按 version_code 写本版真机测试条目（每条一句可照着点的试法），写完回读确认条数。App 按 `version_code <= 本版` 读取。
+9. **写测试清单**：往 Supabase `test_plans` 表按 version_code 写本版真机测试条目（每条一句可照着点的试法），每条带 `"ver":"X.Y.Z"`（本版版本名，App 里翻以前版本时显示）；写完回读确认条数。App 按 `version_code <= 本版` 读取。
 10. **发更新信号**（必须在第 8 步 update.json 切换并回读**之后**）：
     ```bash
     KNOWDO_TOKEN_DOC_ID=<部署文档ID> python3 tools/release/signal_release.py <versionCode> <versionName>

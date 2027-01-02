@@ -27,7 +27,7 @@ import java.util.TreeSet;
 
 /**
  * 强制模式（用户 2027-01-01 定）：任务勾了「强制模式」，开始计时后在计划时长内只能开
- * 这个任务工作环境里的软件；电话、短信、闹钟照常打断。用心法那套锁（{@link XinfaLock}）：
+ * 这个任务工作环境里的手机软件和手机网页；电话、短信、闹钟照常打断。用心法那套锁（{@link XinfaLock}）：
  * 停表、划掉知行、重启都不解开，怎么解锁见 {@link ForceExit}。别的设备开始的强制任务，这台手机也锁；
  * 任务提前结束（不管在哪台结束）锁照样到点才开。
  *
@@ -73,7 +73,7 @@ final class ForceMode {
         SharedPreferences p = run(c);
         if (handled(task.id, p.getString(KEY_RUN_TASK, ""), p.getLong(KEY_RUN_END, 0),
                 System.currentTimeMillis(), resumed)) return;
-        if (allowed(WorkEnv.all(c), task.scenarios).isEmpty()) return;
+        if (nothingAllowed(c, task)) return;
         start(c, task, sec, true);
     }
 
@@ -111,9 +111,9 @@ final class ForceMode {
     private static void start(Context c, TaskItem task, long sec, boolean remote) {
         if (task == null || !forced(task.scenarios) || sec <= 0) return;
         if (XinfaLock.isLocking(c, ID_PREFIX + task.id)) return;
-        if (allowed(WorkEnv.all(c), task.scenarios).isEmpty()) {
+        if (nothingAllowed(c, task)) {
             toast(c, Strings.forceNoApps());
-            TimerState.logEvent(c, "强制模式没开：「" + task.title + "」的环境里没有软件");
+            TimerState.logEvent(c, "强制模式没开：「" + task.title + "」的环境里没有手机软件和网页");
             return;
         }
         long end = System.currentTimeMillis() + Math.min(sec * 1000L, LockClock.MAX_MS);
@@ -136,10 +136,10 @@ final class ForceMode {
     /** 上锁，到 end 为止。 */
     static void lock(Context c, TaskItem task, long end) {
         long ms = end - System.currentTimeMillis();
-        Set<String> apps = allowed(WorkEnv.all(c), task.scenarios);
-        if (ms <= 0 || apps.isEmpty()) return;
+        if (ms <= 0 || nothingAllowed(c, task)) return;
         String until = hhmm(end);
-        String why = XinfaLock.lockToApps(c, ID_PREFIX + task.id, task.title, until, apps, ms);
+        String why = XinfaLock.lockToApps(c, ID_PREFIX + task.id, task.title, until,
+                allowed(WorkEnv.all(c), task.scenarios), WorkEnv.sitesFor(c, task), ms);
         if (why != null) {
             toast(c, Strings.forceRefused());
             TimerState.logEvent(c, "强制模式没开：" + why);
@@ -147,6 +147,10 @@ final class ForceMode {
         }
         if (KnowDoAccessibilityService.get() == null) toast(c, Strings.forceNoService());
         TimerState.logEvent(c, "强制模式：「" + task.title + "」锁到 " + until);
+    }
+
+    private static boolean nothingAllowed(Context c, TaskItem task) {
+        return allowed(WorkEnv.all(c), task.scenarios).isEmpty() && WorkEnv.sitesFor(c, task).isEmpty();
     }
 
     static String hhmm(long at) {

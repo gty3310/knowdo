@@ -37,9 +37,14 @@ final class SettingsCatalog {
             {"screenguard", "app_lists_enabled", BOOL},
             // 必要工具：一个软件一个键
             {"screenguard", "wl_*", BOOL},
-            // 工作环境：一个软件一个键，每个环境一句说明
+            // 工作环境：一项一个键，每个环境一句说明；手机和电脑的软件、网页各一类
             {"screenguard", "envapp_*", BOOL},
+            {"screenguard", "envweb_*", BOOL},
+            {"screenguard", "envmac_*", BOOL},
+            {"screenguard", "envmacweb_*", BOOL},
             {"screenguard", "envuse_*", TEXT},
+            // Mac 端传上来的已装软件清单，手机上挑电脑软件时用
+            {"screenguard", "macapp_*", TEXT},
             // 强制模式怎么解锁，和各自的数
             {"screenguard", "force_exit", TEXT},
             {"screenguard", "force_steps", INT},

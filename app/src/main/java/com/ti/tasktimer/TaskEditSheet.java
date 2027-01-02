@@ -1070,7 +1070,7 @@ public final class TaskEditSheet {
         knownSet.add("无网");
         knownSet.add("跟 AI 聊天");
         knownSet.addAll(store.allScenarios());
-        knownSet.addAll(WorkEnv.all(act).keySet());
+        knownSet.addAll(WorkEnv.names(act));
         knownSet.addAll(sel);
         final List<String> known = new ArrayList<>(knownSet);
         // 临时集：点「完成」才写回工作集，取消不留痕（与既有 dialogScenarios 同语义）

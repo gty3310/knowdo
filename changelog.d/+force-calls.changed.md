@@ -1,1 +1,0 @@
-- 强制模式下电话和微信、WhatsApp、Messenger、Signal 的来电照样能接，只放通话页，打完回到强制页
