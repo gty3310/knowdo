@@ -50,7 +50,7 @@ public class WorkEnvActivity extends Activity implements WorkEnvAgent.Host {
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setBackgroundColor(Kit.bg(this));
-        int side = Kit.dp(this, 24);
+        int side = Kit.dp(this, Kit.SIDE);
         body.setPadding(side, Kit.dp(this, 40), side, Kit.dp(this, 8));
         // 页面在上，AI 聊天框固定在最下面（重画页面时它不动）
         LinearLayout root = column();
@@ -141,24 +141,27 @@ public class WorkEnvActivity extends Activity implements WorkEnvAgent.Host {
     private void showList() {
         body.addView(Kit.title(this, Strings.workEnv()));
         body.addView(spaced(Kit.note(this, Strings.workEnvSub()), 4, 20));
-        LinearLayout list = column();
-        list.addView(Kit.divider(this));
+        LinearLayout list = Kit.card(this);
         Set<String> names = new LinkedHashSet<>(WorkEnv.names(this));
         names.addAll(new TaskStore(this).allScenarios());
         names.remove(ForceMode.TAG);
         for (final String name : names) {
             int[] n = WorkEnv.counts(this, name);
-            list.addView(Kit.row(this, name, Strings.workEnvSummary(n[0], n[1]), "›", v -> {
+            list.addView(Kit.row(this, name, Strings.workEnvSummary(n[0], n[1]), Kit.GO, v -> {
                 open = name;
                 tab = PHONE_APPS;
                 render();
             }));
         }
         list.addView(Kit.row(this, Strings.workEnvNew(), null, null, v -> newEnv()));
-        list.addView(Kit.row(this, Strings.forceExitRow(ForceExit.label(this)), null, "›",
+        LinearLayout other = Kit.card(this);
+        other.addView(Kit.row(this, Strings.forceExitRow(ForceExit.label(this)), null, Kit.GO,
                 v -> ForceExitPicker.show(this, this::render)));
+        LinearLayout both = column();
+        both.addView(list);
+        both.addView(other, below(12));
         ScrollView scroll = new ScrollView(this);
-        scroll.addView(list);
+        scroll.addView(both);
         body.addView(scroll, fill());
     }
 
@@ -182,9 +185,8 @@ public class WorkEnvActivity extends Activity implements WorkEnvAgent.Host {
     }
 
     private void showOne(final String name) {
-        TextView back = Kit.note(this, "‹ " + (direct ? Strings.workEnvBack() : Strings.workEnv()));
-        back.setOnClickListener(v -> onBackPressed());
-        body.addView(spaced(back, 0, 16));
+        body.addView(Kit.back(this, direct ? Strings.workEnvBack() : Strings.workEnv(),
+                v -> onBackPressed()));
         body.addView(Kit.title(this, name));
         body.addView(spaced(Kit.note(this, Strings.workEnvOneNote()), 4, 16));
         final boolean locked = GuardWhitelist.locked(this);
@@ -247,15 +249,15 @@ public class WorkEnvActivity extends Activity implements WorkEnvAgent.Host {
     private void showApps(final String name, final boolean locked) {
         final boolean mac = tab == MAC_APPS;
         final String prefix = mac ? WorkEnv.PREFIX_MAC : WorkEnv.PREFIX_APP;
-        final LinearLayout list = column();
+        final LinearLayout list = Kit.card(this);
         final List<CheckBox> boxes = new ArrayList<>();
         final EditText search = AppSearch.box(this, q -> filter(boxes, q));
         Kit.field(search);
         body.addView(search);
-        list.addView(spaced(Kit.note(this, Strings.guardWhitelistLoading()), 16, 0));
+        list.addView(spaced(Kit.note(this, Strings.guardWhitelistLoading()), 16, 16));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
-        body.addView(scroll, fill());
+        body.addView(scroll, below(12, 0, 1f));
 
         final int seq = loadSeq;
         final int kind = tab;
@@ -277,7 +279,7 @@ public class WorkEnvActivity extends Activity implements WorkEnvAgent.Host {
                 list.removeAllViews();
                 Set<String> in = WorkEnv.itemsOf(this, prefix, name);
                 if (apps.isEmpty() && mac) {
-                    list.addView(spaced(Kit.note(this, Strings.workEnvNoMacApps()), 16, 0));
+                    list.addView(spaced(Kit.note(this, Strings.workEnvNoMacApps()), 16, 16));
                 }
                 // 别的设备加的、这里的清单上没有的也列出来，移得掉
                 for (String id : in) {
@@ -340,7 +342,7 @@ public class WorkEnvActivity extends Activity implements WorkEnvAgent.Host {
             }), at);
             body.addView(add);
         }
-        LinearLayout list = column();
+        LinearLayout list = Kit.card(this);
         for (final String site : WorkEnv.itemsOf(this, prefix, name)) {
             LinearLayout row = Kit.row(this, site, null, Strings.workEnvSiteRemove(), null);
             // 只有「删除」两个字能点，点到网址本身不删
@@ -351,9 +353,10 @@ public class WorkEnvActivity extends Activity implements WorkEnvAgent.Host {
             });
             list.addView(row);
         }
+        if (list.getChildCount() == 0) return; // 一个网页都没有时不摆空卡片
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
-        body.addView(scroll, fill());
+        body.addView(scroll, below(12, 0, 1f));
     }
 
     private CheckBox box(LinearLayout list, final String prefix, final String env, final String id,
@@ -375,16 +378,15 @@ public class WorkEnvActivity extends Activity implements WorkEnvAgent.Host {
             }
             retab(env);
         });
-        list.addView(Kit.underlined(this, b));
+        list.addView(b, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return b;
     }
 
     private static void filter(List<CheckBox> boxes, String query) {
         for (CheckBox b : boxes) {
             String[] t = (String[]) b.getTag();
-            // 连同它下面那条线一起藏
-            ((View) b.getParent()).setVisibility(
-                    AppSearch.matches(t[0], t[1], query) ? View.VISIBLE : View.GONE);
+            b.setVisibility(AppSearch.matches(t[0], t[1], query) ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -396,6 +398,18 @@ public class WorkEnvActivity extends Activity implements WorkEnvAgent.Host {
 
     private LinearLayout.LayoutParams fill() {
         return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+    }
+
+    /** 排在上一块下面、空开 gap 的布局参数。 */
+    private LinearLayout.LayoutParams below(int gap) {
+        return below(gap, ViewGroup.LayoutParams.WRAP_CONTENT, 0f);
+    }
+
+    private LinearLayout.LayoutParams below(int gap, int height, float weight) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, height, weight);
+        p.topMargin = Kit.dp(this, gap);
+        return p;
     }
 
     private View spaced(View v, int top, int bottom) {

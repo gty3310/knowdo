@@ -138,6 +138,8 @@ public final class Strings {
         return (open ? "▾ " : "▸ ") + s("必要工具（" + n + "）", "Essential tools (" + n + ")");
     }
     public static String forceTop() { return s("最常用", "Most used"); }
+    public static String forceTopMore(int n) { return s("展开到 " + n + " 个", "Show " + n); }
+    public static String forceTopLess() { return s("收起", "Show fewer"); }
     public static String forceRest() { return s("其他能用的", "Also available"); }
     public static String forceNoMatch() { return s("能用的里面没有这个", "Nothing available matches"); }
     public static String forceOnlyThese() { return s("只有这些能用", "Only these are available"); }
@@ -185,8 +187,8 @@ public final class Strings {
         return s(apps + " 个软件、" + sites + " 个网页", apps + " apps, " + sites + " sites");
     }
     public static String workEnvArrow(int apps, int sites) {
-        if (sites == 0) return s(apps + " 个软件 ›", apps + " apps ›");
-        return s(apps + " 软件 · " + sites + " 网页 ›", apps + " apps · " + sites + " sites ›");
+        if (sites == 0) return s(apps + " 个软件", apps + " apps");
+        return s(apps + " 软件 · " + sites + " 网页", apps + " apps · " + sites + " sites");
     }
     public static String workEnvBack() { return s("返回", "Back"); }
     public static String workEnvTab(int kind, int n) {

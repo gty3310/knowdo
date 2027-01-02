@@ -37,10 +37,8 @@ final class PageChatBar extends LinearLayout {
         this.act = act;
         this.page = page;
         setOrientation(VERTICAL);
-        addView(Kit.divider(act));
-
         out = Kit.body(act, "");
-        out.setPadding(0, Kit.dp(act, 10), 0, Kit.dp(act, 4));
+        out.setPadding(0, Kit.dp(act, 10), 0, Kit.dp(act, 10));
         // 结果多了自己滚，不把上面的页面顶没
         outScroll = new ScrollView(act) {
             @Override
@@ -49,12 +47,15 @@ final class PageChatBar extends LinearLayout {
                         MeasureSpec.AT_MOST));
             }
         };
-        outScroll.addView(out);
+        LinearLayout card = Kit.card(act);
+        card.addView(out);
+        outScroll.addView(card);
         outScroll.setVisibility(GONE);
         addView(outScroll);
 
         buttons = new LinearLayout(act);
         buttons.setOrientation(HORIZONTAL);
+        buttons.setPadding(0, Kit.dp(act, 8), 0, 0);
         addView(buttons);
 
         LinearLayout row = new LinearLayout(act);
