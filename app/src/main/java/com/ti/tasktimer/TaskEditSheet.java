@@ -1075,15 +1075,9 @@ public final class TaskEditSheet {
         final List<String> known = new ArrayList<>(knownSet);
         // 临时集：点「完成」才写回工作集，取消不留痕（与既有 dialogScenarios 同语义）
         final Set<String> tmp = new LinkedHashSet<>(sel);
-        boolean[] checked = new boolean[known.size()];
-        for (int i = 0; i < known.size(); i++) checked[i] = tmp.contains(known.get(i));
-        new AlertDialog.Builder(act)
-                .setTitle(Strings.en() ? "Environments (multi-select)" : "工作环境（可多选）")
-                .setMultiChoiceItems(WorkEnv.labels(act, known), checked,
-                        (d, which, isChecked) -> {
-                            if (isChecked) tmp.add(known.get(which));
-                            else tmp.remove(known.get(which));
-                        })
+        AlertDialog.Builder picker = new AlertDialog.Builder(act);
+        picker.setTitle(Strings.en() ? "Environments (multi-select)" : "工作环境（可多选）")
+                .setView(EnvPickList.of(act, picker.getContext(), known, tmp))
                 .setPositiveButton(Strings.en() ? "Done" : "完成", (d, w) -> {
                     List<String> kept = WorkEnv.checkedScenarios(act,
                             new ArrayList<>(sel), new ArrayList<>(tmp));

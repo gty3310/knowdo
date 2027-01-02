@@ -4100,15 +4100,9 @@ public class MainActivity extends Activity {
         knownSet.addAll(t.scenarios);
         final List<String> known = new ArrayList<>(knownSet);
         final Set<String> sel = new LinkedHashSet<>(t.scenarios);
-        boolean[] checked = new boolean[known.size()];
-        for (int i = 0; i < known.size(); i++) checked[i] = sel.contains(known.get(i));
-        new AlertDialog.Builder(this)
-                .setTitle("工作环境（可多选）")
-                .setMultiChoiceItems(WorkEnv.labels(this, known), checked,
-                        (d, which, isChecked) -> {
-                            if (isChecked) sel.add(known.get(which));
-                            else sel.remove(known.get(which));
-                        })
+        AlertDialog.Builder picker = new AlertDialog.Builder(this);
+        picker.setTitle("工作环境（可多选）")
+                .setView(EnvPickList.of(this, picker.getContext(), known, sel))
                 .setPositiveButton("保存", (d, w) -> {
                     TaskItem cur = freshCopyOf(t);
                     boolean wasForced = ForceMode.forced(cur.scenarios);

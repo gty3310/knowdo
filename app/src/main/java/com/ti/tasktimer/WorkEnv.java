@@ -250,15 +250,4 @@ final class WorkEnv {
         return kept;
     }
 
-    /** 多选情景时的显示文字：配了名单的标上个数。返回顺序与 names 一致。 */
-    static String[] labels(Context c, List<String> names) {
-        Map<String, ?> all = prefs(c).getAll();
-        String[] out = new String[names.size()];
-        for (int i = 0; i < out.length; i++) {
-            int[] n = countsIn(all, names.get(i));
-            out[i] = ForceMode.TAG.equals(names.get(i)) ? Strings.forceOption()
-                    : names.get(i) + Strings.workEnvCounts(n[0], n[1]);
-        }
-        return out;
-    }
 }

@@ -172,6 +172,11 @@ public final class Strings {
         if (apps == 0) return s("（" + sites + " 个网页）", " (" + sites + " sites)");
         return s("（" + apps + " 个软件、" + sites + " 个网页）", " (" + apps + " apps, " + sites + " sites)");
     }
+    public static String workEnvArrow(int apps, int sites) {
+        if (sites == 0) return s(apps + " 个软件 ›", apps + " apps ›");
+        return s(apps + " 软件 · " + sites + " 网页 ›", apps + " apps · " + sites + " sites ›");
+    }
+    public static String workEnvBack() { return s("返回", "Back"); }
     public static String workEnvTab(int kind, int n) {
         String[] zh = {"手机软件", "电脑软件", "手机网页", "电脑网页"};
         String[] en = {"Phone apps", "Mac apps", "Phone sites", "Mac sites"};

@@ -2,6 +2,8 @@ package com.ti.tasktimer;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.text.InputType;
@@ -27,13 +29,20 @@ import java.util.Set;
  * 电脑网页四页配名单。规则见 {@link WorkEnv}。
  */
 public class WorkEnvActivity extends Activity {
+    private static final String EXTRA_ENV = "env";
+
     private LinearLayout body;
+    private boolean direct;     // 从选环境的地方直接进来的：返回就回那里，不经过列表
     private static final int PHONE_APPS = 0, MAC_APPS = 1, PHONE_SITES = 2, MAC_SITES = 3;
 
     private String open;        // 正在看的环境；null＝列表
     private int tab = PHONE_APPS;
     private EditText use;
     private int loadSeq;
+
+    static Intent intent(Context c, String env) {
+        return new Intent(c, WorkEnvActivity.class).putExtra(EXTRA_ENV, env);
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -45,6 +54,9 @@ public class WorkEnvActivity extends Activity {
         int pad = dp(24);
         body.setPadding(pad, dp(40), pad, pad);
         setContentView(body);
+        String env = getIntent().getStringExtra(EXTRA_ENV);
+        direct = env != null;
+        open = env;
         if (state != null) {
             open = state.getString("open");
             tab = state.getInt("tab", PHONE_APPS);
@@ -72,7 +84,7 @@ public class WorkEnvActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (open == null) {
+        if (open == null || direct) {
             super.onBackPressed();
             return;
         }
@@ -147,7 +159,7 @@ public class WorkEnvActivity extends Activity {
     }
 
     private void showOne(final String name) {
-        TextView back = text("‹ " + Strings.workEnv(), 15, Ui.sub(this));
+        TextView back = text("‹ " + (direct ? Strings.workEnvBack() : Strings.workEnv()), 15, Ui.sub(this));
         back.setOnClickListener(v -> onBackPressed());
         body.addView(back);
         body.addView(text(name, 24, Ui.text(this)));
