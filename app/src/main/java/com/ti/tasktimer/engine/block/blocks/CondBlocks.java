@@ -23,6 +23,7 @@ public final class CondBlocks {
     public static void register(BlockRegistry r) {
         r.add(BlockDef.check("cond.using_class")
                 .name("正在用某类软件", "Using an app of a kind")
+                .watchesScreen()
                 .say("正在用{class}", "Using {class}")
                 .param(Param.choice("class", "类别", "Kind", "normal", APP_CLASSES))
                 .output(Output.bool("ok", "成立", "holds"))
@@ -30,6 +31,7 @@ public final class CondBlocks {
                 .stage("B2").build());
         r.add(BlockDef.check("cond.lasted")
                 .name("已持续", "Has lasted")
+                .watchesScreen()
                 .say("已经持续 {minutes}", "Has lasted {minutes}")
                 .param(Param.minutes("minutes", "多久", "How long", 10, 1, 600, 1))
                 .output(Output.bool("ok", "成立", "holds"))
@@ -50,6 +52,7 @@ public final class CondBlocks {
                 .stage("B2").build());
         r.add(BlockDef.check("cond.focus_ratio")
                 .name("主线占比低于", "Focus share below")
+                .watchesScreen()
                 .say("最近 {window} 主线占比低于 {percent}", "Focus share in the last {window} below {percent}")
                 .param(Param.percent("percent", "占比", "Share", 50))
                 .param(Param.minutes("window", "多长时间内", "Within", 60, 10, 24 * 60, 10))
@@ -57,6 +60,7 @@ public final class CondBlocks {
                 .stage("B2").build());
         r.add(BlockDef.check("cond.drift_count")
                 .name("分神次数达到", "Drifted this many times")
+                .watchesScreen()
                 .say("最近 {window} 分神 {count} 次以上", "Drifted {count}+ times in the last {window}")
                 .param(Param.integer("count", "次数", "Times", 3, 1, 50))
                 .param(Param.minutes("window", "多长时间内", "Within", 60, 10, 24 * 60, 10))
@@ -66,6 +70,7 @@ public final class CondBlocks {
         // 「打给我」实验心法用：手上这个任务今天加时到第 extends 次以后，又分神了 drifts 次以上
         r.add(BlockDef.check("cond.extend_then_drift")
                 .name("加时后又分神", "Drifted after adding time")
+                .watchesScreen()
                 .say("这个任务加时 {extends} 次以后又分神 {drifts} 次以上",
                         "This task got {extends} extensions and then {drifts}+ drifts")
                 .param(Param.integer("extends", "加时几次", "Extensions", 2, 1, 10))
@@ -98,6 +103,7 @@ public final class CondBlocks {
                 .since(186).stage("B4").build());
         r.add(BlockDef.check("cond.just_looking")
                 .name("连续几次只是想看看", "\"Just looking\" in a row")
+                .watchesScreen()
                 .say("视频号里连续 {count} 次选「只是想看看」", "Picked \"just looking\" {count} times in a row in Channels")
                 .param(Param.integer("count", "次数", "Times", 3, 1, 20))
                 .output(Output.bool("ok", "成立", "holds"))
@@ -106,6 +112,7 @@ public final class CondBlocks {
                 .since(186).stage("B4").build());
         r.add(BlockDef.check("cond.shared_video")
                 .name("朋友发来的视频", "A video a friend sent")
+                .watchesScreen()
                 .say("在看朋友从聊天里发来的那个视频", "Watching the video a friend sent in a chat")
                 .output(Output.bool("ok", "成立", "holds"))
                 .permission("one_video")
