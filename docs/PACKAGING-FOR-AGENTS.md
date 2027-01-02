@@ -41,9 +41,10 @@ KNOWDO_TOKEN_DOC_ID=<部署文档ID> tools/release/release_all.sh --version X.Y.
   - JDK 17：`~/workspace/tools/jdk17`
   - Gradle 8.7：`~/workspace/tools/gradle-8.7/bin/gradle`，`GRADLE_USER_HOME=~/workspace/tools/gradle-home`，构建必须 `--no-daemon`（仓内 `build-gradle.sh` 已处理）
   - Android SDK build-tools 34.0.0（aapt2 在 `~/workspace/tools/android-sdk/build-tools/34.0.0/aapt2`，verify 脚本用）
-- 构建期文件（在仓库根，gitignore，**绝不提交、绝不在日志/报告里回显内容**）：
+- 构建期文件（在仓库根或 `app/`，gitignore，**绝不提交、绝不在日志/报告里回显内容**）：
   - `resources_token.txt`：自更新/模型下载共用的 Gitee 只读令牌（32 字符）。缺它构建出的包过不了验包硬检查。
   - `supabase_public_key.txt`：App 用的 Supabase publishable key。
+  - `app/google-services.json`：Firebase Crashlytics 配置文件（位置见私有仓 `agent-guild` 的 `docs/knowdo/crashlytics-access.md`）。缺它构建照常通过，但运行时 Crashlytics 不生效；正式发版前放到 `app/google-services.json`，并在 `verify_apk.sh` 输出确认 `CRASHLYTICS_CONFIG=PRESENT`。
 - 云端凭据：Supabase PAT 只从部署文档「知行部署-token」按段落原文逐字提取（见 `tools/release/signal_release.py` 的 get_pat 思路与发版机脚本 `get_pat_safe.py`）；部署文档 ID 由发版负责人带外提供（环境变量 `KNOWDO_TOKEN_DOC_ID`），不入库。密钥不进日志、不进仓库、用后删临时文件。
 
 ## 2. 版本号

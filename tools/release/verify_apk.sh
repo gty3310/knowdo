@@ -15,7 +15,13 @@ for f in /tmp/dexchk/classes*.dex; do
 done
 echo "VN=$VN VC_EXPECT=$VC EXPECT_SHORT=$SHORT"
 echo "BADGING: $BADGE"
-echo "SIZE=$SIZE MD5=$MD5 DEX_SHORT_HIT=$DEXHIT"
+# Firebase Crashlytics 配置检查：确认发版机已放好 app/google-services.json（缺时不阻断但明确告警，防静默失效）
+if $AAPT dump resources "$APK" 2>/dev/null | grep -q "string/google_app_id"; then
+  CRASHLYTICS_CONFIG=PRESENT
+else
+  CRASHLYTICS_CONFIG=MISSING
+fi
+echo "SIZE=$SIZE MD5=$MD5 DEX_SHORT_HIT=$DEXHIT CRASHLYTICS_CONFIG=$CRASHLYTICS_CONFIG"
 # 发布硬检查（2026-11-05 起）：包里必须带更新令牌，否则自更新与模型下载双双失效，不许发布
 python3 "$(dirname "$0")/check_update_token.py" "$APK" || { echo "VERIFY=FAIL 更新令牌不在包里，禁止发布"; exit 1; }
 echo "VERIFY=PASS"

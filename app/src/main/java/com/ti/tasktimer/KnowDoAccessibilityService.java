@@ -462,7 +462,7 @@ public class KnowDoAccessibilityService extends AccessibilityService {
             // 系统就不再自动拉起它（要用户去设置里关了再开），睡前锁、一次只看一个会一起失效。
             // 所以这一帧放弃，记一条非致命报错，服务继续活着。
             android.util.Log.w("KnowDoA11y", "guard frame failed", t);
-            try { CrashReporter.recordReported(this, "守卫帧", 0, ErrorReporter.summarize(t)); } catch (Throwable ignored) { }
+            try { CrashReporter.recordException(this, "guard_frame", t); } catch (Throwable ignored) { }
         } finally {
             bmp.recycle(); // 原图只活在内存里，分析完立刻销毁，从不落盘
         }
