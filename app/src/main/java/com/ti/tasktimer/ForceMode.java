@@ -16,6 +16,8 @@ import com.ti.tasktimer.engine.block.LockClock;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -151,6 +153,17 @@ final class ForceMode {
 
     private static boolean nothingAllowed(Context c, TaskItem task) {
         return allowed(WorkEnv.all(c), task.scenarios).isEmpty() && WorkEnv.sitesFor(c, task).isEmpty();
+    }
+
+    /** 候选里用得最久的前 n 个；没用过的不算（纯函数，可单测）。 */
+    static List<String> mostUsed(Collection<String> candidates, Map<String, Long> time, int n) {
+        List<String> out = new ArrayList<>();
+        for (String pkg : candidates) {
+            Long t = time.get(pkg);
+            if (t != null && t > 0) out.add(pkg);
+        }
+        Collections.sort(out, (a, b) -> Long.compare(time.get(b), time.get(a)));
+        return out.size() > n ? new ArrayList<>(out.subList(0, n)) : out;
     }
 
     static String hhmm(long at) {

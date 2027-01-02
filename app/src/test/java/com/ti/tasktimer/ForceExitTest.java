@@ -93,4 +93,16 @@ public class ForceExitTest {
             assertFalse(no, LockRules.passesForced(no, "self", apps, always));
         }
     }
+
+    @Test
+    public void mostUsedTakesTheLongestAmongTheAllowedOnly() {
+        java.util.Map<String, Long> time = new java.util.HashMap<>();
+        time.put("a", 10L);
+        time.put("b", 30L);
+        time.put("c", 20L);
+        time.put("zero", 0L);
+        time.put("not.allowed", 99L);
+        org.junit.Assert.assertEquals(java.util.Arrays.asList("b", "c"),
+                ForceMode.mostUsed(java.util.Arrays.asList("a", "b", "c", "zero", "never"), time, 2));
+    }
 }

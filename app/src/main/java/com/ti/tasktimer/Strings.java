@@ -130,6 +130,9 @@ public final class Strings {
     public static String forceToolsHeader(boolean open, int n) {
         return (open ? "▾ " : "▸ ") + s("必要工具（" + n + "）", "Essential tools (" + n + ")");
     }
+    public static String forceTop() { return s("最常用", "Most used"); }
+    public static String forceRest() { return s("其他能用的", "Also available"); }
+    public static String forceNoMatch() { return s("能用的里面没有这个", "Nothing available matches"); }
     public static String forceOnlyThese() { return s("只有这些能用", "Only these are available"); }
     public static String forceStillWorks(boolean noExit) { return noExit ? s("电话、短信、闹钟和紧急呼叫照常能用。到点才解开", "Calls, texts, alarms and emergency calls still work. It lifts only when time is up") : s("电话、短信、闹钟和紧急呼叫照常能用", "Calls, texts, alarms and emergency calls still work"); }
     public static String forceNoApps() { return s("强制模式没开：这个任务的环境里还没有手机软件和网页", "Forced mode is off: no phone apps or sites in this task's environment"); }
