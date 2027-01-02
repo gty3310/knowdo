@@ -136,6 +136,7 @@ final class SettingsCatalog {
             {"over_plan_gate", "弹过没有"},
             {"overturn_state", "出错记录"},
             {"pause_lock", "进行中的暂停"},
+            {"plan_today", "今天安排页当天已表过态的任务"},
             {"quick_reschedule", "撤销用的快照"},
             {"rollover", "今天滚动过没有"},
             {"sbsync", "同步进度"},
