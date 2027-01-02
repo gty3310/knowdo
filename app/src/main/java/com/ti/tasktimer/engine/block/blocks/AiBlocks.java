@@ -29,7 +29,7 @@ public final class AiBlocks {
                 .prompt("上课、开会、聚会、吃饭应酬、陪人、跟别人一起做事，都算不是一个人", 800)
                 .output(Output.bool("ok", "是一个人", "alone"))
                 .offline(BlockDef.Offline.FAIL)
-                .since(187).stage("B7").build());
+                .since(188).stage("B7").build());
         // 4e 后半：只读最近一次已有的屏幕判定，超过 10 分钟算没有，不为它截图（11.16）
         r.add(BlockDef.check("ai.screen_drift", BlockDef.Category.AI)
                 .name("屏幕内容是不是分神", "Is the screen a drift")

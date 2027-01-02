@@ -72,7 +72,7 @@ public final class CondBlocks {
                 .param(Param.integer("drifts", "又分神几次", "Drifts after that", 3, 1, 20))
                 .output(Output.bool("ok", "成立", "holds"))
                 .permission("accessibility")
-                .since(187).stage("B7").build());
+                .since(188).stage("B7").build());
 
         // ---- 4d（11.16） ----
         r.add(BlockDef.check("cond.nth_today")

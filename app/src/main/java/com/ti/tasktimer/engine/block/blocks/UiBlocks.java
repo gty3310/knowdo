@@ -76,7 +76,7 @@ public final class UiBlocks {
                 .output(Output.bool("ok", "接了电话", "answered"))
                 .effect(BlockDef.Effect.SHOW)
                 .permission("overlay")
-                .since(187).stage("B7").build());
+                .since(188).stage("B7").build());
         // AI 说一句（11.11）：必须有兜底句；AI 报错、回空或超过 20 秒就用兜底句；生成完重查前面的条件，
         // 任务已经停了或换了就不弹；最多 200 字。产出按提示词有没有引用外来内容标外来（校验器按引用传染）
         r.add(BlockDef.waiting("ui.ai_line", BlockDef.Category.UI)
