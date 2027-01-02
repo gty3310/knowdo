@@ -358,9 +358,7 @@ public final class CheckOverlay implements BigOverlay.Content {
         pinFooter(next);
         spacer();
         Button extend = bigButton(Strings.subExtend(), false);
-        extend.setOnClickListener(v -> {
-            showSubExtend();
-        });
+        extend.setOnClickListener(v -> gatedExtend(0)); // 时长进流程后只选一次
         root.addView(extend);
         spacer();
         Button skip = bigButton(Strings.subSkip(), false);
@@ -375,61 +373,6 @@ public final class CheckOverlay implements BigOverlay.Content {
         Button whole = bigButton(Strings.subWholeDone(), false);
         whole.setOnClickListener(v -> completeWholeTask());
         root.addView(whole);
-    }
-
-    /** 子任务加时：口径与结束页相同（+50% 按当前子任务的计划分钟算）。 */
-    private void showSubExtend() {
-        stage = this::showSubExtend;
-        clear();
-        title(Strings.subExtend());
-        subtitle(Strings.subCheckSub(taskName(), TimerState.subIndex(ctx) + 1,
-                TimerState.subCount(ctx), TimerState.subTitle(ctx)));
-        TextView label = new TextView(ctx);
-        label.setText(Strings.chkExtendLabel());
-        label.setTextSize(16);
-        label.setTextColor(Ui.sub(ctx));
-        label.setGravity(Gravity.CENTER);
-        root.addView(label);
-        spacerSmall();
-        int subMin = currentSubMinutes();
-        final int halfSec = Math.max(1, subMin / 2) * 60;
-        root.addView(extendButton(Strings.chkPlus50(Math.max(1, subMin / 2)), halfSec));
-        spacerSmall();
-        root.addView(extendButton(Strings.chkPlus5(), 300));
-        spacerSmall();
-        root.addView(extendButton(Strings.chkPlus10(), 600));
-        spacerSmall();
-        root.addView(extendButton(Strings.chkPlus15(), 900));
-        spacerSmall();
-        final EditText custom = new EditText(ctx);
-        custom.setHint(Strings.chkCustomHint());
-        custom.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        custom.setTextSize(17);
-        custom.setTextColor(Ui.text(ctx));
-        custom.setHintTextColor(Ui.sub(ctx));
-        custom.setGravity(Gravity.CENTER);
-        hookInput(custom);
-        root.addView(custom);
-        Button customBtn = bigButton(Strings.chkCustomBtn(), false);
-        customBtn.setOnClickListener(v -> {
-            try {
-                int min = Integer.parseInt(custom.getText().toString().trim());
-                if (min > 0) gatedExtend(min * 60);
-            } catch (NumberFormatException ignored) { }
-        });
-        root.addView(customBtn);
-    }
-
-    /** 当前子任务的计划分钟（与 CheckActivity.currentSubMinutes 同查法）。 */
-    private int currentSubMinutes() {
-        TaskItem t = new TaskStore(ctx).byId(TimerState.taskId(ctx));
-        if (t != null) {
-            String sid = TimerState.subId(ctx);
-            for (Subtask s : t.subtasks) if (s.id.equals(sid)) return Math.max(1, s.minutes);
-            int i = TimerState.subIndex(ctx);
-            if (i >= 0 && i < t.subtasks.size()) return Math.max(1, t.subtasks.get(i).minutes);
-        }
-        return Math.max(1, TimerState.totalSec(ctx) / 60);
     }
 
     // ---------- 硬停页＋不定型安静提示页（issue #24，与 CheckActivity 对应） ----------
@@ -491,7 +434,7 @@ public final class CheckOverlay implements BigOverlay.Content {
 
     /**
      * 结束页聊天室：整页＝完整聊天（全历史）＋场景卡（志向/原则问询进
-     * 场景卡区、当前任务卡进聊天流）＋动作区（加时钮排）＋底部红色
+     * 场景卡区、当前任务卡进聊天流）＋动作区（加时钮）＋底部红色
      * 「做完了」大钮。加时仍走 gatedExtend 过动机门，一步不省；
      * 说人话直办与离线管线由 ChatRoomModule 统一接线。
      */
@@ -550,54 +493,15 @@ public final class CheckOverlay implements BigOverlay.Content {
         hookInputsRecursive(room);
     }
 
-    /** 加时动作排（聊天室动作区版）：+50% / +5 / +10 / +15 / 自定义，全走 gatedExtend。 */
+    /** 加时入口（聊天室动作区）：只放一个「加时」钮，时长进流程后选一次就算上。 */
     private void buildExtendRow(LinearLayout slot) {
-        TextView label = new TextView(ctx);
-        label.setText(Strings.chkExtendLabel());
-        label.setTextSize(14);
-        label.setTextColor(Ui.sub(ctx));
-        label.setPadding(dp(20), dp(8), dp(20), dp(4));
-        slot.addView(label);
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(dp(16), 0, dp(16), dp(4));
-        slot.addView(row);
-        final int totalMin = Math.max(1, TimerState.totalSec(ctx) / 60);
-        final int halfSec = Math.max(1, totalMin / 2) * 60;
-        String[] texts = {Strings.chkPlus50(Math.max(1, totalMin / 2)),
-                Strings.chkPlus5(), Strings.chkPlus10(), Strings.chkPlus15()};
-        int[] secs = {halfSec, 300, 600, 900};
-        for (int i = 0; i < texts.length; i++) {
-            final int addSec = secs[i];
-            Button b = bigButton(texts[i], false);
-            b.setOnClickListener(v -> gatedExtend(addSec));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) lp.leftMargin = dp(8);
-            b.setLayoutParams(lp);
-            row.addView(b);
-        }
-        LinearLayout crow = new LinearLayout(ctx);
-        crow.setOrientation(LinearLayout.HORIZONTAL);
-        crow.setPadding(dp(16), dp(4), dp(16), dp(8));
-        slot.addView(crow);
-        final EditText custom = new EditText(ctx);
-        custom.setHint(Strings.chkCustomHint());
-        custom.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        custom.setTextSize(16);
-        custom.setTextColor(Ui.text(ctx));
-        custom.setHintTextColor(Ui.sub(ctx));
-        custom.setLayoutParams(new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        crow.addView(custom);
-        Button customBtn = bigButton(Strings.chkCustomBtn(), false);
-        customBtn.setOnClickListener(v -> {
-            try {
-                int min = Integer.parseInt(custom.getText().toString().trim());
-                if (min > 0) gatedExtend(min * 60);
-            } catch (NumberFormatException ignored) { }
-        });
-        crow.addView(customBtn);
+        Button b = bigButton(Strings.subExtend(), false);
+        b.setOnClickListener(v -> gatedExtend(0));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(16), dp(8), dp(16), dp(4));
+        b.setLayoutParams(lp);
+        slot.addView(b);
     }
 
     /** 聊天室宿主口：场景提示、加时转 gatedExtend、办成即退场转悬浮窗续聊。 */
@@ -716,12 +620,6 @@ public final class CheckOverlay implements BigOverlay.Content {
             box.addView(b);
             spacerSmall();
         }
-    }
-
-    private Button extendButton(String text, final int addSec) {
-        Button b = bigButton(text, false);
-        b.setOnClickListener(v -> gatedExtend(addSec));
-        return b;
     }
 
     /**
