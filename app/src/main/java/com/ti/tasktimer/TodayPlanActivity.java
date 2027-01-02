@@ -63,6 +63,10 @@ import java.util.Set;
  * （没定日期最后、同截止必做在前）排；每件一张紧凑小卡，只带「改到今天」
  * 一个动作（走 persistTask 设 deadline＝逻辑今天，任务按冻结口径追加主
  * 清单末尾）；区内为空时整区不渲染。
+ *
+ * 2027-01-03 改版（docs/UI-RULES.md）：卡片不画边框、按时长定高、右边一段细条；
+ * 平时只见名字和时长，点开在原地出全部操作；滚进来的「昨」任务单独一组、卡上
+ * 一按改到哪天；改日期可撤销；推到别天的收成一行；时段与可支配时间收在一行后面。
  */
 public class TodayPlanActivity extends Activity {
     private TaskStore store;
@@ -83,6 +87,16 @@ public class TodayPlanActivity extends Activity {
     private LinearLayout otherBox;
     private boolean otherExpanded = false;
     private TextView resortBtn;
+    /** 点开的那一张卡（一次只开一张）；只存内存。 */
+    private String expandedId;
+    private boolean postponedOpen = false;
+    /** 今日时段／数字条／可支配输入：平时收起（打开时只露最少）。 */
+    private LinearLayout hoursBox;
+    private boolean hoursOpen = false;
+    private LinearLayout undoBar;
+    private TextView undoText;
+    private Runnable undoAction;
+    private final Runnable hideUndo = () -> { if (undoBar != null) undoBar.setVisibility(View.GONE); };
     /** 本页卡序（v1.54.0）：页面打开时按既有口径（todayCandidates）定下并冻住；
      * 此后页内编辑不重排、同步新到的候选追加末尾并入冻结序；完成/删除的摘掉。
      * 只有「重新排序」按 candidateOrder 重排并刷新冻结序。 */
@@ -217,8 +231,6 @@ public class TodayPlanActivity extends Activity {
     private String s(String zh, String en) { return en() ? en : zh; }
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
-    private int cardBg() { return Ui.dark(this) ? Ui.muted(this) : Color.rgb(252, 250, 246); }
-
     private GradientDrawable round(int fill, int radiusDp) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
@@ -245,8 +257,8 @@ public class TodayPlanActivity extends Activity {
         head.setPadding(dp(18), dp(8), dp(18), dp(6));
         TextView title = new TextView(this);
         title.setText(s("今天安排", "Plan today"));
-        title.setTextSize(15);
-        title.setTypeface(title.getTypeface(), Typeface.BOLD);
+        title.setTextSize(Kit.TITLE);
+        title.setTypeface(Typeface.SERIF, Typeface.BOLD);
         title.setTextColor(Ui.text(this));
         head.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -285,7 +297,7 @@ public class TodayPlanActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(3));
         blp.topMargin = dp(4);
         barUsed = new View(this);
-        barUsed.setBackgroundColor(Ui.text(this));
+        barUsed.setBackgroundColor(Ui.sub(this));
         barOver = new View(this);
         barOver.setBackgroundColor(Ui.accent(this));
         barRest = new View(this);
@@ -323,7 +335,28 @@ public class TodayPlanActivity extends Activity {
         // 文末按钮栏实际高精确重设（v1.79.0）
         col.setPadding(dp(18), dp(4), dp(18), dp(76));
 
-        // 今日时段
+        // 今日时段、数字条、可支配时间：收在一行后面，点开才画
+        final TextView hoursToggle = new TextView(this);
+        hoursToggle.setText(s("时段和可支配时间  ›", "Hours and free time  ›"));
+        hoursToggle.setTextSize(13);
+        hoursToggle.setTextColor(Ui.sub(this));
+        hoursToggle.setGravity(Gravity.CENTER_VERTICAL);
+        hoursToggle.setMinHeight(dp(48));
+        hoursToggle.setOnClickListener(v -> {
+            hoursOpen = !hoursOpen;
+            hoursToggle.setText(hoursOpen ? s("收起时段", "Hide hours")
+                    : s("时段和可支配时间  ›", "Hours and free time  ›"));
+            hoursBox.setVisibility(hoursOpen ? View.VISIBLE : View.GONE);
+            if (hoursOpen) strip.post(() -> guardSection("strip", this::refreshStrip, strip));
+        });
+        col.addView(hoursToggle, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        hoursBox = new LinearLayout(this);
+        hoursBox.setOrientation(LinearLayout.VERTICAL);
+        hoursBox.setVisibility(View.GONE);
+        col.addView(hoursBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         LinearLayout secRow = new LinearLayout(this);
         secRow.setOrientation(LinearLayout.HORIZONTAL);
         secRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -338,7 +371,7 @@ public class TodayPlanActivity extends Activity {
         digitsToggle.setTextSize(12);
         digitsToggle.setTextColor(Ui.text(this));
         digitsToggle.setPadding(dp(10), dp(3), dp(10), dp(3));
-        digitsToggle.setBackground(roundStroke(cardBg(), Ui.line(this), 20));
+        digitsToggle.setBackground(round(Ui.muted(this), 20));
         digitsToggle.setOnClickListener(v -> {
             digitsOpen = !digitsOpen;
             digitsToggle.setText(digitsOpen ? s("收起数字条 ▴", "Numbers ▴") : s("展开数字条 ▾", "Numbers ▾"));
@@ -347,12 +380,12 @@ public class TodayPlanActivity extends Activity {
         });
         secRow.addView(digitsToggle, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        col.addView(secRow, new LinearLayout.LayoutParams(
+        hoursBox.addView(secRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         strip = new FrameLayout(this);
-        strip.setBackground(roundStroke(cardBg(), Ui.line(this), 12));
-        col.addView(strip, new LinearLayout.LayoutParams(
+        strip.setBackground(round(Ui.surface(this), 12));
+        hoursBox.addView(strip, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(22)));
         attachStripTouch();
 
@@ -369,18 +402,18 @@ public class TodayPlanActivity extends Activity {
         scale.addView(sc18, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         scaleEnd = scaleLabel(Gravity.END);
         scale.addView(scaleEnd, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        col.addView(scale, new LinearLayout.LayoutParams(
+        hoursBox.addView(scale, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         digitsBox = new LinearLayout(this);
         digitsBox.setOrientation(LinearLayout.VERTICAL);
-        digitsBox.setBackground(roundStroke(cardBg(), Ui.line(this), 12));
+        digitsBox.setBackground(round(Ui.surface(this), 18));
         digitsBox.setPadding(dp(14), dp(10), dp(14), dp(10));
         digitsBox.setVisibility(View.GONE);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dlp.topMargin = dp(8);
-        col.addView(digitsBox, dlp);
+        hoursBox.addView(digitsBox, dlp);
 
         // 可支配快速输入
         LinearLayout quick = new LinearLayout(this);
@@ -424,7 +457,7 @@ public class TodayPlanActivity extends Activity {
                 .setPositiveButton(s("知道了", "OK"), null)
                 .show());
         quick.addView(info, ilp);
-        col.addView(quick, new LinearLayout.LayoutParams(
+        hoursBox.addView(quick, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         freeInput.setOnFocusChangeListener((v, has) -> { if (!has) applyFreeInput(); });
         freeInput.setOnEditorActionListener((v, id, e) -> { applyFreeInput(); return false; });
@@ -440,7 +473,7 @@ public class TodayPlanActivity extends Activity {
         tt.setTextColor(Ui.sub(this));
         taskSec.addView(tt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView th = new TextView(this);
-        th.setText(s("点卡片可展开编辑", "Tap a card to edit"));
+        th.setText(s("点卡片改", "Tap a card"));
         th.setTextSize(12);
         th.setTextColor(Ui.sub(this));
         taskSec.addView(th, new LinearLayout.LayoutParams(
@@ -450,7 +483,7 @@ public class TodayPlanActivity extends Activity {
         resortBtn.setTextSize(12);
         resortBtn.setTextColor(Ui.text(this));
         resortBtn.setPadding(dp(10), dp(3), dp(10), dp(3));
-        resortBtn.setBackground(roundStroke(cardBg(), Ui.line(this), 20));
+        resortBtn.setBackground(round(Ui.muted(this), 20));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.leftMargin = dp(8);
@@ -502,6 +535,42 @@ public class TodayPlanActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         barLp.gravity = Gravity.BOTTOM;
         frame.addView(btnBar, barLp);
+        undoBar = new LinearLayout(this);
+        undoBar.setOrientation(LinearLayout.HORIZONTAL);
+        undoBar.setGravity(Gravity.CENTER_VERTICAL);
+        undoBar.setBackground(round(Ui.text(this), 26));
+        undoBar.setPadding(dp(18), 0, dp(6), 0);
+        undoBar.setVisibility(View.GONE);
+        undoText = new TextView(this);
+        undoText.setTextSize(13);
+        undoText.setTextColor(Ui.onAccent(this));
+        undoText.setMaxLines(1);
+        undoText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        undoBar.addView(undoText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView undoBtn = new TextView(this);
+        undoBtn.setText(s("撤销", "Undo"));
+        undoBtn.setTextSize(14);
+        undoBtn.setTypeface(Kit.medium());
+        undoBtn.setTextColor(Ui.onAccent(this));
+        undoBtn.setGravity(Gravity.CENTER);
+        undoBtn.setPadding(dp(16), 0, dp(16), 0);
+        undoBtn.setOnClickListener(v -> {
+            Runnable r = undoAction;
+            undoAction = null;
+            undoBar.removeCallbacks(hideUndo);
+            undoBar.setVisibility(View.GONE);
+            if (r != null) r.run();
+        });
+        undoBar.addView(undoBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+        final FrameLayout.LayoutParams ulp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ulp.gravity = Gravity.BOTTOM;
+        ulp.setMargins(dp(16), 0, dp(16), dp(72));
+        frame.addView(undoBar, ulp);
+        btnBar.post(() -> {
+            ulp.bottomMargin = btnBar.getHeight() + dp(8);
+            undoBar.setLayoutParams(ulp);
+        });
         int panelH = (int) (getResources().getDisplayMetrics().heightPixels * 0.92);
         aiPanel = buildAiPanel(panelH);
         aiPanel.setVisibility(View.GONE);
@@ -523,7 +592,8 @@ public class TodayPlanActivity extends Activity {
         v.setGravity(Gravity.CENTER);
         v.setTextColor(Ui.onAccent(this));
         v.setPadding(0, dp(7), 0, dp(7));
-        v.setBackground(round(Ui.text(this), 10));
+        v.setBackground(round(Ui.text(this), 24));
+        v.setMinHeight(dp(48));
         v.setSingleLine(true);
         v.setEllipsize(android.text.TextUtils.TruncateAt.END);
         return v;
@@ -558,7 +628,7 @@ public class TodayPlanActivity extends Activity {
         aiBtn.setSingleLine(true);
         aiBtn.setEllipsize(android.text.TextUtils.TruncateAt.END);
         aiBtn.setOnClickListener(v -> openAiPanel());
-        TextView planBtn = darkBtn(s("排进今天的日程", "Plan into today"));
+        TextView planBtn = lightBtn(s("排进今天的日程", "Plan into today"));
         planBtn.setTextSize(12);
         planBtn.setOnClickListener(v -> onPlanIntoToday());
         TextView startBtn = darkBtn(s("开始今天", "Start today"));
@@ -583,7 +653,8 @@ public class TodayPlanActivity extends Activity {
         v.setGravity(Gravity.CENTER);
         v.setTextColor(Ui.text(this));
         v.setPadding(0, dp(7), 0, dp(7));
-        v.setBackground(roundStroke(Ui.surface(this), Ui.line(this), 10));
+        v.setBackground(round(Ui.muted(this), 24));
+        v.setMinHeight(dp(48));
         return v;
     }
 
@@ -1163,7 +1234,7 @@ public class TodayPlanActivity extends Activity {
         add.setTextSize(12);
         add.setTextColor(Ui.text(this));
         add.setPadding(dp(8), dp(3), dp(8), dp(3));
-        add.setBackground(roundStroke(cardBg(), Ui.line(this), 20));
+        add.setBackground(round(Ui.muted(this), 20));
         add.setOnClickListener(v -> {
             digitRows.add(new String[]{"lock", "", "", ""});
             renderDigitRows();
@@ -1371,8 +1442,8 @@ public class TodayPlanActivity extends Activity {
         Calendar cal = base == null ? null : DayUtil.parse(base);
         if (cal == null) cal = Calendar.getInstance();
         new DatePickerDialog(this, (dv, y, mo, da) -> {
-            t.deadline = String.format(java.util.Locale.US, "%04d-%02d-%02d", y, mo + 1, da);
-            persistTask(t);
+            moveTo(t, String.format(java.util.Locale.US, "%04d-%02d-%02d", y, mo + 1, da),
+                    s("改了日期", "date changed"));
         }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH),
                 cal.get(Calendar.DAY_OF_MONTH)).show();
     }
@@ -1395,10 +1466,7 @@ public class TodayPlanActivity extends Activity {
         int drawn = 0;
         List<TaskItem> list = currentTasks();
         if (!list.isEmpty()) {
-            for (TaskItem t : list) {
-                cardsBox.addView(buildCard(t));
-                drawn++;
-            }
+            renderPlanList(list);
             return;
         }
         List<LocalAutoScheduler.Block> blocks = LocalAutoScheduler.blocksOf(
@@ -1441,8 +1509,8 @@ public class TodayPlanActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(roundStroke(cardBg(), Ui.line(this), 10));
-        row.setPadding(dp(9), dp(6), dp(9), dp(6));
+        row.setBackground(round(Ui.surface(this), 18));
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.topMargin = dp(6);
@@ -1580,11 +1648,12 @@ public class TodayPlanActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(roundStroke(cardBg(), Ui.line(this), 10));
-        card.setPadding(dp(9), dp(6), dp(9), dp(6));
+        card.setBackground(round(Ui.surface(this), 18));
+        card.setPadding(dp(16), dp(4), dp(10), dp(4));
+        card.setMinimumHeight(dp(52));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.topMargin = dp(6);
+        clp.topMargin = dp(8);
         card.setLayoutParams(clp);
         TextView nm = new TextView(this);
         nm.setText(t.title);
@@ -1617,228 +1686,305 @@ public class TodayPlanActivity extends Activity {
         return card;
     }
 
-    private View buildCard(final TaskItem t) {
+    // ---------------- 清单（2027-01-03 改版） ----------------
+
+    /** 昨天剩下的单独一组；今天的卡按时长定高、右边一段细条；推到别天的收成一行。 */
+    private void renderPlanList(List<TaskItem> list) {
+        List<TaskItem> carried = new ArrayList<>(), today = new ArrayList<>(), later = new ArrayList<>();
+        Set<String> decided = decidedIds();
+        for (TaskItem t : list) {
+            boolean grey = isGrey(t);
+            if (grey) later.add(t);
+            else if (PlanLayout.isCarried(Rollover.isRolled(this, t.id), decided.contains(t.id),
+                    t.isRecurring(), grey)) carried.add(t);
+            else today.add(t);
+        }
+        if (!carried.isEmpty()) {
+            cardsBox.addView(groupTitle(s("昨天剩下的 " + carried.size() + " 件",
+                    carried.size() + " left over")));
+            for (TaskItem t : carried) cardsBox.addView(buildCarriedCard(t));
+            if (carried.size() > 1) {
+                final List<TaskItem> rest = new ArrayList<>(carried);
+                TextView all = pill(s("剩下 " + rest.size() + " 件都挪到明天",
+                        "Move all " + rest.size() + " to tomorrow"), false, v -> moveAllToTomorrow(rest));
+                cardsBox.addView(all, topMargin(8));
+            }
+            if (!today.isEmpty()) cardsBox.addView(groupTitle(s("今天", "Today")));
+        }
+        int[] remain = new int[today.size()];
+        for (int i = 0; i < today.size(); i++) remain[i] = remainOf(today.get(i));
+        int dayLeft = OverPlanGate.dayLeftMinutes(this, logicToday);
+        int over = PlanLayout.firstOverflow(remain, dayLeft);
+        for (int i = 0; i < today.size(); i++) {
+            if (i == over) cardsBox.addView(overflowMark(remain, dayLeft));
+            boolean out = over >= 0 && i >= over;
+            int color = out ? Kit.outline(this) : i == 0 ? Ui.text(this) : i < 3 ? Ui.sub(this) : Kit.outline(this);
+            cardsBox.addView(withStrip(buildCard(today.get(i)), remain[i], color), topMargin(8));
+        }
+        if (!later.isEmpty()) {
+            TextView more = new TextView(this);
+            more.setText(s("改到别天 " + later.size() + " 件", later.size() + " moved to another day")
+                    + (postponedOpen ? "" : "  ›"));
+            more.setTextSize(13);
+            more.setTextColor(Ui.sub(this));
+            more.setGravity(Gravity.CENTER_VERTICAL);
+            more.setMinHeight(dp(48));
+            more.setOnClickListener(v -> { postponedOpen = !postponedOpen; refreshCards(); });
+            cardsBox.addView(more, topMargin(0));
+            if (postponedOpen) for (TaskItem t : later) cardsBox.addView(buildCard(t), topMargin(8));
+        }
+    }
+
+    private LinearLayout.LayoutParams topMargin(int d) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(d);
+        return lp;
+    }
+
+    private TextView groupTitle(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(15);
+        t.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        t.setTextColor(Ui.text(this));
+        t.setPadding(0, dp(14), 0, dp(2));
+        return t;
+    }
+
+    /** 放不下的分界：一条墨线和一句话，不用红色。 */
+    private View overflowMark(int[] remain, int dayLeft) {
+        int sum = 0;
+        for (int m : remain) sum += m;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(12), 0, 0);
+        View line = new View(this);
+        line.setBackgroundColor(Ui.text(this));
+        box.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
+        TextView t = new TextView(this);
+        t.setText(s("下面的今天放不下，多了 ", "These don't fit today, over by ")
+                + DayAccount.fmtDur(Math.max(0, sum - dayLeft)));
+        t.setTextSize(13);
+        t.setTextColor(Ui.sub(this));
+        t.setPadding(0, dp(4), 0, 0);
+        box.addView(t);
+        return box;
+    }
+
+    /** 卡和右边那一段细条放进同一行：两边一样高，高度跟着时长走。 */
+    private View withStrip(View card, int minutes, int color) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        card.setMinimumHeight(dp(PlanLayout.rowHeightDp(minutes) - 8));
+        row.addView(card, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        View seg = new View(this);
+        seg.setBackground(round(color, 5));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(10), ViewGroup.LayoutParams.MATCH_PARENT);
+        lp.leftMargin = dp(8);
+        row.addView(seg, lp);
+        return row;
+    }
+
+    private int usedOf(TaskItem t) {
+        return (int) (SessionLog.todayMsForTask(this, t.id) / 60000);
+    }
+
+    private int remainOf(TaskItem t) {
+        return Math.max(0, t.durationMinutes - usedOf(t));
+    }
+
+    /** 卡的空壳：浅底大圆角、不画边框；点一下在原地展开或收起。 */
+    private LinearLayout cardShell(final TaskItem t) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(roundStroke(cardBg(), Ui.line(this), 10));
-        card.setPadding(dp(9), dp(6), dp(9), dp(6));
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.topMargin = dp(6);
-        card.setLayoutParams(clp);
-        // 置灰（v1.54.0）：整卡 alpha 降调——底色、文字与钮一并变灰但仍清晰可读、
-        // 照常可点；点「改到今天」deadline 回到今天后重渲染自动恢复正常色。
-        if (isGrey(t)) card.setAlpha(0.55f);
+        card.setBackground(round(Ui.surface(this), 18));
+        card.setPadding(dp(16), dp(12), dp(14), dp(10));
+        if (isGrey(t)) card.setAlpha(0.6f);
+        card.setOnClickListener(v -> {
+            expandedId = t.id.equals(expandedId) ? null : t.id;
+            refreshCards();
+        });
+        return card;
+    }
 
+    private void addCardHead(LinearLayout card, TaskItem t, String right) {
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
         TextView nm = new TextView(this);
         nm.setText(t.title);
-        nm.setTextSize(13);
-        nm.setTypeface(nm.getTypeface(), Typeface.BOLD);
+        nm.setTextSize(16);
+        nm.setTypeface(Typeface.SERIF, Typeface.BOLD);
         nm.setTextColor(Ui.text(this));
-        card.addView(nm, new LinearLayout.LayoutParams(
+        top.addView(nm, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView r = new TextView(this);
+        r.setText(right);
+        r.setTextSize(12);
+        r.setTextColor(Ui.sub(this));
+        r.setPadding(dp(8), 0, 0, 0);
+        top.addView(r);
+        card.addView(top, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // 关联小字（v1.71.0，F4）：读知页本地缓存，有关联才画一行对象名；
-        // 没缓存/没关联整行不出现、不阻塞渲染；只显示、不可点（整卡点击仍是编辑）
+        // 关联小字（v1.71.0，F4）：有关联才画一行，只显示不可点
         String linkLine = ZhiPage.taskLinkLine(this, t.id);
-        if (linkLine != null) {
+        String sub = t.isRecurring() ? (t.isWeekly() ? t.weeklyLabel() : s("每日重复", "Daily")) : null;
+        if (linkLine != null) sub = sub == null ? linkLine : sub + " · " + linkLine;
+        if (sub != null) {
             TextView lv = new TextView(this);
-            lv.setText(linkLine);
-            lv.setTextSize(11);
+            lv.setText(sub);
+            lv.setTextSize(12);
             lv.setTextColor(Ui.sub(this));
             lv.setMaxLines(1);
             lv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            lv.setPadding(0, dp(1), 0, 0);
-            card.addView(lv, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            lv.setPadding(0, dp(2), 0, 0);
+            card.addView(lv);
         }
+    }
 
-        final int used = (int) (SessionLog.todayMsForTask(this, t.id) / 60000);
-        boolean recurring = t.isRecurring();
-        LinearLayout meta = new LinearLayout(this);
-        meta.setOrientation(LinearLayout.HORIZONTAL);
-        meta.setPadding(0, dp(2), 0, 0);
-        TextView m1 = new TextView(this);
-        m1.setTextSize(11);
-        m1.setTextColor(Ui.sub(this));
-        String recLabel = t.isWeekly() ? t.weeklyLabel() : s("每日重复", "Daily");
-        m1.setText(recurring ? recLabel : s("已用 ", "Used ") + used + s(" 分", " min"));
-        meta.addView(m1, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView m2 = new TextView(this);
-        m2.setTextSize(11);
-        m2.setTextColor(Ui.sub(this));
-        m2.setText(s("　还剩 ", "　Left "));
-        meta.addView(m2, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        final int remain = Math.max(0, t.durationMinutes - used);
-        TextView m3 = new TextView(this);
-        m3.setText(remain + s(" 分", " min"));
-        m3.setTextSize(11);
-        m3.setTypeface(m3.getTypeface(), Typeface.BOLD);
-        m3.setTextColor(Ui.text(this));
-        m3.setPaintFlags(m3.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
-        m3.setOnClickListener(v -> editRemaining(t, used, remain));
-        meta.addView(m3, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        card.addView(meta, new LinearLayout.LayoutParams(
+    private View buildCard(final TaskItem t) {
+        LinearLayout card = cardShell(t);
+        addCardHead(card, t, DayAccount.fmtDur(remainOf(t)));
+        if (t.id.equals(expandedId)) addDetails(card, t);
+        return card;
+    }
+
+    /** 昨天剩下的：卡上直接「改天 · 明天 · 今天」，按一下就定。 */
+    private View buildCarriedCard(final TaskItem t) {
+        LinearLayout card = cardShell(t);
+        card.setLayoutParams(topMargin(8));
+        addCardHead(card, t, DayAccount.fmtDur(remainOf(t)) + " · " + TaskItem.priorityLabel(t.priority, en()));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.END);
+        row.setPadding(0, dp(6), 0, 0);
+        final String[] sc = logicToday == null ? null : TodayScope.deadlineShortcuts(logicToday);
+        boolean open = t.id.equals(expandedId);
+        row.addView(pill(s("改天", "Later"), open, v -> {
+            expandedId = open ? null : t.id;
+            refreshCards();
+        }), pillParams());
+        row.addView(pill(s("明天", "Tomorrow"), false, v -> {
+            if (sc != null) moveTo(t, sc[1], s("挪到了明天", "moved to tomorrow"));
+        }), pillParams());
+        row.addView(pill(s("今天", "Today"), false, v -> moveTo(t, logicToday, s("留在今天", "kept for today"))),
+                pillParams());
+        card.addView(row, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (open) addDetails(card, t);
+        return card;
+    }
 
-        if (!recurring) {
-            // 截止钮（v1.54.0）：改到今天／明天／周六／下周一／挑选日期／取消截止
-            // 日期，六钮分两行（标签列定宽对齐）；点击都与「改到今天」同一走法——
-            // 设 deadline 后 persistTask 落盘＋同步；高亮口径一致：deadline 正好
-            // 等于该钮日期时该钮亮。日期以本页逻辑今天 logicToday 为基准。
-            // issue #31：四个日期走 TodayScope.deadlineShortcuts，任何星期几都互不相同
-            // （改前周六取「本周六」、周六当天与「改到今天」同值；下周一周日时与明天同值）。
-            final String today0 = logicToday;
-            final String[] sc = today0 == null ? null : TodayScope.deadlineShortcuts(today0);
-            final String tomorrow = sc == null ? null : sc[1];
-            final String saturday = sc == null ? null : sc[2];
-            final String nextMon = sc == null ? null : sc[3];
-            LinearLayout row = deadlineRow(s("截止日期", "Due"));
-            row.addView(chip(s("改到今天", "Move to today"),
-                    today0 != null && today0.equals(t.deadline),
-                    v -> {
-                        t.deadline = today0;
-                        persistTask(t);
-                    }));
-            row.addView(chip(s("明天", "Tomorrow"),
-                    tomorrow != null && tomorrow.equals(t.deadline),
-                    v -> {
-                        t.deadline = tomorrow;
-                        persistTask(t);
-                    }));
-            row.addView(chip(s("周六", "Saturday"),
-                    saturday != null && saturday.equals(t.deadline),
-                    v -> {
-                        t.deadline = saturday;
-                        persistTask(t);
-                    }));
-            card.addView(row, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            LinearLayout row2 = deadlineRow("");
-            row2.addView(chip(s("下周一", "Next Mon"),
-                    nextMon != null && nextMon.equals(t.deadline),
-                    v -> {
-                        t.deadline = nextMon;
-                        persistTask(t);
-                    }));
-            row2.addView(chip(s("挑选日期", "Pick a date"), false,
-                    v -> pickDeadline(t)));
-            TextView cancel = chip(s("取消截止日期", "Clear due date"), false,
-                    v -> {
-                        t.deadline = null;
-                        persistTask(t);
-                    });
-            if (t.deadline == null) cancel.setTextColor(Ui.sub(this));
-            row2.addView(cancel);
-            card.addView(row2, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    private LinearLayout.LayoutParams pillParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(68), dp(48));
+        lp.leftMargin = dp(8);
+        return lp;
+    }
+
+    private TextView pill(String text, boolean on, View.OnClickListener click) {
+        TextView v = new TextView(this);
+        v.setText(text);
+        v.setTextSize(14);
+        v.setGravity(Gravity.CENTER);
+        v.setMinHeight(dp(48));
+        v.setTextColor(on ? Ui.onAccent(this) : Ui.text(this));
+        v.setBackground(round(on ? Ui.text(this) : Ui.muted(this), 24));
+        v.setOnClickListener(click);
+        return v;
+    }
+
+    /** 展开后的全部操作：还剩、改到哪天、重要性、子任务、跳过／完成／删除／全部字段。 */
+    private void addDetails(LinearLayout card, final TaskItem t) {
+        final int used = usedOf(t);
+        final int remain = remainOf(t);
+        if (!t.isRecurring()) {
+            TextView left = new TextView(this);
+            left.setText(s("已用 " + used + " 分 · 还剩 " + remain + " 分（点这里改）",
+                    "Used " + used + " min · " + remain + " min left (tap to change)"));
+            left.setTextSize(13);
+            left.setTextColor(Ui.sub(this));
+            left.setGravity(Gravity.CENTER_VERTICAL);
+            left.setMinHeight(dp(40));
+            left.setOnClickListener(v -> editRemaining(t, used, remain));
+            card.addView(left);
+
+            // issue #31：快捷日期走 TodayScope.deadlineShortcuts，任何星期几都互不相同
+            final String[] sc = logicToday == null ? null : TodayScope.deadlineShortcuts(logicToday);
+            if (sc != null) {
+                final String after = DayUtil.addDays(logicToday, 2);
+                LinearLayout row1 = chipLine();
+                row1.addView(chip(s("改到今天", "Today"), sc[0].equals(t.deadline),
+                        v -> moveTo(t, sc[0], s("留在今天", "kept for today"))));
+                row1.addView(chip(s("明天", "Tomorrow"), sc[1].equals(t.deadline),
+                        v -> moveTo(t, sc[1], s("挪到了明天", "moved to tomorrow"))));
+                row1.addView(chip(s("后天", "In 2 days"), after.equals(t.deadline),
+                        v -> moveTo(t, after, s("挪到了后天", "moved two days out"))));
+                row1.addView(chip(s("周六", "Saturday"), sc[2].equals(t.deadline),
+                        v -> moveTo(t, sc[2], s("挪到了周六", "moved to Saturday"))));
+                card.addView(row1);
+                LinearLayout row2 = chipLine();
+                row2.addView(chip(s("下周一", "Next Mon"), sc[3].equals(t.deadline),
+                        v -> moveTo(t, sc[3], s("挪到了下周一", "moved to next Monday"))));
+                row2.addView(chip(s("挑选日期", "Pick a date"), false, v -> pickDeadline(t)));
+                row2.addView(chip(s("取消截止日期", "Clear date"), t.deadline == null,
+                        v -> moveTo(t, null, s("不定日期了", "has no date now"))));
+                card.addView(row2);
+            }
         }
 
-        LinearLayout prow = chipRow(s("重要性", "Priority"));
-        String[] keys = {"must", "important", "secondary", "leisure"};
-        for (final String k : keys) {
+        LinearLayout prow = chipLine();
+        for (final String k : new String[]{"must", "important", "secondary", "leisure"}) {
             boolean on = TaskItem.priorityRank(t.priority) == TaskItem.priorityRank(k);
             prow.addView(chip(TaskItem.priorityLabel(k, en()), on, v -> {
                 t.priority = k;
                 persistTask(t);
             }));
         }
-        card.addView(prow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(prow);
 
         if (t.hasSubtasks()) {
-            LinearLayout subs = new LinearLayout(this);
-            subs.setOrientation(LinearLayout.VERTICAL);
-            subs.setPadding(0, dp(3), 0, 0);
-            int showN = Math.min(3, t.subtasks.size());
-            for (int i = 0; i < showN; i++) {
-                Subtask st = t.subtasks.get(i);
+            for (Subtask st : t.subtasks) {
                 TextView sv = new TextView(this);
                 sv.setText("· " + st.title + s("（", " (") + Math.max(1, st.minutes) + s(" 分）", " min)"));
-                sv.setTextSize(11);
+                sv.setTextSize(13);
                 sv.setTextColor(Ui.sub(this));
-                sv.setSingleLine(true);
-                sv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                subs.addView(sv, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                sv.setPadding(0, dp(4), 0, 0);
+                card.addView(sv);
             }
-            if (t.subtasks.size() > showN) {
-                TextView more = new TextView(this);
-                more.setText("…");
-                more.setTextSize(11);
-                more.setTextColor(Ui.sub(this));
-                subs.addView(more, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            }
-            card.addView(subs, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
-        LinearLayout acts = new LinearLayout(this);
-        acts.setOrientation(LinearLayout.HORIZONTAL);
-        acts.setGravity(Gravity.END);
-        acts.setPadding(0, dp(5), 0, 0);
+        LinearLayout acts = chipLine();
         // 「跳过今天」只对重复任务出（v1.79.0）：非重复任务没有「明天照常」一说
         if (t.repeat != null && !t.repeat.isEmpty() && !"none".equals(t.repeat)) {
             acts.addView(chip(s("跳过", "Skip"), false, v -> skipFromCard(t)));
         }
         acts.addView(chip(s("完成", "Done"), false, v -> completeFromCard(t)));
-        TextView delChip = chip(s("删除", "Delete"), false, v -> confirmDeleteFromCard(t));
-        delChip.setTextColor(Ui.accent(this));
-        acts.addView(delChip);
-        card.addView(acts, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        card.setOnClickListener(v -> TaskEditSheet.showEdit(this, store, t, editHost));
-        return card;
+        acts.addView(chip(s("删除", "Delete"), false, v -> confirmDeleteFromCard(t)));
+        acts.addView(chip(s("全部字段", "All fields"), false,
+                v -> TaskEditSheet.showEdit(this, store, t, editHost)));
+        card.addView(acts);
     }
 
-    /** 截止钮专用行：与 chipRow 同款，但标签列定宽，让两行钮上下对齐。 */
-    private LinearLayout deadlineRow(String label) {
-        LinearLayout row = chipRow(label);
-        TextView lab = (TextView) row.getChildAt(0);
-        lab.setLayoutParams(new LinearLayout.LayoutParams(
-                dp(48), ViewGroup.LayoutParams.WRAP_CONTENT));
-        return row;
-    }
-
-    private LinearLayout chipRow(String label) {
+    private LinearLayout chipLine() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(4), 0, 0);
-        TextView lab = new TextView(this);
-        lab.setText(label);
-        lab.setTextSize(11);
-        lab.setTextColor(Ui.sub(this));
-        lab.setPadding(0, 0, dp(2), 0);
-        row.addView(lab, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.setPadding(0, dp(6), 0, 0);
         return row;
     }
 
     private TextView chip(String text, boolean on, View.OnClickListener click) {
         TextView c = new TextView(this);
-        c.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         c.setText(text);
-        c.setTextSize(10);
-        c.setPadding(dp(7), dp(2), dp(7), dp(2));
-        boolean mustOn = on && s("必做", "Must").equals(text);
-        if (on) {
-            c.setBackground(round(mustOn ? Ui.accent(this) : Ui.text(this), 20));
-            c.setTextColor(Ui.onAccent(this));
-        } else {
-            c.setBackground(roundStroke(Color.TRANSPARENT, Ui.line(this), 20));
-            c.setTextColor(Ui.text(this));
-        }
+        c.setTextSize(13);
+        c.setGravity(Gravity.CENTER);
+        c.setPadding(dp(12), dp(6), dp(12), dp(6));
+        c.setMinHeight(dp(40));
         // setChipSel 用的样式与此一处同源（v1.74.0 提案卡「谁来做」切换重画）
+        c.setBackground(round(on ? Ui.text(this) : Ui.muted(this), 22));
+        c.setTextColor(on ? Ui.onAccent(this) : Ui.text(this));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = dp(5);
+        lp.rightMargin = dp(6);
         c.setLayoutParams(lp);
         c.setOnClickListener(click);
         return c;
@@ -1846,13 +1992,82 @@ public class TodayPlanActivity extends Activity {
 
     /** chip 选中态重画（与 chip() 的 on/off 样式一致）：提案卡「谁来做」切换用。 */
     private void setChipSel(TextView c, boolean on) {
-        if (on) {
-            c.setBackground(round(Ui.text(this), 20));
-            c.setTextColor(Ui.onAccent(this));
-        } else {
-            c.setBackground(roundStroke(Color.TRANSPARENT, Ui.line(this), 20));
-            c.setTextColor(Ui.text(this));
+        c.setBackground(round(on ? Ui.text(this) : Ui.muted(this), 22));
+        c.setTextColor(on ? Ui.onAccent(this) : Ui.text(this));
+    }
+
+    // ---------------- 改到哪天、撤销 ----------------
+
+    private Set<String> decidedIds() {
+        android.content.SharedPreferences sp = getSharedPreferences("plan_today", MODE_PRIVATE);
+        if (logicToday == null || !logicToday.equals(sp.getString("date", null))) return new HashSet<>();
+        return new HashSet<>(sp.getStringSet("decided", new HashSet<>()));
+    }
+
+    private void saveDecided(Set<String> ids) {
+        getSharedPreferences("plan_today", MODE_PRIVATE).edit()
+                .putString("date", logicToday)
+                .putStringSet("decided", new HashSet<>(ids))
+                .apply();
+    }
+
+    /** 改一件的日期：记下「这件表过态了」，收起卡片，底部给一次撤销。 */
+    private void moveTo(final TaskItem t, String deadline, String done) {
+        final String before = t.deadline;
+        final Set<String> decided = decidedIds();
+        final boolean was = decided.contains(t.id);
+        decided.add(t.id);
+        saveDecided(decided);
+        expandedId = null;
+        t.deadline = deadline;
+        persistTask(t);
+        showUndo("「" + t.title + "」" + done, () -> {
+            Set<String> d = decidedIds();
+            if (!was) d.remove(t.id);
+            saveDecided(d);
+            t.deadline = before;
+            persistTask(t);
+        });
+    }
+
+    private void moveAllToTomorrow(final List<TaskItem> tasks) {
+        if (logicToday == null) return;
+        String tomorrow = TodayScope.deadlineShortcuts(logicToday)[1];
+        final Map<String, String> before = new HashMap<>();
+        Set<String> decided = decidedIds();
+        for (TaskItem t : tasks) {
+            before.put(t.id, t.deadline);
+            decided.add(t.id);
+            t.deadline = tomorrow;
+            t.touch();
         }
+        saveDecided(decided);
+        saveTasks();
+        showUndo(s(tasks.size() + " 件挪到了明天", tasks.size() + " moved to tomorrow"), () -> {
+            Set<String> d = decidedIds();
+            for (TaskItem t : tasks) {
+                d.remove(t.id);
+                t.deadline = before.get(t.id);
+                t.touch();
+            }
+            saveDecided(d);
+            saveTasks();
+        });
+    }
+
+    private void saveTasks() {
+        store.save();
+        GuardRules.kickSync(this);
+        refreshAll();
+    }
+
+    private void showUndo(String text, Runnable action) {
+        if (undoBar == null) return;
+        undoAction = action;
+        undoText.setText(text);
+        undoBar.setVisibility(View.VISIBLE);
+        undoBar.removeCallbacks(hideUndo);
+        undoBar.postDelayed(hideUndo, 6000);
     }
 
     /** 还剩可点改：新时长＝已用＋新还剩（与主页「还剩」同一口径）；有子任务时总时长由子任务定，去展开里改。 */
