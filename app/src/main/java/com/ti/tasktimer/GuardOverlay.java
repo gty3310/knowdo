@@ -25,8 +25,7 @@ import java.util.List;
  * 与原页的路径差异（如实列明）：
  * 1. 误判申诉（medium/hard 要打字跟 AI 聊）：大窗里没有 Activity 宿主承载
  *    OverturnFlow 的聊天框——照 BlockOverlay 先例，点「这是误判」收窗转回
- *    GuardActivity 原页并直接打开聊天框（extras 原样带过去）；easy 点即
- *    放行不打字，在窗内直接放行。
+ *    GuardActivity 原页并直接弹出聊天框（extras 原样带过去）。
  * 2. 问询计数 GuardLedger.noteInquiry 在 onShown 记（prepare 后只记一次，
  *    被抢占复出不重复记，等价原页 onCreate 只记一次）；经大窗转原页时
  *    带 EXTRA_FROM_OVERLAY，原页不再重复记。
@@ -110,7 +109,7 @@ public final class GuardOverlay implements BigOverlay.Content {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Kit.bg(c));
         int pad = dp(Kit.SIDE);
-        root.setPadding(pad, dp(56), pad, pad);
+        root.setPadding(pad, dp(20), pad, pad);
         ScrollView sv = new ScrollView(c);
         sv.setBackgroundColor(Kit.bg(c));
         sv.setFillViewport(true);
@@ -118,6 +117,7 @@ public final class GuardOverlay implements BigOverlay.Content {
         LinearLayout page = new LinearLayout(c);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(Kit.bg(c));
+        page.setPadding(0, statusBarHeight(c), 0, 0);
         page.addView(sv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -145,10 +145,7 @@ public final class GuardOverlay implements BigOverlay.Content {
                 sub.setText("当前任务：「" + TimerState.taskTitle(c) + "」\n你打开了「" + appLabel + "」，它不在这个任务的专注规则里。");
             }
         }
-        sub.setTextSize(Kit.BODY);
-        sub.setTextColor(Kit.ink(c));
-        sub.setPadding(dp(Kit.INSET), dp(12), dp(Kit.INSET), dp(30));
-        root.addView(sub);
+        root.addView(infoCard(c, sub.getText().toString()));
 
         TextView asp = Aspiration.makeView(c, false);
         if (asp != null) {
@@ -213,11 +210,7 @@ public final class GuardOverlay implements BigOverlay.Content {
         spacer(actionsBox, 16);
 
         if (!hardQuotaExhausted) {
-            TextView lastLook = new TextView(c);
-            lastLook.setText(Strings.lastLookQ());
-            lastLook.setTextSize(Kit.BODY);
-            lastLook.setTextColor(Kit.ink(c));
-            lastLook.setPadding(0, dp(4), 0, dp(8));
+            TextView lastLook = Kit.section(c, Strings.lastLookQ());
             actionsBox.addView(lastLook);
 
             LinearLayout gr1 = scRow(actionsBox);
@@ -232,18 +225,10 @@ public final class GuardOverlay implements BigOverlay.Content {
             spacer(actionsBox, 24);
         }
 
-        // 「这是误判」出口：三档每次都显示。easy 点即放行（窗内完成）；
-        // medium/hard 要和 AI 对话——收窗转回原页并打开聊天框（见类注释 1）
+        // 「这是误判」出口：三档每次都显示。要打字跟 AI 聊，收窗转原页并直接弹出
+        // 悬浮聊天框（见类注释 1）。原来的「和 AI 聊聊」钮并到这一个。
         Button allow = bigButton(contentMode ? "这是误判，本次放行这一类" : "这是误判，本次放行它", false);
         allow.setOnClickListener(v -> {
-            if (ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) {
-                resolve();
-                if (contentMode) VerdictEngine.contentAllow(ctx, category);
-                else FocusGuard.chooseAllow(ctx, fgPkg);
-                AppBlock.clear(ctx);
-                finish();
-                return;
-            }
             // 不 resolve：问询只是换个容器继续，GuardPending 保持未决
             BigOverlay.dismissQuietly(ctx, BigOverlay.KEY_GUARD);
             try {
@@ -262,20 +247,6 @@ public final class GuardOverlay implements BigOverlay.Content {
             } catch (Exception ignored) { }
         });
         actionsBox.addView(allow);
-        spacer(actionsBox, 12);
-
-        Button chat = bigButton(Strings.en() ? "Chat with AI about this" : "和 AI 聊聊", false);
-        chat.setOnClickListener(v -> {
-            resolve();
-            Intent i = new Intent(ctx, MainActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            i.putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CHAT);
-            String tid = TimerState.taskId(ctx);
-            if (tid != null && !tid.isEmpty()) i.putExtra(MainActivity.EXTRA_CHAT_TASK, tid);
-            try { ctx.startActivity(i); } catch (Exception ignored) { }
-            finish();
-        });
-        actionsBox.addView(chat);
 
         if (contentMode && ScreenGuardPrefs.diagMode(c)
                 && VerdictEngine.lastInquirySemanticDegraded(c)) {
@@ -287,6 +258,29 @@ public final class GuardOverlay implements BigOverlay.Content {
             root.addView(diag);
         }
         return page;
+    }
+
+    private static int statusBarHeight(Context c) {
+        int id = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return id > 0 ? c.getResources().getDimensionPixelSize(id) : Kit.dp(c, 32);
+    }
+
+    /** 问询页开头那张白卡片：当前任务和看到了什么；「截图只在本机分析」那句用小字。 */
+    static View infoCard(Context c, String text) {
+        LinearLayout card = Kit.card(c);
+        card.setPadding(Kit.dp(c, 16), Kit.dp(c, 14), Kit.dp(c, 16), Kit.dp(c, 14));
+        int cut = text.indexOf("\n截图只在本机分析");
+        card.addView(Kit.body(c, cut < 0 ? text : text.substring(0, cut)));
+        if (cut >= 0) {
+            TextView note = Kit.note(c, text.substring(cut + 1));
+            note.setPadding(0, Kit.dp(c, 8), 0, 0);
+            card.addView(note);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, Kit.dp(c, 14), 0, Kit.dp(c, 20));
+        card.setLayoutParams(lp);
+        return card;
     }
 
     /** 给 AI 看的「App 当时看到了什么」。问询原页和大窗同一口径。 */
@@ -425,10 +419,7 @@ public final class GuardOverlay implements BigOverlay.Content {
         blp.setMargins(0, dp(10), 0, dp(20));
         root.addView(breathBtn, blp);
 
-        TextView q = new TextView(ctx);
-        q.setText("刚才是什么把你带走的？");
-        q.setTextSize(17);
-        q.setTextColor(Kit.ink(ctx));
+        TextView q = Kit.section(ctx, "刚才是什么把你带走的？");
         root.addView(q);
         String[] tags = {"手痒点开", "消息牵走", "停不下来", "累了想歇", "其实是正事"};
         for (int i = 0; i < tags.length; i += 3) {
@@ -489,10 +480,7 @@ public final class GuardOverlay implements BigOverlay.Content {
 
     private void buildGraceModeRow(LinearLayout root) {
         graceAction = ScreenGuardPrefs.graceAction(ctx);
-        TextView label = new TextView(ctx);
-        label.setText(Strings.graceActionQ());
-        label.setTextSize(17);
-        label.setTextColor(Kit.ink(ctx));
+        TextView label = Kit.section(ctx, Strings.graceActionQ());
         root.addView(label);
         LinearLayout row = scRow(root);
         final String[] acts = {ScreenGuardPrefs.ACTION_QUIT, ScreenGuardPrefs.ACTION_BACKGROUND,
@@ -501,6 +489,7 @@ public final class GuardOverlay implements BigOverlay.Content {
         for (int i = 0; i < acts.length; i++) {
             final String act = acts[i];
             Button b = scButton(labels[i]);
+            fitThree(b);
             b.setOnClickListener(v -> {
                 graceAction = act;
                 ScreenGuardPrefs.setGraceAction(ctx, act);
@@ -540,6 +529,13 @@ public final class GuardOverlay implements BigOverlay.Content {
         lp.setMargins(dp(4), dp(4), dp(4), dp(4));
         b.setLayoutParams(lp);
         return b;
+    }
+
+    /** 三个并排时「暂停软件 3 分钟」放不下正文字号：用小号，换行也不裁字，三个等高。 */
+    private void fitThree(Button b) {
+        b.setTextSize(Kit.NOTE);
+        b.setPadding(dp(4), dp(8), dp(4), dp(8));
+        b.getLayoutParams().height = LinearLayout.LayoutParams.MATCH_PARENT;
     }
 
     private void styleScButton(Button b, boolean selected) {

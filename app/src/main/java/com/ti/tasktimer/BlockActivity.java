@@ -97,11 +97,6 @@ public class BlockActivity extends Activity {
         task.setPadding(0, dp(10), 0, dp(36));
         root.addView(task);
 
-        // 按钮和聊天框放在一组里：聊天框打开时原地换掉这两个钮
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.VERTICAL);
-        root.addView(actions);
-
         Button back = Kit.primary(this, Strings.backToTask(), null);
         back.setOnClickListener(v -> {
             AppBlock.endAppeal(this); // 离开申诉：清进行中标记（issue #28）
@@ -110,7 +105,7 @@ public class BlockActivity extends Activity {
             GuardActions.redirectToTask(this, t);
             finish();
         });
-        actions.addView(back, new LinearLayout.LayoutParams(
+        root.addView(back, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         difficulty = ScreenGuardPrefs.guardDifficulty(this);
@@ -124,10 +119,10 @@ public class BlockActivity extends Activity {
             OverturnFlow.onMisjudgeClicked(overturnHost(), difficulty, overturnBox);
             restoreDraft();
         });
-        actions.addView(overturn);
+        root.addView(overturn);
 
         if (!ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) {
-            overturnBox = OverturnFlow.build(overturnHost(), actions);
+            overturnBox = OverturnFlow.build(overturnHost());
         }
 
         refresh();
@@ -160,7 +155,7 @@ public class BlockActivity extends Activity {
 
     /** 申诉区已展开且留有草稿时回填（草稿在 onPause 时存，见 AppBlock.saveDraft）。 */
     private void restoreDraft() {
-        if (overturnBox == null || overturnBox.root.getVisibility() != View.VISIBLE) return;
+        if (overturnBox == null || !overturnBox.isShowing()) return;
         if (overturnBox.input.getText() != null
                 && !overturnBox.input.getText().toString().isEmpty()) return;
         String d = AppBlock.draft(this);
@@ -180,7 +175,7 @@ public class BlockActivity extends Activity {
     @Override
     protected void onPause() {
         // 申诉写了一半被收起/切走：草稿先存下，重建时回填（issue #28）
-        if (overturnBox != null && overturnBox.root.getVisibility() == View.VISIBLE
+        if (overturnBox != null && overturnBox.isShowing()
                 && overturnBox.input.getText() != null) {
             AppBlock.saveDraft(this, overturnBox.input.getText().toString());
         }
@@ -201,6 +196,7 @@ public class BlockActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (overturnBox != null) overturnBox.dismiss();
         if (current == this) current = null;
         handler.removeCallbacks(ticker);
         FloatingWindow.unsuppressAndShow(this);

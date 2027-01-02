@@ -1,9 +1,12 @@
 package com.ti.tasktimer;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -13,11 +16,14 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -26,10 +32,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 误判解释与 AI 复核（issue #4，用户 2027-01-02 改成对话）：easy 不走这里、
- * 点即放行；medium/hard 点「这是误判」，这一页原地变成聊天页，跟 AI 说清楚。
- * AI 认可了也不自动放行，用户点「好，继续」才放行。
- * AI 不可用时倒计时后允许跳过（issue #28 起：展开时先本地预判，无网/近期
+ * 误判解释与 AI 复核（issue #4，用户 2027-01-02 改成对话）：点「这是误判」弹出
+ * 悬浮聊天框，跟 AI 说清楚。AI 认可了也不自动放行，用户点「好，继续」才放行。
+ * （盖屏页的简单档仍是点即放行，不经这里的聊天框。）
+ * AI 不可用时倒计时后允许跳过（issue #28 起：打开时先本地预判，无网/近期
  * 失败直出跳过钮；发出后兜底超时 8 秒、跳过等待 2 秒）。
  * 可选「加到 system prompt 里」只在 AI 认可后写入全局 GuardRules。
  */
@@ -41,7 +47,7 @@ public final class OverturnFlow {
         /** 放行（各页自己的口径）。 */
         void allow();
         void finishAfterAllow();
-        /** 用户点「返回」收起了聊天框。 */
+        /** 用户点「返回」或按返回键收起了聊天框。 */
         void onChatClosed();
     }
 
@@ -80,6 +86,7 @@ public final class OverturnFlow {
     }
 
     public static final class Box {
+        final Dialog dialog;
         public final LinearLayout root;
         public final EditText input;
         public final TextView state;
@@ -90,9 +97,6 @@ public final class OverturnFlow {
         final Button send;
         public Button skip;
         private final List<String[]> history = new ArrayList<>();
-        /** 打开聊天框时收起来的兄弟控件和它们原来的可见性。 */
-        private final List<View> hidden = new ArrayList<>();
-        private final List<Integer> hiddenWas = new ArrayList<>();
         /** 第几轮：超时或收到回复后，上一轮迟到的回调作废。 */
         int turn;
         boolean busy;
@@ -102,12 +106,17 @@ public final class OverturnFlow {
         Box(Context c) {
             root = new LinearLayout(c);
             root.setOrientation(LinearLayout.VERTICAL);
-            root.setVisibility(View.GONE);
+            int side = Kit.dp(c, Kit.SIDE);
+            root.setPadding(side, side, side, side);
+            GradientDrawable panel = new GradientDrawable();
+            panel.setColor(Kit.bg(c));
+            panel.setCornerRadius(Kit.dp(c, 20));
+            root.setBackground(panel);
             card = Kit.card(c);
             talk = Kit.body(c, "");
             talk.setPadding(0, Kit.dp(c, 12), 0, Kit.dp(c, 12));
+            talk.setText(Strings.driftAi() + Strings.driftOpen());
             card.addView(talk);
-            card.setVisibility(View.GONE);
             root.addView(card, full(c));
             addToPrompt = Kit.check(c, Strings.addToSystemPrompt());
             addToPrompt.setVisibility(View.GONE);
@@ -127,9 +136,21 @@ public final class OverturnFlow {
             state = Kit.note(c, "");
             state.setPadding(0, Kit.dp(c, 8), 0, 0);
             root.addView(state);
+
+            ScrollView scroll = new ScrollView(c);
+            scroll.addView(root);
+            dialog = new Dialog(c);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            dialog.setContentView(scroll);
+            dialog.setCanceledOnTouchOutside(false); // 点旁边不丢对话
         }
 
-        public void show() { root.setVisibility(View.VISIBLE); }
+        boolean isShowing() { return dialog.isShowing(); }
+
+        /** 页面销毁时收掉，不当作用户点了返回。 */
+        void dismiss() {
+            if (dialog.isShowing()) dialog.dismiss();
+        }
     }
 
     private static LinearLayout.LayoutParams full(Context c) {
@@ -139,7 +160,7 @@ public final class OverturnFlow {
         return lp;
     }
 
-    public static Box build(Host h, LinearLayout parent) {
+    public static Box build(Host h) {
         Activity act = h.activity();
         final Box ui = new Box(act);
         ui.send.setOnClickListener(v -> submit(h, ui));
@@ -147,10 +168,11 @@ public final class OverturnFlow {
             if (ui.addToPrompt.isChecked()) GuardRules.add(act, ui.explanation);
             // 说清楚了的这一段算正事，半小时巡查不再拿它算分神
             ActivityStream.markCurrentTempTask(act);
+            ui.dismiss();
             allowNow(h);
         });
-        ui.root.addView(Kit.secondary(act, Strings.driftBack(), v -> close(h, ui)), full(act));
-        parent.addView(ui.root);
+        ui.root.addView(Kit.secondary(act, Strings.driftBack(), v -> ui.dialog.cancel()), full(act));
+        ui.dialog.setOnCancelListener(d -> h.onChatClosed());
         return ui;
     }
 
@@ -164,26 +186,23 @@ public final class OverturnFlow {
     }
 
     /**
-     * 原地变成聊天框：同一容器里的其他控件收起来，输入框聚焦＋弹键盘
-     * （issue #28）；同时先做本地连通性预判——无网或近 10 分钟内 AI 刚
-     * 失败过，直接出跳过钮（不发任何探测请求）。
+     * 弹出悬浮聊天框，输入框聚焦＋弹键盘（issue #28）；同时先做本地连通性
+     * 预判——无网或近 10 分钟内 AI 刚失败过，直接出跳过钮（不发任何探测请求）。
      */
     static void reveal(Host h, Box box) {
-        if (box.root.getVisibility() == View.VISIBLE) return;
-        ViewGroup parent = (ViewGroup) box.root.getParent();
-        box.hidden.clear();
-        box.hiddenWas.clear();
-        for (int i = 0; i < parent.getChildCount(); i++) {
-            View v = parent.getChildAt(i);
-            if (v == box.root) continue;
-            box.hidden.add(v);
-            box.hiddenWas.add(v.getVisibility());
-            v.setVisibility(View.GONE);
-        }
-        box.show();
+        if (box.isShowing()) return;
         final Activity act = h.activity();
-        box.root.post(() -> {
-            scrollTo(box.root);
+        if (act.isFinishing()) return;
+        box.dialog.show();
+        Window w = box.dialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0));
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            // 键盘弹起时整个框跟着让位
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        box.input.post(() -> {
             box.input.requestFocus();
             try {
                 InputMethodManager imm = (InputMethodManager)
@@ -199,19 +218,6 @@ public final class OverturnFlow {
             box.state.setText(Strings.aiUnavailableSkipNow());
             ensureSkipButton(h, box);
         }
-    }
-
-    private static void close(Host h, Box box) {
-        box.root.setVisibility(View.GONE);
-        for (int i = 0; i < box.hidden.size(); i++) {
-            box.hidden.get(i).setVisibility(box.hiddenWas.get(i));
-        }
-        try {
-            InputMethodManager imm = (InputMethodManager)
-                    h.activity().getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) imm.hideSoftInputFromWindow(box.root.getWindowToken(), 0);
-        } catch (Exception ignored) { }
-        h.onChatClosed();
     }
 
     private static void scrollTo(View v) {
@@ -265,7 +271,10 @@ public final class OverturnFlow {
     static void ensureSkipButton(Host h, Box ui) {
         if (ui.skip == null) {
             Activity act = h.activity();
-            ui.skip = Kit.secondary(act, Strings.skipAiUnavailable(), v -> allowNow(h));
+            ui.skip = Kit.secondary(act, Strings.skipAiUnavailable(), v -> {
+                ui.dismiss();
+                allowNow(h);
+            });
             ui.root.addView(ui.skip, full(act));
         }
         ui.skip.setVisibility(View.VISIBLE);
@@ -327,8 +336,7 @@ public final class OverturnFlow {
 
     private static void append(Box ui, String line) {
         CharSequence old = ui.talk.getText();
-        ui.talk.setText(old.length() == 0 ? line : old + "\n\n" + line);
-        ui.card.setVisibility(View.VISIBLE);
+        ui.talk.setText(old + "\n\n" + line);
     }
 
     static void onReply(Host h, Box ui, String said, DriftTalk.Reply r) {

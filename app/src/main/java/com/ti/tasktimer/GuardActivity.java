@@ -20,8 +20,8 @@ import java.util.List;
  * 专注守卫全屏问询页：计时中打开了无关软件时弹出。
  * 按钮：立即回到任务（跳回主软件/当前任务页）/ 切换任务（v1.83.0，去选
  * 下一个任务页）/「最后再看多久」四钮（马上封／再看 1、3、5 分钟，点任一
- * 钮即记一次分神，宽限到点按处置设置执行）/ 这是误判，本次放行 /
- * 和 AI 聊聊。（v1.80.0 起本页不再有自检行。）
+ * 钮即记一次分神，宽限到点按处置设置执行）/ 这是误判（弹出聊天框，AI
+ * 认可才放行）。（v1.80.0 起本页不再有自检行。）
  */
 public class GuardActivity extends Activity {
     public static final String EXTRA_PKG = "fg_pkg";
@@ -180,10 +180,7 @@ public class GuardActivity extends Activity {
                 sub.setText("当前任务：「" + TimerState.taskTitle(this) + "」\n你打开了「" + appLabel + "」，它不在这个任务的专注规则里。");
             }
         }
-        sub.setTextSize(Kit.BODY);
-        sub.setTextColor(Kit.ink(this));
-        sub.setPadding(dp(Kit.INSET), dp(12), dp(Kit.INSET), dp(30));
-        root.addView(sub);
+        root.addView(GuardOverlay.infoCard(this, sub.getText().toString()));
 
         // 立志常驻（v1.12.0）：设了志就在问询页上多一行金字，没设不显示
         TextView asp = Aspiration.makeView(this, false);
@@ -249,11 +246,8 @@ public class GuardActivity extends Activity {
         // 宽限区（v1.83.0 F5）：困难档当日配额已用完时整区不渲染——时长钮
         // 与处置选择行都不出现，只剩回到任务／切换任务／误判／聊聊
         if (!hardQuotaExhausted) {
-            TextView lastLook = new TextView(this);
-            lastLook.setText(Strings.lastLookQ());
-            lastLook.setTextSize(Kit.BODY);
-            lastLook.setTextColor(Kit.ink(this));
-            lastLook.setPadding(0, dp(4), 0, dp(8));
+            TextView lastLook = Kit.section(this, Strings.lastLookQ());
+
             actionsBox.addView(lastLook);
 
             LinearLayout gr1 = scRow(actionsBox);
@@ -269,32 +263,12 @@ public class GuardActivity extends Activity {
             spacer(actionsBox, 24);
         }
 
-        // 「这是误判」出口：三档每次都显示。easy 点即放行；medium/hard
-        // 点了这一页原地变成和 AI 的对话（见 OverturnFlow）。
+        // 「这是误判」出口：三档每次都显示。点了弹出悬浮聊天框跟 AI 说清楚，
+        // AI 认可才放行（见 OverturnFlow）。原来的「和 AI 聊聊」钮并到这一个。
+        overturnBox = OverturnFlow.build(overturnHost());
         Button allow = bigButton(contentMode ? "这是误判，本次放行这一类" : "这是误判，本次放行它", false);
-        allow.setOnClickListener(v -> OverturnFlow.onMisjudgeClicked(overturnHost(), difficulty, overturnBox));
+        allow.setOnClickListener(v -> OverturnFlow.reveal(overturnHost(), overturnBox));
         actionsBox.addView(allow);
-        spacer(actionsBox, 12);
-        if (!ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) {
-            overturnBox = OverturnFlow.build(overturnHost(), actionsBox);
-            spacer(actionsBox, 12);
-        }
-
-        // 和 AI 聊聊（v1.24.0）：直达「聊聊」页签并带上当前任务上下文。
-        // 只是换个地方说话——问询本身不做任何裁决（回到任务/宽限/放行都还没选），
-        // 聊天里 AI 已收到分神主动消息（内容守卫确认分神时落账），可以接着聊。
-        Button chat = bigButton(Strings.en() ? "Chat with AI about this" : "和 AI 聊聊", false);
-        chat.setOnClickListener(v -> {
-            android.content.Intent i = new android.content.Intent(this, MainActivity.class);
-            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
-                    | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            i.putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CHAT);
-            String tid = TimerState.taskId(this);
-            if (tid != null && !tid.isEmpty()) i.putExtra(MainActivity.EXTRA_CHAT_TASK, tid);
-            try { startActivity(i); } catch (Exception ignored) { }
-            finish();
-        });
-        actionsBox.addView(chat);
 
         // 诊断行（v1.21.4）：只在 diag_mode 开启、且本次问询是语义判定在
         // 降级状态下触发时，才在页底显示这一行；普通用户永不出现
@@ -347,10 +321,7 @@ public class GuardActivity extends Activity {
      */
     private void buildGraceModeRow(LinearLayout root) {
         graceAction = ScreenGuardPrefs.graceAction(this);
-        TextView label = new TextView(this);
-        label.setText(Strings.graceActionQ());
-        label.setTextSize(17);
-        label.setTextColor(Kit.ink(this));
+        TextView label = Kit.section(this, Strings.graceActionQ());
         root.addView(label);
         LinearLayout row = scRow(root);
         final String[] acts = {ScreenGuardPrefs.ACTION_QUIT, ScreenGuardPrefs.ACTION_BACKGROUND,
@@ -359,6 +330,7 @@ public class GuardActivity extends Activity {
         for (int i = 0; i < acts.length; i++) {
             final String act = acts[i];
             Button b = scButton(labels[i]);
+            fitThree(b);
             b.setOnClickListener(v -> {
                 graceAction = act;
                 ScreenGuardPrefs.setGraceAction(this, act);
@@ -472,10 +444,7 @@ public class GuardActivity extends Activity {
         blp.setMargins(0, dp(10), 0, dp(20));
         box.addView(breathBtn, blp);
 
-        TextView q = new TextView(this);
-        q.setText("刚才是什么把你带走的？");
-        q.setTextSize(17);
-        q.setTextColor(Kit.ink(this));
+        TextView q = Kit.section(this, "刚才是什么把你带走的？");
         box.addView(q);
         String[] tags = {"手痒点开", "消息牵走", "停不下来", "累了想歇", "其实是正事"};
         for (int i = 0; i < tags.length; i += 3) {
@@ -534,6 +503,13 @@ public class GuardActivity extends Activity {
         return b;
     }
 
+    /** 三个并排时「暂停软件 3 分钟」放不下正文字号：用小号，换行也不裁字，三个等高。 */
+    private void fitThree(Button b) {
+        b.setTextSize(Kit.NOTE);
+        b.setPadding(dp(4), dp(8), dp(4), dp(8));
+        b.getLayoutParams().height = LinearLayout.LayoutParams.MATCH_PARENT;
+    }
+
     private void styleScButton(Button b, boolean selected) {
         Kit.chosen(b, selected);
     }
@@ -561,6 +537,7 @@ public class GuardActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (overturnBox != null) overturnBox.dismiss();
         if (current == this) current = null;
         breathHandler.removeCallbacks(breathTick);
         // 问询在本页了结（用户点了某个出口正常 finish）：未决落盘清除（v1.97.0）；
