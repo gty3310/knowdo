@@ -4100,10 +4100,7 @@ public class MainActivity extends Activity {
         knownSet.addAll(t.scenarios);
         final List<String> known = new ArrayList<>(knownSet);
         final Set<String> sel = new LinkedHashSet<>(t.scenarios);
-        AlertDialog.Builder picker = new AlertDialog.Builder(this);
-        picker.setTitle("工作环境（可多选）")
-                .setView(EnvPickList.of(this, picker.getContext(), known, sel))
-                .setPositiveButton("保存", (d, w) -> {
+        EnvPickList.show(this, known, sel, "保存", () -> {
                     TaskItem cur = freshCopyOf(t);
                     boolean wasForced = ForceMode.forced(cur.scenarios);
                     cur.scenarios = new ArrayList<>(WorkEnv.checkedScenarios(this,
@@ -4114,8 +4111,7 @@ public class MainActivity extends Activity {
                         final TaskItem forced = cur;
                         ForceExitPicker.show(this, () -> ForceMode.applyIfRunning(this, forced));
                     }
-                })
-                .setNeutralButton("＋新增环境", (d, w) -> {
+                }, () -> {
                     final EditText input = new EditText(this);
                     input.setHint("如：在书院、早上、跟 AI 聊天");
                     new AlertDialog.Builder(this)
@@ -4133,9 +4129,7 @@ public class MainActivity extends Activity {
                             })
                             .setNegativeButton("取消", null)
                             .show();
-                })
-                .setNegativeButton("取消", null)
-                .show();
+                });
     }
 
     /** 截止格文字：日期/每日 + 完成时间；设了下次开始时间时再加一行小字 ▶时间（不是今天时带 MM-DD）。 */

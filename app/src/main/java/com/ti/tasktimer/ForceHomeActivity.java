@@ -5,16 +5,13 @@ import android.app.usage.UsageStats;
 import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -49,20 +46,19 @@ public class ForceHomeActivity extends Activity {
         Strings.init(this);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(28);
-        page.setPadding(pad, dp(56), pad, pad);
+        int side = Kit.dp(this, 24);
+        page.setPadding(side, Kit.dp(this, 48), side, Kit.dp(this, 32));
         page.setFocusableInTouchMode(true); // 进页面不自动弹键盘
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         search = AppSearch.box(this, q -> render());
-        search.setTextColor(Color.rgb(40, 34, 28));
-        search.setHintTextColor(Color.rgb(110, 100, 90));
+        Kit.field(search);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         page.addView(search);
         page.addView(root);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(Color.rgb(247, 243, 236));
+        scroll.setBackgroundColor(Kit.bg(this));
         scroll.addView(page);
         setContentView(scroll);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -95,19 +91,42 @@ public class ForceHomeActivity extends Activity {
             return;
         }
         root.removeAllViews();
-        root.addView(text(Strings.forceTitle(f.name, f.until), 24, true));
-        root.addView(text(Strings.xinfaLockLeft((int) Math.max(1, (f.leftMs + 59_999L) / 60_000L)), 16, false));
+        TextView title = Kit.title(this, f.name);
+        title.setPadding(0, Kit.dp(this, 28), 0, Kit.dp(this, 4));
+        root.addView(title);
+        root.addView(status(f));
         String query = search.getText().toString().trim();
         if (query.isEmpty()) showAll(f);
         else showMatches(f, query);
-        root.addView(text(Strings.forceStillWorks(ForceExit.NONE.equals(f.exit)), 14, false));
+        TextView note = Kit.note(this, Strings.forceStillWorks(ForceExit.NONE.equals(f.exit)));
+        note.setPadding(0, Kit.dp(this, 20), 0, Kit.dp(this, 16));
+        root.addView(note);
         if (!ForceExit.NONE.equals(f.exit)) {
-            root.addView(button(Strings.forceExitButton(), v -> startActivity(
+            root.addView(Kit.secondary(this, Strings.forceExitButton(), v -> startActivity(
                     new Intent(this, ForceExitActivity.class)
                             .putExtra(ForceExitActivity.EXTRA_ID, f.id)
                             .putExtra(ForceExitActivity.EXTRA_NAME, f.name))));
         }
         main.postDelayed(this::render, 15_000L);
+    }
+
+    /** 标题下面那一行：朱砂红小点记着「正锁着」，后面写锁到几点、还有几分钟。 */
+    private View status(XinfaLock.Focus f) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(Kit.dot(this));
+        TextView t = Kit.note(this, Strings.forceStatus(f.until,
+                (int) Math.max(1, (f.leftMs + 59_999L) / 60_000L)));
+        t.setPadding(Kit.dp(this, 8), 0, 0, 0);
+        line.addView(t);
+        return line;
+    }
+
+    /** 一组小标题加它下面那条顶线。 */
+    private void group(String name) {
+        root.addView(Kit.section(this, name));
+        root.addView(Kit.divider(this));
     }
 
     /** 这一页上能点开的软件：环境里的、电话短信闹钟，加必要工具。知行自己另放。 */
@@ -126,10 +145,10 @@ public class ForceHomeActivity extends Activity {
         // 能开的本来就不超过 5 个时，不用再挑
         List<String> top = all.size() > TOP ? ForceMode.mostUsed(all, usage, TOP) : new ArrayList<String>();
         if (!top.isEmpty()) {
-            root.addView(text(Strings.forceTop(), 16, false));
+            group(Strings.forceTop());
             for (String pkg : top) addOpen(root, pkg);
         }
-        root.addView(text(top.isEmpty() ? Strings.forceOnlyThese() : Strings.forceRest(), 16, false));
+        group(top.isEmpty() ? Strings.forceOnlyThese() : Strings.forceRest());
         List<String> apps = ForceMode.shown(this, f.apps);
         for (String pkg : apps) {
             if (!pkg.equals(getPackageName()) && !top.contains(pkg)) addOpen(root, pkg);
@@ -139,15 +158,22 @@ public class ForceHomeActivity extends Activity {
 
         final LinearLayout more = new LinearLayout(this);
         more.setOrientation(LinearLayout.VERTICAL);
-        more.setVisibility(toolsOpen ? View.VISIBLE : View.GONE);
+        more.setPadding(Kit.dp(this, 18), 0, 0, 0);
         for (String pkg : f.tools) if (!apps.contains(pkg) && !top.contains(pkg)) addOpen(more, pkg);
-        if (more.getChildCount() > 0) {
-            toolsSection(root, more, () -> toolsOpen = more.getVisibility() == View.VISIBLE);
-        }
+        if (more.getChildCount() == 0) return;
+        // 开合栏：和软件行同一种行，右边是 ▸／▾，点开后工具缩进列在下面
+        root.addView(Kit.row(this, Strings.forceToolsName(more.getChildCount()), null,
+                toolsOpen ? "▾" : "▸", v -> {
+                    toolsOpen = !toolsOpen;
+                    render();
+                }));
+        if (toolsOpen) root.addView(more);
     }
 
     /** 搜索只在这一页本来就能开的东西里找，搜不出别的。 */
     private void showMatches(XinfaLock.Focus f, String query) {
+        root.addView(Kit.section(this, Strings.forceOnlyThese()));
+        root.addView(Kit.divider(this));
         int before = root.getChildCount();
         Set<String> all = openable(f);
         all.add(getPackageName());
@@ -155,7 +181,11 @@ public class ForceHomeActivity extends Activity {
             if (AppSearch.matches(AppLister.labelOf(this, pkg), pkg, query)) addOpen(root, pkg);
         }
         addSites(f, query);
-        if (root.getChildCount() == before) root.addView(text(Strings.forceNoMatch(), 16, false));
+        if (root.getChildCount() == before) {
+            TextView none = Kit.note(this, Strings.forceNoMatch());
+            none.setPadding(0, Kit.dp(this, 20), 0, 0);
+            root.addView(none);
+        }
     }
 
     private void addSites(XinfaLock.Focus f, String query) {
@@ -163,7 +193,8 @@ public class ForceHomeActivity extends Activity {
         if (browser == null) return;
         for (final String site : new java.util.TreeSet<>(f.sites)) {
             if (AppSearch.matches(site, site, query)) {
-                root.addView(button(site, v -> BrowserSite.open(this, browser, site)));
+                root.addView(Kit.row(this, site, Strings.forceSiteNote(), "›",
+                        v -> BrowserSite.open(this, browser, site)));
             }
         }
     }
@@ -184,76 +215,16 @@ public class ForceHomeActivity extends Activity {
         return out;
     }
 
-    /**
-     * 「必要工具」是一个开合标题，不是又一个软件按钮：一条分隔线、带 ▸／▾ 的小字，点开后
-     * 工具缩进列在下面。盖屏层那一页（{@link XinfaLock}）也用这个。
-     *
-     * @param onToggle 开合之后调一下；不需要传 null
-     */
-    static void toolsSection(LinearLayout root, final LinearLayout more, final Runnable onToggle) {
-        Context c = root.getContext();
-        float d = c.getResources().getDisplayMetrics().density;
-        View line = new View(c);
-        line.setBackgroundColor(Color.rgb(214, 206, 192));
-        LinearLayout.LayoutParams lineAt = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(d)));
-        lineAt.topMargin = Math.round(22 * d);
-        root.addView(line, lineAt);
-
-        final int count = more.getChildCount();
-        final TextView head = new TextView(c);
-        head.setText(Strings.forceToolsHeader(more.getVisibility() == View.VISIBLE, count));
-        head.setTextSize(15);
-        head.setTextColor(Color.rgb(110, 100, 90));
-        head.setPadding(0, Math.round(14 * d), 0, Math.round(6 * d));
-        head.setOnClickListener(v -> {
-            boolean open = more.getVisibility() != View.VISIBLE;
-            more.setVisibility(open ? View.VISIBLE : View.GONE);
-            head.setText(Strings.forceToolsHeader(open, count));
-            if (onToggle != null) onToggle.run();
-        });
-        root.addView(head, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        more.setPadding(Math.round(18 * d), 0, 0, 0);
-        root.addView(more);
-    }
-
     private void addOpen(LinearLayout box, String pkg) {
         final Intent open = getPackageManager().getLaunchIntentForPackage(pkg);
         if (open == null) return; // 输入法这类没有图标的不列
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        box.addView(button(AppLister.labelOf(this, pkg), v -> {
+        box.addView(Kit.row(this, AppLister.labelOf(this, pkg), null, "›", v -> {
             try {
                 startActivity(open);
             } catch (Exception e) {
                 android.util.Log.w("ForceHome", "open allowed app failed", e);
             }
         }));
-    }
-
-    private TextView text(String s, int size, boolean serif) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(Color.rgb(40, 34, 28));
-        if (serif) t.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        t.setPadding(0, dp(8), 0, dp(8));
-        return t;
-    }
-
-    private Button button(String s, View.OnClickListener l) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setAllCaps(false);
-        b.setTextSize(17);
-        b.setOnClickListener(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
-        lp.topMargin = dp(10);
-        b.setLayoutParams(lp);
-        return b;
-    }
-
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 }
