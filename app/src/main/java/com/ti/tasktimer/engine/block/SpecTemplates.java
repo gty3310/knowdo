@@ -25,6 +25,7 @@ public final class SpecTemplates {
     public static final String TASK_WRAP = "task_wrap";
     public static final String WEEKLY = "weekly";
     public static final String PHONE_DOWN = "phone_down";
+    public static final String CALL_ON_DRIFT = "call_on_drift";
 
     public static final class Template {
         public final String key;
@@ -72,6 +73,9 @@ public final class SpecTemplates {
         a.add(new Template(PHONE_DOWN, "到点放下手机", "Put the phone down",
                 "到点以后锁住普通软件",
                 "Lock ordinary apps from a set time"));
+        a.add(new Template(CALL_ON_DRIFT, "加时又分神就打给我（实验）", "Call me after add-time and drifts (experiment)",
+                "一个任务加时两次以后又分神三次，任务名看着是一个人在做，就打给你",
+                "After two extensions and then three drifts, if the task name says you're alone, it calls"));
         ALL = Collections.unmodifiableList(a);
     }
 
@@ -137,6 +141,9 @@ public final class SpecTemplates {
                 case PHONE_DOWN:
                     o = phoneDown(body);
                     break;
+                case CALL_ON_DRIFT:
+                    o = callOnDrift(body);
+                    break;
                 default:
                     throw new SpecException("no template " + key);
             }
@@ -158,6 +165,21 @@ public final class SpecTemplates {
 
     private static JSONObject step(String id, String b) throws JSONException {
         return new JSONObject().put("id", id).put("b", b);
+    }
+
+    /** 被判分神时 → 加时后又分神 → 看任务名是不是一个人 → 打给我；一小时内只打一次。 */
+    private static JSONObject callOnDrift(String body) throws JSONException {
+        JSONObject o = head(body, "加了时还一直分神，多半是卡住了，聊一聊怎么回事。");
+        o.put("triggers", new JSONArray().put(step("t1", "trigger.drift")));
+        o.put("steps", new JSONArray()
+                .put(step("s1", "cond.extend_then_drift"))
+                .put(step("s2", "ai.task_solo"))
+                .put(step("s3", "ui.call")
+                        .put("t", new JSONObject().put("opening", "这件事加了几次时间了，是卡在哪儿了？"))
+                        .put("prompt", "他在做「{task}」，已经加过几次时间，后来又连着分神。"
+                                + "像朋友打电话一样问问怎么回事，帮他决定接下来怎么办")));
+        o.put("limits", new JSONObject().put("cooldown_min", 60));
+        return o;
     }
 
     /** 时段 → 正在用普通软件 → 已持续 20 分钟 → 自问一句；半小时内只问一次。 */

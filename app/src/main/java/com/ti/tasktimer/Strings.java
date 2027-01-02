@@ -1112,6 +1112,17 @@ public final class Strings {
     public static String xinfaGateAction(String from, String to) {
         return to.isEmpty() ? "删掉这条心法。原来：「" + from + "」" : "改这条心法。原来：「" + from + "」，改成：「" + to + "」";
     }
+    public static String xinfaCallAnswer() { return s("接听", "Answer"); }
+    public static String xinfaCallDecline() { return s("不接", "Decline"); }
+    public static String xinfaCallHangUp() { return s("挂断", "Hang up"); }
+    public static String xinfaCallConnecting() { return s("接通中……", "Connecting..."); }
+    public static String xinfaCallBackup() { return s("备用通话（手机自带的听和说，一人一句）", "Backup call (phone speech, take turns)"); }
+    public static String xinfaCallDropped() { return s("通话断了", "The call dropped"); }
+    public static String xinfaCallFailed() { return s("没接通", "Couldn't connect"); }
+    public static String xinfaCallNoMic() { return s("没给麦克风权限，没法通话", "No microphone permission, so there's no call"); }
+    public static String xinfaCallMe() { return s("我：", "Me: "); }
+    public static String xinfaCallAi() { return s("AI：", "AI: "); }
+    public static String xinfaCallTryNow() { return s("打给我试试", "Call me now"); }
     public static String xinfaPermName(String p) {
         switch (p) {
             case "accessibility": return s("无障碍", "Accessibility");

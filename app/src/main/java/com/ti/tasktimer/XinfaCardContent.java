@@ -2,6 +2,7 @@ package com.ti.tasktimer;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -93,6 +94,14 @@ public final class XinfaCardContent implements BigOverlay.Content {
         return trial;
     }
 
+    boolean isCall() {
+        return UiBlocks.CALL.equals(block);
+    }
+
+    JSONObject card() {
+        return card;
+    }
+
     /** 试的卡：关掉（返回键、正式的卡到了）。 */
     void close() {
         finish(new JSONObject());
@@ -182,6 +191,17 @@ public final class XinfaCardContent implements BigOverlay.Content {
             case "ui.chat":
             case "ui.chat_half":
                 buildChat(c, root);
+                break;
+            case "ui.call":
+                // 正式的来电走 XinfaCallActivity（BlockSurface）；这里只有「试一下」会画到
+                addBody(c, root, text("opening"));
+                root.addView(primary(c, Strings.xinfaCallTryNow(), v -> {
+                    Intent i = new Intent(c, XinfaCallActivity.class)
+                            .putExtra(XinfaCardActivity.EXTRA_INTENT, intentId);
+                    if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    c.startActivity(i);
+                    if (host != null) host.finish();
+                }));
                 break;
             case "ui.options":
                 addBody(c, root, text("body"));

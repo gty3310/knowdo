@@ -72,6 +72,8 @@ final class SettingsCatalog {
             // 心法卡片上显不显示花了多少；用量每台设备各记自己那一格，相加显示
             {"xinfa_prefs", "show_usage", BOOL},
             {"xinfa_usage", "d_*", TEXT},
+            // 「打给我」当天打了几次：每台设备记自己那一格，相加才是账号的次数
+            {"xinfa_call", "d_*", TEXT},
     };
 
     /** 上面那些存储里，只留本机的键：{存储名/键（* 结尾＝前缀）, 原因}。 */
