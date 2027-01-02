@@ -58,6 +58,28 @@ public class TaskStore {
         load();
     }
 
+    /** 写盘串行化：多个线程各持一个实例写同一个文件。 */
+    private static final Object FILE_LOCK = new Object();
+    /** 本进程每落一次盘 +1（文件修改时间在同一毫秒内可能不变，单靠它认不出改动）。 */
+    private static volatile long generation = 0;
+    private static TaskStore peeked;
+    private static String peekedStamp = "";
+
+    /**
+     * 只读快照：给每秒（计时中每 250 毫秒）跑一次的展示与巡检用。文件没变就复用
+     * 上一次解析好的那份，不再把全部任务从磁盘读一遍。拿到的对象是共享的——
+     * 要改任务、要 save() 的地方一律照旧 new TaskStore(ctx)。
+     */
+    public static synchronized TaskStore peek(Context ctx) {
+        File f = new File(ctx.getApplicationContext().getFilesDir(), FILE);
+        String stamp = generation + "|" + f.lastModified() + "|" + f.length();
+        if (peeked == null || !stamp.equals(peekedStamp)) {
+            peeked = new TaskStore(ctx);
+            peekedStamp = stamp;
+        }
+        return peeked;
+    }
+
     private File file() { return new File(ctx.getFilesDir(), FILE); }
 
     public void load() {
@@ -91,10 +113,17 @@ public class TaskStore {
 
     public void save() {
         try {
-            JSONObject root = toRootJson();
-            FileOutputStream out = new FileOutputStream(file());
-            out.write(root.toString(2).getBytes(StandardCharsets.UTF_8));
-            out.close();
+            byte[] bytes = toRootJson().toString().getBytes(StandardCharsets.UTF_8);
+            synchronized (FILE_LOCK) {
+                // 先写临时文件再改名：直接覆盖写时，别的线程会读到半个文件
+                // （load() 会当成坏文件挪走），进程中途被杀也会留下半个文件
+                File tmp = new File(file().getPath() + ".tmp");
+                try (FileOutputStream out = new FileOutputStream(tmp)) {
+                    out.write(bytes);
+                }
+                if (!tmp.renameTo(file())) return;
+                generation++;
+            }
             notifyChanged();
         } catch (Exception ignored) { }
     }

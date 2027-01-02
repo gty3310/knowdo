@@ -29,6 +29,8 @@ public class KnowDoApp extends Application {
         // 面包屑起点；测试者模式关着时记录侧全程空操作
         CrashReporter.install(this);
         CrashReporter.crumb("app_start");
+        // 上次进程是卡死、原生崩溃还是被系统杀掉的：从系统记录里补记
+        ExitReasons.collectAsync(getApplicationContext());
         // 设置一改就记时间，跨手机按时间新的胜（见 SettingsSync）
         SettingsSync.watch(this);
         // 新任务自动挑工作环境（任务清单一变就看一眼）
