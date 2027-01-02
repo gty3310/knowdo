@@ -60,7 +60,7 @@ public final class PauseCard {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(248, 24, 36, 31));
+        bg.setColor(Color.argb(248, 21, 23, 22));
         bg.setCornerRadius(18 * d);
         bg.setStroke((int) d, Color.argb(40, 255, 255, 255));
         card.setBackground(bg);
@@ -101,7 +101,7 @@ public final class PauseCard {
             TextView cap = new TextView(c);
             cap.setText(names[i]);
             cap.setTextSize(10.5f);
-            cap.setTextColor(Color.rgb(159, 176, 167));
+            cap.setTextColor(Color.rgb(158, 155, 145));
             cap.setGravity(Gravity.CENTER);
             tile.addView(cap);
             tiles[i] = tile;
@@ -112,7 +112,7 @@ public final class PauseCard {
         final EditText customPurpose = new EditText(c);
         customPurpose.setHint(Strings.pausePurposeHint());
         customPurpose.setTextColor(Color.WHITE);
-        customPurpose.setHintTextColor(Color.rgb(139, 150, 143));
+        customPurpose.setHintTextColor(Color.rgb(158, 155, 145));
         customPurpose.setTextSize(14);
         customPurpose.setVisibility(View.GONE);
         LinearLayout.LayoutParams cplp = new LinearLayout.LayoutParams(
@@ -124,7 +124,7 @@ public final class PauseCard {
         // —— 时长 ——
         TextView durLabel = new TextView(c);
         durLabel.setText(Strings.pauseDurationLabel());
-        durLabel.setTextColor(Color.rgb(139, 150, 143));
+        durLabel.setTextColor(Color.rgb(158, 155, 145));
         durLabel.setTextSize(12);
         LinearLayout.LayoutParams dllp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -211,7 +211,7 @@ public final class PauseCard {
         sTx.addView(sT1);
         TextView sT2 = new TextView(c);
         sT2.setText(Strings.pauseSilentSub());
-        sT2.setTextColor(Color.rgb(139, 150, 143));
+        sT2.setTextColor(Color.rgb(158, 155, 145));
         sT2.setTextSize(11);
         sTx.addView(sT2);
         silentRow.addView(sTx);
@@ -222,7 +222,7 @@ public final class PauseCard {
         // —— 预览＋确认 ——
         final TextView preview = new TextView(c);
         preview.setTextSize(12.5f);
-        preview.setTextColor(Color.rgb(159, 176, 167));
+        preview.setTextColor(Color.rgb(158, 155, 145));
         GradientDrawable pbg = new GradientDrawable();
         pbg.setColor(Color.argb(14, 255, 255, 255));
         pbg.setCornerRadius(9 * d);
@@ -239,10 +239,10 @@ public final class PauseCard {
         go.setTextSize(15);
         go.setAllCaps(false);
         GradientDrawable gbg = new GradientDrawable();
-        gbg.setColor(Color.rgb(217, 75, 58));
+        gbg.setColor(Color.rgb(234, 230, 220));
         gbg.setCornerRadius(11 * d);
         go.setBackground(gbg);
-        go.setTextColor(Color.WHITE);
+        go.setTextColor(Color.rgb(29, 29, 27));
         LinearLayout.LayoutParams golp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, (int) (48 * d));
         golp.topMargin = (int) (12 * d);
@@ -251,7 +251,7 @@ public final class PauseCard {
 
         TextView cancel = new TextView(c);
         cancel.setText(Strings.btnCancel());
-        cancel.setTextColor(Color.rgb(139, 150, 143));
+        cancel.setTextColor(Color.rgb(158, 155, 145));
         cancel.setTextSize(13);
         cancel.setGravity(Gravity.CENTER);
         cancel.setPadding(0, (int) (10 * d), 0, 0);
@@ -361,25 +361,25 @@ public final class PauseCard {
 
     private static void styleTile(LinearLayout tile, boolean on, float d) {
         GradientDrawable g = new GradientDrawable();
-        g.setColor(on ? Color.argb(41, 217, 75, 58) : Color.argb(12, 255, 255, 255));
+        g.setColor(on ? Color.argb(41, 234, 230, 220) : Color.argb(12, 255, 255, 255));
         g.setCornerRadius(13 * d);
-        g.setStroke((int) d, on ? Color.rgb(217, 75, 58) : Color.argb(30, 255, 255, 255));
+        g.setStroke((int) (on ? 2 * d : d), on ? Color.rgb(234, 230, 220) : Color.argb(30, 255, 255, 255));
         tile.setBackground(g);
     }
 
     private static void styleChip(TextView chip, boolean on, float d) {
         GradientDrawable g = new GradientDrawable();
-        g.setColor(on ? Color.argb(46, 217, 75, 58) : Color.argb(10, 255, 255, 255));
+        g.setColor(on ? Color.argb(46, 234, 230, 220) : Color.argb(10, 255, 255, 255));
         g.setCornerRadius(999);
-        g.setStroke((int) d, on ? Color.rgb(217, 75, 58) : Color.argb(46, 255, 255, 255));
+        g.setStroke((int) (on ? 2 * d : d), on ? Color.rgb(234, 230, 220) : Color.argb(46, 255, 255, 255));
         chip.setBackground(g);
-        chip.setTextColor(on ? Color.rgb(247, 164, 148) : Color.rgb(223, 232, 226));
+        chip.setTextColor(on ? Color.rgb(234, 230, 220) : Color.rgb(234, 230, 220));
     }
 
     private static EditText durInput(Context c, String hint) {
         EditText e = new EditText(c);
         e.setHint(hint);
-        e.setHintTextColor(Color.rgb(139, 150, 143));
+        e.setHintTextColor(Color.rgb(158, 155, 145));
         e.setTextColor(Color.WHITE);
         e.setTextSize(17);
         e.setGravity(Gravity.CENTER);

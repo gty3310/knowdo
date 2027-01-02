@@ -42,7 +42,7 @@ final class XinfaPauseOverlay {
         LinearLayout root = new LinearLayout(c);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
-        root.setBackgroundColor(Color.rgb(247, 243, 236));
+        root.setBackgroundColor(Color.rgb(240, 236, 226));
         TextView t = new TextView(c);
         t.setText(text);
         t.setTextSize(24);

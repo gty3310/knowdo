@@ -52,11 +52,11 @@ public class AppListActivity extends Activity {
         if (t != null) taskTitle = t;
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(247, 243, 236));
+        root.setBackgroundColor(Color.rgb(240, 236, 226));
         int pad = dp(24);
         root.setPadding(pad, dp(40), pad, pad);
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.rgb(247, 243, 236));
+        scroll.setBackgroundColor(Color.rgb(240, 236, 226));
         scroll.setFillViewport(true);
         scroll.addView(root);
         setContentView(scroll);
@@ -76,7 +76,7 @@ public class AppListActivity extends Activity {
         TextView title = new TextView(this);
         title.setText(en ? "App list" : "软件名单");
         title.setTextSize(26);
-        title.setTextColor(Color.rgb(31, 47, 42));
+        title.setTextColor(Color.rgb(29, 29, 27));
         root.addView(title);
 
         TextView sub = new TextView(this);
@@ -174,7 +174,7 @@ public class AppListActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(name);
         t.setTextSize(19);
-        t.setTextColor(Color.rgb(31, 47, 42));
+        t.setTextColor(Color.rgb(29, 29, 27));
         t.setPadding(0, dp(18), 0, dp(6));
         root.addView(t);
     }
@@ -199,7 +199,7 @@ public class AppListActivity extends Activity {
         TextView name = new TextView(this);
         name.setText(AppLister.labelOf(this, pkg));
         name.setTextSize(18);
-        name.setTextColor(Color.rgb(31, 47, 42));
+        name.setTextColor(Color.rgb(29, 29, 27));
         col.addView(name);
         if (why != null && !why.isEmpty()) {
             TextView w = new TextView(this);
@@ -215,7 +215,7 @@ public class AppListActivity extends Activity {
         b.setTextSize(14);
         b.setAllCaps(false);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.rgb(247, 243, 236));
+        g.setColor(Color.rgb(240, 236, 226));
         g.setStroke(dp(1), Color.rgb(170, 165, 150));
         g.setCornerRadius(dp(8));
         b.setBackground(g);

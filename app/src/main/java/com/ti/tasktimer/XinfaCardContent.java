@@ -41,8 +41,8 @@ import java.util.Locale;
  */
 public final class XinfaCardContent implements BigOverlay.Content {
 
-    private static final int BG = Color.rgb(247, 243, 236);
-    private static final int INK = Color.rgb(31, 47, 42);
+    private static final int BG = Color.rgb(240, 236, 226);
+    private static final int INK = Color.rgb(29, 29, 27);
     private static final int SUB = Color.rgb(117, 117, 117);
 
     final String intentId;

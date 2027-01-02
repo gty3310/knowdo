@@ -52,7 +52,7 @@ public final class ZhiPhotoStrip {
     private int dp(int v) { return (int) (v * act.getResources().getDisplayMetrics().density + 0.5f); }
     private int inkC() { return Ui.text(act); }
     private int subC() { return Ui.sub(act); }
-    private int weakC() { return Ui.dark(act) ? Ui.sub(act) : Color.rgb(154, 167, 159); }
+    private int weakC() { return Ui.dark(act) ? Ui.sub(act) : Color.rgb(138, 134, 124); }
     private int lineC() { return Ui.line(act); }
     private int washC() { return Ui.muted(act); }
     private int redC() { return Ui.accent(act); }

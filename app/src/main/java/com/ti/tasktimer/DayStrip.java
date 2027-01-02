@@ -48,7 +48,7 @@ public final class DayStrip {
     private static String s(String zh, String en) { return Strings.en() ? en : zh; }
 
     private static int cardBg(Context c) {
-        return Ui.dark(c) ? Ui.muted(c) : Color.rgb(255, 253, 248);
+        return Ui.dark(c) ? Ui.muted(c) : Color.rgb(252, 250, 246);
     }
 
     private static GradientDrawable round(Context c, int fill, int radiusDp) {
@@ -115,7 +115,7 @@ public final class DayStrip {
                 seg.setText(s("空闲", "Free"));
                 seg.setTextColor(Ui.sub(c));
                 GradientDrawable d = round(c, Color.TRANSPARENT, 6);
-                d.setStroke(dp(c, 1), Ui.dark(c) ? Color.rgb(96, 108, 100) : Color.rgb(201, 194, 176),
+                d.setStroke(dp(c, 1), Ui.dark(c) ? Color.rgb(107, 104, 95) : Color.rgb(201, 194, 176),
                         dp(c, 4), dp(c, 3));
                 seg.setBackground(d);
             }
@@ -148,7 +148,7 @@ public final class DayStrip {
                 if (be - bs >= 8) blk.setText(t.title);
                 blk.setTextColor(Ui.text(c));
                 blk.setBackground(round(c, Ui.dark(c)
-                        ? Color.rgb(96, 110, 100) : Color.rgb(198, 208, 196), 6));
+                        ? Color.rgb(107, 104, 95) : Color.rgb(198, 208, 196), 6));
                 if (t.isDoneToday()) blk.setAlpha(0.45f);
                 blk.setClickable(false);
                 blk.setFocusable(false);

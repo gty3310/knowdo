@@ -167,8 +167,8 @@ public class WeeklyGateActivity extends Activity {
     private void paintSubmit() {
         if (submit == null) return;
         boolean ready = allFilled();
-        submit.setBackground(round(ready ? Ui.accent(this) : Color.rgb(221, 214, 198), dp(15)));
-        submit.setTextColor(ready ? Color.WHITE : Color.rgb(152, 145, 126));
+        submit.setBackground(round(ready ? Ui.accent(this) : Color.rgb(228, 223, 211), dp(15)));
+        submit.setTextColor(ready ? Ui.onAccent(this) : Color.rgb(138, 134, 124));
     }
 
     private TextView sectionTitle(String text) {

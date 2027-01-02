@@ -604,7 +604,7 @@ blab.setText(ws.sleep ? Strings.calSleepTag()
 blab.setTextSize(9);
 blab.setMaxLines(1);
 blab.setEllipsize(android.text.TextUtils.TruncateAt.END);
-blab.setTextColor(Ui.dark(ctx) ? Color.rgb(178, 184, 178) : Color.rgb(105, 112, 105));
+blab.setTextColor(Ui.dark(ctx) ? Color.rgb(185, 181, 170) : Color.rgb(107, 104, 95));
 FrameLayout.LayoutParams btlp = new FrameLayout.LayoutParams(bandW - dp(6), dp(12));
 btlp.leftMargin = bandX + dp(4);
 btlp.topMargin = (bs - axisStart) * scale + dp(1);
@@ -621,14 +621,14 @@ for (Block b: actual) addBlock(b, actX, actW, axisStart, scale, false);
 if (nowMin >= axisStart && nowMin <= axisEnd) {
 int y = (nowMin - axisStart) * scale;
 View nl = new View(ctx);
-nl.setBackgroundColor(Color.rgb(217, 75, 58));
+nl.setBackgroundColor(Ui.accent(ctx));
 FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(totalW, dp(2));
 nlp.topMargin = y;
 canvas.addView(nl, nlp);
 TextView nt = new TextView(ctx);
 nt.setText(Strings.calNowTag() + " " + hhmm(nowMin));
 nt.setTextSize(9);
-nt.setTextColor(Color.rgb(217, 75, 58));
+nt.setTextColor(Ui.accent(ctx));
 nt.setTypeface(nt.getTypeface(), Typeface.BOLD);
 FrameLayout.LayoutParams ntlp = new FrameLayout.LayoutParams(gutter, dp(12));
 ntlp.topMargin = Math.max(0, y - dp(12));
@@ -722,7 +722,7 @@ TextView timeV = new TextView(ctx);
 timeV.setText(w >= dp(64)? hhmm(b.startMin) + "–" + hhmm(b.endMin): hhmm(b.startMin));
 timeV.setTextSize(9);
 timeV.setMaxLines(1);
-timeV.setTextColor(dk ? Color.rgb(178, 184, 178) : Color.rgb(105, 112, 105));
+timeV.setTextColor(dk ? Color.rgb(185, 181, 170) : Color.rgb(107, 104, 95));
 if (hPx >= dp(48)) {
 // 常规与中块：名（高块 ≤2 行、余者 1 行）／标记／时间小字，三段竖排
 if (tag != null) col.addView(tag);
@@ -1000,8 +1000,8 @@ dropPreview.setTextSize(10);
 dropPreview.setPadding(dp(4), dp(2), dp(2), dp(2));
 GradientDrawable bg = new GradientDrawable();
 bg.setCornerRadius(dp(4));
-bg.setColor(Color.argb(90, 217, 75, 58));
-bg.setStroke(dp(2), Color.rgb(217, 75, 58));
+bg.setColor(Color.argb(60, 138, 134, 124));
+bg.setStroke(dp(2), Ui.accent(ctx));
 dropPreview.setBackground(bg);
 dropPreview.setTextColor(Ui.text(ctx));
 canvas.addView(dropPreview);
@@ -1270,7 +1270,7 @@ final Runnable[] refresh = new Runnable[1];
 refresh[0] = () -> {
 for (int i = 0; i < 3; i++) {
 modeBtns[i].setBackgroundColor(modeVals[i].equals(mode[0])
-? Color.rgb(46, 125, 50) : Color.rgb(189, 189, 189));
+? Color.rgb(74, 97, 87) : Color.rgb(189, 189, 189));
 modeBtns[i].setTextColor(Color.WHITE);
 }
 summary.setText("拦截 " + blocked.size() + " 个 · 允许 " + allowed.size() + " 个 · 主软件："
@@ -1606,8 +1606,8 @@ boolean dk3 = Ui.dark(ctx);
 if (b.done) {
 bg.setColor(dk3 ? Color.rgb(43, 48, 52) : Color.rgb(224, 224, 224));
 } else if (b.running) {
-bg.setColor(dk3 ? Color.rgb(46, 84, 52) : Color.rgb(129, 199, 132));
-bg.setStroke(dp(2), dk3 ? Color.rgb(129, 199, 132) : Color.rgb(27, 94, 32));
+bg.setColor(dk3 ? Color.rgb(46, 84, 52) : Color.rgb(147, 171, 159));
+bg.setStroke(dp(2), dk3 ? Color.rgb(147, 171, 159) : Color.rgb(27, 94, 32));
 } else {
 bg.setColor(dk3 ? Color.rgb(30, 56, 37) : Color.rgb(165, 214, 167));
 }
@@ -1615,7 +1615,7 @@ col.setBackground(bg);
 // 信息层级（v1.26.1，用户定案）：任务名第一（尽量完整、最多 2 行）＞ 优先级
 // tag 第二 ＞ 起止时间只作 9sp 灰小字放最后一行。矮块按同一优先序逐项让位：
 // 先保名字至少 1 行，再保 tag，最后才轮到时间——绝不出现只有时间没有名字的块。
-// 标题取数据层原文，不再拼时间前缀。深色块上标题用米白、浅底用墨青黑 #1F2F2A。
+// 标题取数据层原文，不再拼时间前缀。深色块上标题用米白、浅底用墨色。
 TextView title = new TextView(ctx);
 title.setText(b.title + (b.running? " ▶": ""));
 title.setTextSize(11);
@@ -1623,7 +1623,7 @@ title.setTypeface(title.getTypeface(), Typeface.BOLD);
 title.setMaxLines(hPx >= dp(64)? 2: 1);
 title.setEllipsize(android.text.TextUtils.TruncateAt.END);
 title.setTextColor(b.done ? Ui.sub(ctx)
-: (dk3 ? Color.rgb(247, 243, 236) : Color.rgb(31, 47, 42)));
+: (dk3 ? Color.rgb(240, 236, 226) : Color.rgb(29, 29, 27)));
 col.addView(title);
 // 优先级标记（v1.26.2 无字版）：颜色与形态本身即轻重——必做朱砂红实心、
 // 重要描边空心、次要浅灰实心小块、休息虚线空心。计划栏与实际栏共用本渲染。
@@ -1634,7 +1634,7 @@ TextView timeV = new TextView(ctx);
 timeV.setText(w >= dp(64)? hhmm(b.startMin) + "–" + hhmm(b.endMin): hhmm(b.startMin));
 timeV.setTextSize(9);
 timeV.setMaxLines(1);
-timeV.setTextColor(dk3 ? Color.rgb(178, 184, 178) : Color.rgb(105, 112, 105));
+timeV.setTextColor(dk3 ? Color.rgb(185, 181, 170) : Color.rgb(107, 104, 95));
 if (hPx >= dp(48)) {
 // 常规与中块：名（高块 ≤2 行、余者 1 行）／tag／时间小字，三段竖排
 if (tag != null) col.addView(tag);
@@ -1669,7 +1669,7 @@ canvas.addView(col, lp);
 /**
  * 优先级标记（v1.26.2 起无字版）：颜色与形态本身就是语言，不写字。
  * 占位与位置沿用 v1.26.0 的 tag 段（任务名下方、topMargin 2dp），统一
- * 18×8dp 小块（圆角 3dp）：必做＝朱砂红 #D94B3A 实心；重要＝墨青黑 1dp
+ * 18×8dp 小块（圆角 3dp）：必做＝墨色实心；重要＝墨色 1dp
  * 描边空心（深底换米白系）；次要＝浅灰实心、略小（10×8dp）；休息＝
  * 浅灰 1dp 虚线描边空心（线 3dp／空 2dp）。文字版只留在任务列表行
  * 与编辑页的档位 chips，不动。
@@ -1677,14 +1677,14 @@ canvas.addView(col, lp);
 private View priorityTag(String priority, boolean darkBlock) {
 View tag = new View(ctx);
 int rank = TaskItem.priorityRank(priority);
-int grey = darkBlock ? Color.rgb(178, 184, 178) : Color.rgb(148, 154, 148);
+int grey = darkBlock ? Color.rgb(185, 181, 170) : Color.rgb(148, 154, 148);
 GradientDrawable g = new GradientDrawable();
 g.setCornerRadius(dp(3));
 int wDp = 18;
 if (rank == 0) {
-g.setColor(Color.rgb(217, 75, 58)); // 朱砂红实心（品牌点缀色 #D94B3A）
+g.setColor(darkBlock ? Color.rgb(240, 236, 226) : Color.rgb(29, 29, 27)); // 必做＝墨色实心
 } else if (rank == 1) {
-int ink = darkBlock ? Color.rgb(247, 243, 236) : Color.rgb(31, 47, 42); // 墨青黑／深底换米白
+int ink = darkBlock ? Color.rgb(240, 236, 226) : Color.rgb(29, 29, 27); // 墨青黑／深底换米白
 g.setColor(Color.TRANSPARENT);
 g.setStroke(dp(1), ink);
 } else if (rank == 3) {

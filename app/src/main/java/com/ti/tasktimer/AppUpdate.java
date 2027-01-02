@@ -824,7 +824,7 @@ public final class AppUpdate {
     /** 点过「先不装」后，隔多久可再弹（24 小时，v2.18.0 用户亲定）。 */
     private static final long PROMPT_GAP_MS = 24L * 60 * 60 * 1000;
     /** 待安装标记的朱砂红（UI 三基色唯一点缀，本弹框只用在这一处）。 */
-    private static final int ACCENT = 0xFFD94B3A;
+    private static final int ACCENT = 0xFF1D1D1B;
 
     /**
      * 有已下载好的新版时弹安装提示框（安装／先不装）。MainActivity.onResume

@@ -1011,7 +1011,7 @@ public final class WikiLinks {
             Matcher m = TOKEN.matcher(raw);
             int pos = 0;
             int accent = Ui.accent(act);
-            int weak = Ui.dark(act) ? Ui.sub(act) : Color.rgb(154, 167, 159);
+            int weak = Ui.dark(act) ? Ui.sub(act) : Color.rgb(138, 134, 124);
             while (m.find()) {
                 ssb.append(raw, pos, m.start());
                 String type = m.group(1), id = m.group(2);

@@ -101,7 +101,7 @@ public final class GuardTestWindow {
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(c);
         title.setText("守卫测试");
-        title.setTextColor(Color.rgb(247, 243, 236));
+        title.setTextColor(Color.rgb(240, 236, 226));
         title.setTextSize(13);
         title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
         title.setLayoutParams(new LinearLayout.LayoutParams(

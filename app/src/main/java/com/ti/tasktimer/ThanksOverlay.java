@@ -20,10 +20,10 @@ import android.widget.TextView;
  * 排队未出窗时不消费）。本页不设记录入口，与原页一致。
  */
 public final class ThanksOverlay implements BigOverlay.Content {
-    private static final int BG = Color.parseColor("#1F2F2A");
-    private static final int INK = Color.parseColor("#F7F3EC");
-    private static final int INK2 = Color.parseColor("#A49C8B");
-    private static final int INK3 = Color.parseColor("#7E7769");
+    private static final int BG = Color.parseColor("#1D1D1B");
+    private static final int INK = Color.parseColor("#F0ECE2");
+    private static final int INK2 = Color.parseColor("#9E9B91");
+    private static final int INK3 = Color.parseColor("#8A867C");
 
     private Context ctx;
 
@@ -146,7 +146,7 @@ public final class ThanksOverlay implements BigOverlay.Content {
         g.setCornerRadius(dp(16));
         if (primary) {
             g.setColor(Color.TRANSPARENT);
-            g.setStroke(dp(1), Color.parseColor("#51635A"));
+            g.setStroke(dp(1), Color.parseColor("#6B685F"));
             b.setTextColor(INK);
         } else {
             g.setColor(Color.TRANSPARENT);

@@ -47,8 +47,8 @@ public class PauseLockActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(24), dp(28), dp(24), dp(24));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(24, 36, 31));
-        card.setBackgroundColor(Color.rgb(24, 36, 31));
+        bg.setColor(Color.rgb(21, 23, 22));
+        card.setBackgroundColor(Color.rgb(21, 23, 22));
 
         TextView tag = new TextView(this);
         tag.setText("知行 · 当前第一要务");
@@ -65,13 +65,13 @@ public class PauseLockActivity extends Activity {
 
         TextView banner = new TextView(this);
         banner.setText(Strings.pauseLockBanner());
-        banner.setTextColor(Color.rgb(247, 164, 148));
+        banner.setTextColor(Color.rgb(234, 230, 220));
         banner.setTextSize(15);
         banner.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable sb = new GradientDrawable();
-        sb.setColor(Color.argb(50, 217, 75, 58));
+        sb.setColor(Color.argb(50, 138, 134, 124));
         sb.setCornerRadius(dp(12));
-        sb.setStroke(dp(1), Color.argb(140, 217, 75, 58));
+        sb.setStroke(dp(1), Color.argb(140, 138, 134, 124));
         banner.setBackground(sb);
         card.addView(banner);
 
@@ -85,16 +85,16 @@ public class PauseLockActivity extends Activity {
 
         TextView body = new TextView(this);
         body.setText(Strings.pauseLockBody());
-        body.setTextColor(Color.rgb(190, 200, 195));
+        body.setTextColor(Color.rgb(185, 181, 170));
         body.setTextSize(15);
         body.setPadding(0, 0, 0, dp(16));
         card.addView(body);
 
-        card.addView(bigBtn(Strings.pauseLockContinue(), Color.rgb(46, 122, 72), v -> {
+        card.addView(bigBtn(Strings.pauseLockContinue(), Color.rgb(74, 97, 87), v -> {
             PauseLock.chooseContinue(this);
             finish();
         }));
-        card.addView(bigBtn(Strings.pauseLockBreak(), Color.rgb(55, 66, 60), v -> {
+        card.addView(bigBtn(Strings.pauseLockBreak(), Color.rgb(43, 47, 45), v -> {
             // 暂停卡是 overlay，无上层显示权限时可能加不上；改走 AlertDialog 版 PauseFlow
             PauseFlow.ask(this, TimerState.pausedTitle(this), ch -> {
                 TimerState.setPauseMeta(this, ch.reason, ch.emoji, ch.silent);
@@ -104,18 +104,18 @@ public class PauseLockActivity extends Activity {
                 finish();
             });
         }));
-        card.addView(bigBtn(Strings.pauseLockDone(), Color.rgb(55, 66, 60), v -> {
+        card.addView(bigBtn(Strings.pauseLockDone(), Color.rgb(43, 47, 45), v -> {
             PauseLock.chooseMarkDone(this);
             finish();
         }));
-        card.addView(bigBtn(Strings.pauseLockSwitch(), Color.rgb(55, 66, 60), v -> {
+        card.addView(bigBtn(Strings.pauseLockSwitch(), Color.rgb(43, 47, 45), v -> {
             PauseLock.chooseSwitchTask(this);
             finish();
         }));
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
-        sv.setBackgroundColor(Color.rgb(24, 36, 31));
+        sv.setBackgroundColor(Color.rgb(21, 23, 22));
         sv.addView(card);
         setContentView(sv);
     }

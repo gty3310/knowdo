@@ -42,7 +42,7 @@ import java.util.Set;
  */
 public class ChatPanel {
     private static final int COMPACT_VISIBLE = 6;
-    private static final int DANGER = Color.parseColor("#B3261E");
+    private static final int DANGER = Color.parseColor("#1D1D1B");
 
     private final Context act;
     private final boolean compact;
@@ -1859,7 +1859,8 @@ public class ChatPanel {
                     TextView name = new TextView(act);
                     name.setText(title);
                     name.setTextSize(15);
-                    name.setTextColor(id.equals(picked) ? Ui.accent(act) : Ui.text(act));
+                    name.setTextColor(Ui.text(act));
+                    if (id.equals(picked)) name.setTypeface(name.getTypeface(), android.graphics.Typeface.BOLD);
                     name.setLayoutParams(new LinearLayout.LayoutParams(0,
                             LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
                     row.addView(name);

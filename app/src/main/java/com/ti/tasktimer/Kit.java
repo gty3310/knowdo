@@ -30,12 +30,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * 素笺版式的现成零件（用户 2027-01-02 从三款里挑的）：米色底上放白色圆角卡片；字只有三种大小，
- * 按钮只有两种，列表只有一种行，朱砂红只做记号。规矩见 docs/UI-RULES.md。
- * 改到哪一页，就用这里的零件，不另写样式。
+ * 全软件的现成零件（样子见 docs/UI-RULES.md）：宣纸底上放不画边框的浅色卡片；标题用衬线字；
+ * 要紧的那一处用墨色填满，其余浅底。改到哪一页，就用这里的零件，不另写样式。
  */
 final class Kit {
-    static final int TITLE = 26, BODY = 17, NOTE = 14;
+    static final int TITLE = 28, BODY = 16, NOTE = 13;
+    static final int RADIUS = 20;
     /** {@link #row} 右边传这三个就画成箭头：进去、点开、收起。 */
     static final String GO = "go", DOWN = "down", UP = "up";
     /** 页面左右边距；卡片外的标题和说明再缩 {@link #INSET}，和卡片里的字对齐。 */
@@ -45,10 +45,10 @@ final class Kit {
 
     static int bg(Context c)      { return Ui.bg(c); }
     static int ink(Context c)     { return Ui.text(c); }
-    static int sub(Context c)     { return Ui.dark(c) ? Color.rgb(160, 171, 164) : Color.rgb(95, 107, 101); }
-    static int line(Context c)    { return Ui.dark(c) ? Color.rgb(58, 74, 66)    : Color.rgb(227, 220, 207); }
-    static int outline(Context c) { return Ui.dark(c) ? Color.rgb(86, 104, 95)   : Color.rgb(207, 198, 181); }
-    static int field(Context c)   { return Ui.dark(c) ? Color.rgb(38, 56, 49)    : Color.rgb(255, 253, 248); }
+    static int sub(Context c)     { return Ui.sub(c); }
+    static int line(Context c)    { return Ui.line(c); }
+    static int outline(Context c) { return Ui.dark(c) ? Color.rgb(112, 113, 104) : Color.rgb(138, 134, 124); }
+    static int field(Context c)   { return Ui.surface(c); }
     static int mark(Context c)    { return Ui.accent(c); }
 
     static int dp(Context c, int v) {
@@ -66,7 +66,7 @@ final class Kit {
 
     static TextView title(Context c, CharSequence s) {
         TextView t = text(c, s, TITLE, ink(c));
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(Typeface.SERIF, Typeface.BOLD);
         t.setPadding(dp(c, INSET), 0, dp(c, INSET), 0);
         return t;
     }
@@ -87,11 +87,11 @@ final class Kit {
         return t;
     }
 
-    /** 白色圆角卡片：一组行放在一张里，行间不画线。卡片不套卡片。 */
+    /** 浅色圆角卡片，不画边框：一组行放在一张里，行间不画线。卡片不套卡片。 */
     static LinearLayout card(Context c) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(round(c, field(c), 0, 20));
+        box.setBackground(round(c, field(c), 0, RADIUS));
         box.setPadding(dp(c, 16), dp(c, 4), dp(c, 16), dp(c, 4));
         return box;
     }
@@ -172,20 +172,19 @@ final class Kit {
 
     /** 主按钮：墨底米字。一屏最多一个。 */
     static Button primary(Context c, String s, View.OnClickListener l) {
-        return button(c, s, l, pill(c, ink(c), 0), bg(c), true);
+        return button(c, s, l, pill(c, ink(c), 0), Ui.onAccent(c), true);
     }
 
-    /** 次按钮：白底，无描边。 */
+    /** 次按钮：浅底，无描边。 */
     static Button secondary(Context c, String s, View.OnClickListener l) {
-        return button(c, s, l, pill(c, field(c), 0), ink(c), false);
+        return button(c, s, l, pill(c, Ui.muted(c), 0), ink(c), false);
     }
 
-    /** 一排次按钮里选中了哪个：墨色描边加中粗字，不用朱砂红做底。 */
+    /** 一排次按钮里选中了哪个：墨色填满。 */
     static void chosen(Button b, boolean on) {
         Context c = b.getContext();
-        GradientDrawable d = round(c, field(c), 0, 16);
-        if (on) d.setStroke(dp(c, 2), ink(c));
-        b.setBackground(ripple(c, d, null));
+        b.setBackground(ripple(c, pill(c, on ? ink(c) : Ui.muted(c), 0), null));
+        b.setTextColor(on ? Ui.onAccent(c) : ink(c));
         b.setTypeface(on ? medium() : Typeface.DEFAULT);
     }
 
@@ -206,7 +205,7 @@ final class Kit {
     }
 
     private static GradientDrawable pill(Context c, int fill, int stroke) {
-        return round(c, fill, stroke, 16);
+        return round(c, fill, stroke, 26);
     }
 
     private static GradientDrawable round(Context c, int fill, int stroke, int radius) {
@@ -218,10 +217,10 @@ final class Kit {
     }
 
     private static RippleDrawable ripple(Context c, GradientDrawable content, ColorDrawable mask) {
-        return new RippleDrawable(ColorStateList.valueOf(Ui.dark(c) ? 0x33FFFFFF : 0x1F1F2F2A), content, mask);
+        return new RippleDrawable(ColorStateList.valueOf(Ui.dark(c) ? 0x33FFFFFF : 0x1F1D1D1B), content, mask);
     }
 
-    /** 输入框：白底圆角。放在米色底上用，不放进卡片里。 */
+    /** 输入框：浅色圆角。放在宣纸底上用，不放进卡片里。 */
     static void field(EditText e) {
         Context c = e.getContext();
         e.setTextSize(BODY);
@@ -250,7 +249,7 @@ final class Kit {
         return b;
     }
 
-    /** 朱砂红小圆点：记号（你在这一页、正锁着）。 */
+    /** 小墨点：记号（你在这一页、正锁着）。 */
     static View dot(Context c) {
         View v = new View(c);
         GradientDrawable d = new GradientDrawable();

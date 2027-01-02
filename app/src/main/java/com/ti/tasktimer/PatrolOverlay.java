@@ -45,16 +45,16 @@ public final class PatrolOverlay implements BigOverlay.Content {
 
         LinearLayout root = new LinearLayout(c);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(247, 243, 236));
+        root.setBackgroundColor(Color.rgb(240, 236, 226));
         int pad = dp(c, 28);
         root.setPadding(pad, dp(c, 56), pad, pad);
         ScrollView sv = new ScrollView(c);
-        sv.setBackgroundColor(Color.rgb(247, 243, 236));
+        sv.setBackgroundColor(Color.rgb(240, 236, 226));
         sv.setFillViewport(true);
         sv.addView(root);
         LinearLayout page = new LinearLayout(c);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(Color.rgb(247, 243, 236));
+        page.setBackgroundColor(Color.rgb(240, 236, 226));
         page.addView(sv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -62,7 +62,7 @@ public final class PatrolOverlay implements BigOverlay.Content {
         body.setText(message.isEmpty() ? XinfaTexts.get(c, XinfaTexts.DI_FALLBACK) : message);
         body.setTextSize(26);
         body.setLineSpacing(0, 1.3f);
-        body.setTextColor(Color.rgb(31, 47, 42));
+        body.setTextColor(Color.rgb(29, 29, 27));
         root.addView(body);
 
         if (!detailLine.isEmpty()) {
@@ -91,7 +91,7 @@ public final class PatrolOverlay implements BigOverlay.Content {
         got.setText(XinfaTexts.get(c, XinfaTexts.DI_GOT));
         got.setTextSize(18);
         got.setTextColor(Color.WHITE);
-        got.setBackgroundColor(Color.rgb(217, 75, 58));
+        got.setBackgroundColor(Color.rgb(29, 29, 27));
         got.setAllCaps(false);
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 56));

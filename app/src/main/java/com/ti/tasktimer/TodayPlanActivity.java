@@ -217,7 +217,7 @@ public class TodayPlanActivity extends Activity {
     private String s(String zh, String en) { return en() ? en : zh; }
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
-    private int cardBg() { return Ui.dark(this) ? Ui.muted(this) : Color.rgb(255, 253, 248); }
+    private int cardBg() { return Ui.dark(this) ? Ui.muted(this) : Color.rgb(252, 250, 246); }
 
     private GradientDrawable round(int fill, int radiusDp) {
         GradientDrawable g = new GradientDrawable();
@@ -521,7 +521,7 @@ public class TodayPlanActivity extends Activity {
         v.setText(text);
         v.setTextSize(13);
         v.setGravity(Gravity.CENTER);
-        v.setTextColor(Color.WHITE);
+        v.setTextColor(Ui.onAccent(this));
         v.setPadding(0, dp(7), 0, dp(7));
         v.setBackground(round(Ui.text(this), 10));
         v.setSingleLine(true);
@@ -868,7 +868,7 @@ public class TodayPlanActivity extends Activity {
         if (w <= 0) return;
         if (draftView == null) {
             draftView = new View(this);
-            draftView.setBackground(round(Color.argb(120, 31, 47, 42), 6));
+            draftView.setBackground(round(Color.argb(120, 29, 29, 27), 6));
             strip.addView(draftView);
         }
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -1172,7 +1172,7 @@ public class TodayPlanActivity extends Activity {
         TextView save = new TextView(this);
         save.setText(s("保存数字条", "Save"));
         save.setTextSize(12);
-        save.setTextColor(Color.WHITE);
+        save.setTextColor(Ui.onAccent(this));
         save.setPadding(dp(12), dp(3), dp(12), dp(3));
         save.setBackground(round(Ui.text(this), 20));
         save.setOnClickListener(v -> saveDigitRows());
@@ -1830,7 +1830,7 @@ public class TodayPlanActivity extends Activity {
         boolean mustOn = on && s("必做", "Must").equals(text);
         if (on) {
             c.setBackground(round(mustOn ? Ui.accent(this) : Ui.text(this), 20));
-            c.setTextColor(Color.WHITE);
+            c.setTextColor(Ui.onAccent(this));
         } else {
             c.setBackground(roundStroke(Color.TRANSPARENT, Ui.line(this), 20));
             c.setTextColor(Ui.text(this));
@@ -1848,7 +1848,7 @@ public class TodayPlanActivity extends Activity {
     private void setChipSel(TextView c, boolean on) {
         if (on) {
             c.setBackground(round(Ui.text(this), 20));
-            c.setTextColor(Color.WHITE);
+            c.setTextColor(Ui.onAccent(this));
         } else {
             c.setBackground(roundStroke(Color.TRANSPARENT, Ui.line(this), 20));
             c.setTextColor(Ui.text(this));
@@ -2328,7 +2328,7 @@ public class TodayPlanActivity extends Activity {
         ok.setText(s("就这样添加", "Add them"));
         ok.setTextSize(13);
         ok.setGravity(Gravity.CENTER);
-        ok.setTextColor(Color.WHITE);
+        ok.setTextColor(Ui.onAccent(this));
         ok.setPadding(dp(14), dp(7), dp(14), dp(7));
         ok.setBackground(round(Ui.text(this), 8));
         ok.setOnClickListener(v -> {

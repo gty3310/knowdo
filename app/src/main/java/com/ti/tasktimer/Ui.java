@@ -15,9 +15,8 @@ import java.util.Locale;
 /**
  * UI 偏好与主题（v1.8.0）：语言（跟随系统/中文/English）、外观（跟随系统/亮/暗）、
  * 任务表列显隐与列宽、日历面板展开幅度——全部只存本地 SharedPreferences（ui_prefs），
- * 不进任何同步数据。配色自 v1.24.5 起按品牌三基色（用户 2026-10-25 定案）：
- * 亮＝米白 #F7F3EC 打底＋墨青黑 #1F2F2A 为主；暗＝墨青黑打底＋米白字；
- * 唯一点缀色朱砂红 #D94B3A。link 蓝／danger 红／green 绿为语义色，不在三基色之列、保留。
+ * 不进任何同步数据。配色见 docs/UI-RULES.md（用户 2027-01-02 定）：宣纸底、墨色字和
+ * 实心按钮，不用红色和橙色。
  */
 public final class Ui {
     private static final String PREF = "ui_prefs";
@@ -61,23 +60,30 @@ public final class Ui {
         return m == Configuration.UI_MODE_NIGHT_YES;
     }
 
-    // ---------------- 配色（设计稿色板） ----------------
-    public static int bg(Context c)      { return dark(c) ? Color.rgb(31, 47, 42)   : Color.rgb(247, 243, 236); }
-    public static int surface(Context c) { return dark(c) ? Color.rgb(38, 56, 49)   : Color.rgb(247, 243, 236); }
-    public static int muted(Context c)   { return dark(c) ? Color.rgb(46, 66, 57)   : Color.rgb(238, 232, 217); }
-    public static int text(Context c)    { return dark(c) ? Color.rgb(243, 239, 232) : Color.rgb(31, 47, 42); }
-    public static int sub(Context c)     { return dark(c) ? Color.rgb(141, 152, 145) : Color.rgb(124, 135, 127); }
-    public static int line(Context c)    { return dark(c) ? Color.rgb(58, 74, 66)   : Color.rgb(229, 223, 208); }
-    public static int accent(Context c)  { return dark(c) ? Color.rgb(217, 75, 58) : Color.rgb(217, 75, 58); }
-    public static int onAccent(Context c){ return dark(c) ? Color.WHITE    : Color.WHITE; }
-    /** 可点文字（原蓝色链接位）：亮版沿用原蓝，暗版提亮保证可读。 */
-    public static int link(Context c)    { return dark(c) ? Color.rgb(126, 178, 235) : Color.rgb(21, 101, 192); }
-    public static int danger(Context c)  { return dark(c) ? Color.rgb(239, 154, 154) : Color.rgb(198, 40, 40); }
-    public static int green(Context c)   { return dark(c) ? Color.rgb(129, 199, 132) : Color.rgb(46, 125, 50); }
-    /** 正在计时行的底色：朱砂红约 12% 混底色（品牌口径，预先算好）。 */
-    public static int runningBg(Context c) { return dark(c) ? Color.rgb(64, 52, 45) : Color.rgb(243, 223, 215); }
+    // ---------------- 配色（docs/UI-RULES.md） ----------------
+    /** 页面底：宣纸。 */
+    public static int bg(Context c) { return dark(c) ? Color.rgb(21, 23, 22) : Color.rgb(240, 236, 226); }
+    /** 卡片：只比纸色浅一点，不画边框。 */
+    public static int surface(Context c) { return dark(c) ? Color.rgb(29, 32, 31) : Color.rgb(252, 250, 246); }
+    /** 浅底按钮、输入框。 */
+    public static int muted(Context c) { return dark(c) ? Color.rgb(37, 41, 39) : Color.rgb(239, 235, 226); }
+    /** 墨。 */
+    public static int text(Context c) { return dark(c) ? Color.rgb(234, 230, 220) : Color.rgb(29, 29, 27); }
+    public static int sub(Context c) { return dark(c) ? Color.rgb(158, 155, 145) : Color.rgb(107, 104, 95); }
+    public static int line(Context c) { return dark(c) ? Color.rgb(43, 47, 45) : Color.rgb(227, 222, 211); }
+    /** 要紧的那一处：墨色（原朱砂红作废）。 */
+    public static int accent(Context c) { return dark(c) ? Color.rgb(234, 230, 220) : Color.rgb(29, 29, 27); }
+    /** 墨色实心底上的字。 */
+    public static int onAccent(Context c) { return dark(c) ? Color.rgb(21, 23, 22) : Color.rgb(252, 250, 246); }
+    /** 可点文字：淡墨绿。 */
+    public static int link(Context c) { return dark(c) ? Color.rgb(147, 171, 159) : Color.rgb(74, 97, 87); }
+    /** 删除、出错：靠文字说清，不用红色。 */
+    public static int danger(Context c) { return dark(c) ? Color.rgb(234, 230, 220) : Color.rgb(29, 29, 27); }
+    public static int green(Context c) { return dark(c) ? Color.rgb(147, 171, 159) : Color.rgb(74, 97, 87); }
+    /** 正在计时行的底色。 */
+    public static int runningBg(Context c) { return dark(c) ? Color.rgb(45, 49, 47) : Color.rgb(230, 225, 213); }
     /** 已完成行的底色。 */
-    public static int doneBg(Context c)  { return dark(c) ? Color.rgb(35, 51, 45) : Color.rgb(241, 236, 224); }
+    public static int doneBg(Context c) { return dark(c) ? Color.rgb(26, 29, 28) : Color.rgb(235, 231, 221); }
 
     // ---------------- 任务表：列显隐 / 列宽 ----------------
     public static boolean colVisible(Context c, String colId, boolean def) {

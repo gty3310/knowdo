@@ -66,16 +66,16 @@ final class LockPicker {
             }
         };
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(247, 243, 236));
+        root.setBackgroundColor(Color.rgb(240, 236, 226));
         int pad = dp(c, 24);
         root.setPadding(pad, dp(c, 56), pad, pad);
         root.setClickable(true);
 
-        root.addView(text(c, Strings.lockPickTitle(), 24, Color.rgb(31, 47, 42)));
+        root.addView(text(c, Strings.lockPickTitle(), 24, Color.rgb(29, 29, 27)));
         root.addView(text(c, Strings.lockPickNote(), 14, Color.rgb(117, 117, 117)));
         count.setText(Strings.lockPickTimeout((int) (TIMEOUT_MS / 1000)));
         count.setTextSize(13);
-        count.setTextColor(Color.rgb(217, 75, 58));
+        count.setTextColor(Color.rgb(29, 29, 27));
         root.addView(count);
 
         final LinearLayout list = new LinearLayout(c);
@@ -85,7 +85,7 @@ final class LockPicker {
         root.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         final List<Row> rows = new ArrayList<>();
-        final Button ok = button(c, Strings.lockPickOk(), Color.rgb(217, 75, 58));
+        final Button ok = button(c, Strings.lockPickOk(), Color.rgb(29, 29, 27));
         ok.setEnabled(false);
         ok.setOnClickListener(v -> {
             save(c, rows);
@@ -113,8 +113,8 @@ final class LockPicker {
                     CheckBox b = new CheckBox(c);
                     b.setText(r.label);
                     b.setTextSize(17);
-                    b.setTextColor(Color.rgb(31, 47, 42));
-                    b.setButtonTintList(ColorStateList.valueOf(Color.rgb(31, 47, 42)));
+                    b.setTextColor(Color.rgb(29, 29, 27));
+                    b.setButtonTintList(ColorStateList.valueOf(Color.rgb(29, 29, 27)));
                     b.setPadding(dp(c, 8), dp(c, 10), 0, dp(c, 10));
                     b.setChecked(r.ticked);
                     b.setEnabled(!r.fixed);

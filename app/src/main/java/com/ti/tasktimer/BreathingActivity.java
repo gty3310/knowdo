@@ -95,7 +95,7 @@ public class BreathingActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(247, 243, 236));
+        root.setBackgroundColor(Color.rgb(240, 236, 226));
         root.setGravity(Gravity.CENTER_HORIZONTAL);
         int pad = dp(28);
         root.setPadding(pad, dp(56), pad, pad);
@@ -112,14 +112,14 @@ public class BreathingActivity extends Activity {
 
         countText = new TextView(this);
         countText.setTextSize(72);
-        countText.setTextColor(Color.rgb(31, 47, 42));
+        countText.setTextColor(Color.rgb(29, 29, 27));
         countText.setGravity(Gravity.CENTER);
         root.addView(countText);
         spacer(root, 24);
 
         phaseText = new TextView(this);
         phaseText.setTextSize(20);
-        phaseText.setTextColor(Color.rgb(31, 47, 42));
+        phaseText.setTextColor(Color.rgb(29, 29, 27));
         phaseText.setGravity(Gravity.CENTER);
         root.addView(phaseText);
         spacer(root, 36);
@@ -128,8 +128,8 @@ public class BreathingActivity extends Activity {
         circle = new View(this);
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
-        g.setColor(Color.rgb(247, 243, 236));
-        g.setStroke(dp(3), Color.rgb(217, 75, 58));
+        g.setColor(Color.rgb(240, 236, 226));
+        g.setStroke(dp(3), Color.rgb(29, 29, 27));
         circle.setBackground(g);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(120), dp(120));
         clp.gravity = Gravity.CENTER_HORIZONTAL;

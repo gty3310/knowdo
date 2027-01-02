@@ -552,7 +552,7 @@ final class XinfaLock {
         root.setGravity(Gravity.CENTER_HORIZONTAL);
         int pad = dp(svc, 28);
         root.setPadding(pad, dp(svc, 72), pad, pad);
-        root.setBackgroundColor(Color.rgb(247, 243, 236));
+        root.setBackgroundColor(Color.rgb(240, 236, 226));
 
         TextView title = new TextView(svc);
         title.setText(KIND_COVER.equals(e.kind) ? Strings.xinfaCoverTitle(e.name, AppLister.labelOf(svc, e.pkg))
@@ -605,7 +605,7 @@ final class XinfaLock {
 
         android.widget.ScrollView sv = new android.widget.ScrollView(svc);
         sv.setFillViewport(true);
-        sv.setBackgroundColor(Color.rgb(247, 243, 236));
+        sv.setBackgroundColor(Color.rgb(240, 236, 226));
         sv.addView(root);
         attach(svc, sv, key);
         cardLeft = l;
@@ -641,7 +641,7 @@ final class XinfaLock {
     /** 盖屏层的「必要工具」开合栏。盖屏层底色固定是米白，颜色不跟主题。 */
     private static void toolsSection(Context c, LinearLayout root, final LinearLayout more) {
         View line = new View(c);
-        line.setBackgroundColor(Color.rgb(227, 220, 207));
+        line.setBackgroundColor(Color.rgb(227, 222, 211));
         LinearLayout.LayoutParams lineAt = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(c, 1)));
         lineAt.topMargin = dp(c, 22);
@@ -650,7 +650,7 @@ final class XinfaLock {
         final TextView head = new TextView(c);
         head.setText(Strings.forceToolsHeader(false, count));
         head.setTextSize(14);
-        head.setTextColor(Color.rgb(95, 107, 101));
+        head.setTextColor(Color.rgb(107, 104, 95));
         head.setPadding(0, dp(c, 14), 0, dp(c, 6));
         head.setOnClickListener(v -> {
             boolean open = more.getVisibility() != View.VISIBLE;
@@ -784,8 +784,8 @@ final class XinfaLock {
         b.setText(s);
         b.setTextSize(18);
         b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setBackgroundColor(primary ? Color.rgb(217, 75, 58) : Color.rgb(90, 90, 90));
+        b.setTextColor(primary ? Color.rgb(29, 29, 27) : Color.WHITE);
+        b.setBackgroundColor(primary ? Color.rgb(234, 230, 220) : Color.rgb(90, 90, 90));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 56));
         lp.topMargin = dp(c, 14);
         b.setLayoutParams(lp);

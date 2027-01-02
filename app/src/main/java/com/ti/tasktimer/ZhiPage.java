@@ -239,13 +239,13 @@ public final class ZhiPage {
     private static String s(String zh, String en) { return Strings.en() ? en : zh; }
     private void toast(String t) { Toast.makeText(act, t, Toast.LENGTH_SHORT).show(); }
 
-    private int cardC() { return Ui.dark(act) ? Ui.surface(act) : Color.rgb(255, 253, 247); }
+    private int cardC() { return Ui.dark(act) ? Ui.surface(act) : Color.rgb(252, 250, 246); }
     private int washC() { return Ui.muted(act); }
     private int lineC() { return Ui.line(act); }
     private int inkC() { return Ui.text(act); }
     private int subC() { return Ui.sub(act); }
     private int redC() { return Ui.accent(act); }
-    private int weakC() { return Ui.dark(act) ? Ui.sub(act) : Color.rgb(154, 167, 159); }
+    private int weakC() { return Ui.dark(act) ? Ui.sub(act) : Color.rgb(138, 134, 124); }
 
     private GradientDrawable roundBg(int fill, int stroke, int radiusDp) {
         GradientDrawable g = new GradientDrawable();
@@ -2800,7 +2800,7 @@ public final class ZhiPage {
         final String date = diaryDate;
         LinearLayout box = new LinearLayout(act);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(roundBg(Ui.dark(act) ? Ui.surface(act) : Color.rgb(251, 248, 239), lineC(), 10));
+        box.setBackground(roundBg(Ui.dark(act) ? Ui.surface(act) : Color.rgb(252, 250, 246), lineC(), 10));
         box.setPadding(dp(13), dp(11), dp(13), dp(11));
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -3459,7 +3459,7 @@ public final class ZhiPage {
         final EditState st = es;
         LinearLayout box = new LinearLayout(act);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(roundBg(Ui.dark(act) ? Ui.surface(act) : Color.rgb(251, 248, 239), lineC(), 10));
+        box.setBackground(roundBg(Ui.dark(act) ? Ui.surface(act) : Color.rgb(252, 250, 246), lineC(), 10));
         box.setPadding(dp(13), dp(11), dp(13), dp(11));
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);

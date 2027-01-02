@@ -153,14 +153,14 @@ public final class WikiSheet {
             if (stroke != 0) g.setStroke(Math.max(1, dp(act, 1)), stroke);
             return g;
         }
-        private int cardC() { return Ui.dark(act) ? Ui.surface(act) : Color.rgb(255, 253, 247); }
+        private int cardC() { return Ui.dark(act) ? Ui.surface(act) : Color.rgb(252, 250, 246); }
         private TextView tv(String text, float size, int color) {
             TextView v = new TextView(act);
             v.setText(text); v.setTextSize(size); v.setTextColor(color);
             return v;
         }
         private TextView fieldLabel(String t) {
-            TextView v = tv(t, 11.5f, Ui.dark(act) ? Ui.sub(act) : Color.rgb(154, 167, 159));
+            TextView v = tv(t, 11.5f, Ui.dark(act) ? Ui.sub(act) : Color.rgb(138, 134, 124));
             v.setLetterSpacing(0.3f);
             v.setPadding(0, dp(act, 14), 0, dp(act, 6));
             return v;
@@ -390,7 +390,7 @@ public final class WikiSheet {
                 TextView chip = tv(tag, 11.5f, on ? cardC() : Ui.sub(act));
                 chip.setPadding(dp(act, 11), dp(act, 3), dp(act, 11), dp(act, 3));
                 chip.setBackground(roundBg(on ? Ui.text(act) : Color.TRANSPARENT,
-                        on ? 0 : (Ui.dark(act) ? Ui.sub(act) : Color.rgb(154, 167, 159)), 20));
+                        on ? 0 : (Ui.dark(act) ? Ui.sub(act) : Color.rgb(138, 134, 124)), 20));
                 chip.setOnClickListener(v -> {
                     if (tags.contains(tag)) tags.remove(tag); else tags.add(tag);
                     renderTags();
@@ -523,7 +523,7 @@ public final class WikiSheet {
             for (final String otherType : sectionsFor(type)) {
                 LinearLayout box = new LinearLayout(act);
                 box.setOrientation(LinearLayout.VERTICAL);
-                box.setBackground(roundBg(Ui.dark(act) ? Ui.surface(act) : Color.rgb(251, 248, 239), Ui.line(act), 10));
+                box.setBackground(roundBg(Ui.dark(act) ? Ui.surface(act) : Color.rgb(252, 250, 246), Ui.line(act), 10));
                 box.setPadding(dp(act, 13), dp(act, 11), dp(act, 13), dp(act, 11));
                 LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);

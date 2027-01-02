@@ -247,9 +247,9 @@ public class FloatingWindow {
         miniBox.setVisibility(m == MODE_MINI ? View.VISIBLE : View.GONE);
         if (dockWrap != null) dockWrap.setVisibility(m == MODE_DOCK ? View.VISIBLE : View.GONE);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(m == MODE_EDIT ? Color.argb(240, 24, 36, 31)
-                : m == MODE_MINI ? Color.argb(148, 24, 36, 31)
-                : Color.argb(170, 24, 36, 31));
+        bg.setColor(m == MODE_EDIT ? Color.argb(240, 21, 23, 22)
+                : m == MODE_MINI ? Color.argb(148, 21, 23, 22)
+                : Color.argb(170, 21, 23, 22));
         bg.setCornerRadius((m == MODE_DOCK ? 14 : 16) * d);
         rootView.setBackground(bg);
         if (m == MODE_DOCK) rootView.setPadding((int) (4 * d), (int) (10 * d), (int) (4 * d), (int) (10 * d));
@@ -452,18 +452,18 @@ public class FloatingWindow {
                                 + fmt(Math.max(0, ra - System.currentTimeMillis()));
                     }
                     miniSub.setText(txt);
-                    miniSub.setTextColor(Color.rgb(247, 164, 148));
+                    miniSub.setTextColor(Color.rgb(234, 230, 220));
                     miniSub.setVisibility(View.VISIBLE);
                 } else {
                     miniSub.setVisibility(View.GONE);
                 }
             } else if (subRun) {
                 miniSub.setText(d.title);
-                miniSub.setTextColor(Color.rgb(190, 200, 195));
+                miniSub.setTextColor(Color.rgb(185, 181, 170));
                 miniSub.setVisibility(View.VISIBLE);
             } else if (d.state == ST_IDLE && d.task != null && d.task.hasSubtasks()) {
                 miniSub.setText(Strings.miniSubCount(d.task.subtasks.size()));
-                miniSub.setTextColor(Color.rgb(190, 200, 195));
+                miniSub.setTextColor(Color.rgb(185, 181, 170));
                 miniSub.setVisibility(View.VISIBLE);
             } else {
                 miniSub.setVisibility(View.GONE);
@@ -670,7 +670,7 @@ public class FloatingWindow {
         dockDot = new View(c);
         GradientDrawable dotBg = new GradientDrawable();
         dotBg.setShape(GradientDrawable.OVAL);
-        dotBg.setColor(Color.rgb(217, 75, 58)); // 朱砂红 #D94B3A（与数字角标同色）
+        dotBg.setColor(Color.rgb(29, 29, 27)); // 墨点（与数字角标同色）
         dotBg.setStroke(Math.max(1, dp(c, 1)), Color.WHITE);
         dockDot.setBackground(dotBg);
         FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(dp(c, 9), dp(c, 9));
@@ -733,7 +733,7 @@ public class FloatingWindow {
         chatBtn.setOrientation(LinearLayout.HORIZONTAL);
         chatBtn.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable chatBg = new GradientDrawable();
-        chatBg.setColor(Color.rgb(247, 243, 236)); // 米白 #F7F3EC（Ui.paper 同值）
+        chatBg.setColor(Color.rgb(240, 236, 226)); // 宣纸
         chatBg.setCornerRadius(dp(c, 12));
         chatBtn.setBackground(chatBg);
         chatBtn.setPadding(dp(c, 9), dp(c, 4), dp(c, 10), dp(c, 4));
@@ -742,7 +742,7 @@ public class FloatingWindow {
         chatBtn.addView(chatIcon, new LinearLayout.LayoutParams(dp(c, 14), dp(c, 14)));
         TextView chatLabel = new TextView(c);
         chatLabel.setText(Strings.chatTalkBtn());
-        chatLabel.setTextColor(Color.rgb(31, 47, 42)); // 墨青黑 #1F2F2A
+        chatLabel.setTextColor(Color.rgb(29, 29, 27)); // 墨
         chatLabel.setTextSize(11.5f);
         LinearLayout.LayoutParams chatLabelLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -765,7 +765,7 @@ public class FloatingWindow {
         chatBadge.setMinHeight(dp(c, 17));
         chatBadge.setPadding(dp(c, 4), 0, dp(c, 4), 0);
         GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setColor(Color.rgb(217, 75, 58)); // 朱砂红 #D94B3A（Ui.accent 同值）
+        badgeBg.setColor(Color.rgb(29, 29, 27)); // 墨色
         badgeBg.setCornerRadius(dp(c, 9));
         badgeBg.setStroke(Math.max(1, dp(c, 1)), Color.WHITE);
         chatBadge.setBackground(badgeBg);
@@ -778,7 +778,7 @@ public class FloatingWindow {
         miniRow.addView(chatWrap);
         // 次行小字：计时中＝任务名（主行让给当前子任务时）；暂停时＝目的＋还剩；平时隐藏
         miniSub = new TextView(c);
-        miniSub.setTextColor(Color.rgb(190, 200, 195));
+        miniSub.setTextColor(Color.rgb(185, 181, 170));
         miniSub.setTextSize(11.5f);
         miniSub.setSingleLine(true);
         miniSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -849,7 +849,7 @@ public class FloatingWindow {
         // EDIT 头部第二行（v1.12.0 追加规格）：计时中且有当前子任务时，第一行让给子任务名，
         // 母任务名退到这一行——细体、小字、弱化显示；其余状态隐藏
         headerSubView = new TextView(c);
-        headerSubView.setTextColor(Color.rgb(190, 200, 195));
+        headerSubView.setTextColor(Color.rgb(185, 181, 170));
         headerSubView.setTextSize(11.5f);
         headerSubView.setSingleLine(true);
         headerSubView.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -862,9 +862,9 @@ public class FloatingWindow {
         pauseStrip.setOrientation(LinearLayout.HORIZONTAL);
         pauseStrip.setGravity(Gravity.CENTER_VERTICAL);
         GradientDrawable stripBg = new GradientDrawable();
-        stripBg.setColor(Color.argb(33, 217, 75, 58));
+        stripBg.setColor(Color.argb(33, 138, 134, 124));
         stripBg.setCornerRadius(12 * d);
-        stripBg.setStroke((int) d, Color.argb(115, 217, 75, 58));
+        stripBg.setStroke((int) d, Color.argb(115, 138, 134, 124));
         pauseStrip.setBackground(stripBg);
         pauseStrip.setPadding(dp(c, 12), dp(c, 8), dp(c, 12), dp(c, 8));
         LinearLayout.LayoutParams stripLp = new LinearLayout.LayoutParams(
@@ -872,7 +872,7 @@ public class FloatingWindow {
         stripLp.setMargins(0, dp(c, 8), 0, dp(c, 2));
         pauseStrip.setLayoutParams(stripLp);
         pauseStripText = new TextView(c);
-        pauseStripText.setTextColor(Color.rgb(247, 164, 148));
+        pauseStripText.setTextColor(Color.rgb(234, 230, 220));
         pauseStripText.setTextSize(13.5f);
         pauseStrip.addView(pauseStripText);
         pauseStrip.setVisibility(View.GONE);
@@ -1613,7 +1613,7 @@ public class FloatingWindow {
         int pad = Math.max(4, (int) (Math.min(sw, sh) * 0.005f));
         rootView.setPadding(pad, pad, pad, pad);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(242, 24, 36, 31));
+        bg.setColor(Color.argb(242, 21, 23, 22));
         bg.setCornerRadius(18 * d);
         rootView.setBackground(bg);
         if (dockWrap != null) dockWrap.setVisibility(View.GONE);
@@ -1652,13 +1652,13 @@ public class FloatingWindow {
         lockBox.addView(lockTitle);
 
         lockBanner = new TextView(c);
-        lockBanner.setTextColor(Color.rgb(247, 164, 148));
+        lockBanner.setTextColor(Color.rgb(234, 230, 220));
         lockBanner.setTextSize(15);
         lockBanner.setPadding(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10));
         GradientDrawable sb = new GradientDrawable();
-        sb.setColor(Color.argb(50, 217, 75, 58));
+        sb.setColor(Color.argb(50, 138, 134, 124));
         sb.setCornerRadius(12 * c.getResources().getDisplayMetrics().density);
-        sb.setStroke(dp(c, 1), Color.argb(140, 217, 75, 58));
+        sb.setStroke(dp(c, 1), Color.argb(140, 138, 134, 124));
         lockBanner.setBackground(sb);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -1691,18 +1691,18 @@ public class FloatingWindow {
         lockBox.addView(timeRow);
 
         lockBody = new TextView(c);
-        lockBody.setTextColor(Color.rgb(190, 200, 195));
+        lockBody.setTextColor(Color.rgb(185, 181, 170));
         lockBody.setTextSize(15);
         lockBody.setPadding(0, dp(c, 14), 0, dp(c, 12));
         lockBox.addView(lockBody);
 
-        lockBox.addView(lockBtn(c, Strings.pauseLockContinue(), Color.rgb(46, 122, 72),
+        lockBox.addView(lockBtn(c, Strings.pauseLockContinue(), Color.rgb(74, 97, 87),
                 v -> PauseLock.chooseContinue(c)));
-        lockBox.addView(lockBtn(c, Strings.pauseLockBreak(), Color.rgb(55, 66, 60),
+        lockBox.addView(lockBtn(c, Strings.pauseLockBreak(), Color.rgb(43, 47, 45),
                 v -> PauseLock.chooseTimedBreak(c)));
-        lockBox.addView(lockBtn(c, Strings.pauseLockDone(), Color.rgb(55, 66, 60),
+        lockBox.addView(lockBtn(c, Strings.pauseLockDone(), Color.rgb(43, 47, 45),
                 v -> PauseLock.chooseMarkDone(c)));
-        lockBox.addView(lockBtn(c, Strings.pauseLockSwitch(), Color.rgb(55, 66, 60),
+        lockBox.addView(lockBtn(c, Strings.pauseLockSwitch(), Color.rgb(43, 47, 45),
                 v -> PauseLock.chooseSwitchTask(c)));
 
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(

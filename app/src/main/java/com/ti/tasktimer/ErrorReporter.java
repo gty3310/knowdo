@@ -187,7 +187,7 @@ public final class ErrorReporter {
         root.setOnClickListener(v -> dismiss());
 
         titleView = new TextView(c);
-        titleView.setTextColor(Color.rgb(247, 243, 236));
+        titleView.setTextColor(Color.rgb(240, 236, 226));
         titleView.setTextSize(13);
         titleView.setTypeface(titleView.getTypeface(), android.graphics.Typeface.BOLD);
         titleView.setMaxLines(1);

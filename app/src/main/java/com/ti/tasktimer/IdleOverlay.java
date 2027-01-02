@@ -29,13 +29,13 @@ import java.util.List;
  * .snoozeOnDismiss）是大窗「划不走/关不掉」口径下不存在的动作，不搬。
  */
 public final class IdleOverlay implements BigOverlay.Content {
-    private static final int BG = Color.parseColor("#1F2F2A");
-    private static final int INK = Color.parseColor("#F7F3EC");
-    private static final int INK2 = Color.parseColor("#A49C8B");
-    private static final int INK3 = Color.parseColor("#7E7769");
-    private static final int LINE = Color.parseColor("#3A4A41");
-    private static final int AMBER = Color.parseColor("#D94B3A");
-    private static final int PASSER_BG = Color.parseColor("#2C4036");
+    private static final int BG = Color.parseColor("#1D1D1B");
+    private static final int INK = Color.parseColor("#F0ECE2");
+    private static final int INK2 = Color.parseColor("#9E9B91");
+    private static final int INK3 = Color.parseColor("#8A867C");
+    private static final int LINE = Color.parseColor("#2B2F2D");
+    private static final int AMBER = Color.parseColor("#EAE6DC");
+    private static final int PASSER_BG = Color.parseColor("#252927");
 
     private TaskStore store;
     private LinearLayout container;
@@ -200,12 +200,12 @@ public final class IdleOverlay implements BigOverlay.Content {
         container.addView(passerNote);
         Button passer = new Button(c);
         passer.setText("如果您不是手机主人 请点击这里静音");
-        passer.setTextColor(Color.parseColor("#DDD6C6"));
+        passer.setTextColor(Color.parseColor("#E3DED3"));
         passer.setTextSize(18);
         passer.setAllCaps(false);
         GradientDrawable g = new GradientDrawable();
         g.setColor(PASSER_BG);
-        g.setStroke(dp(c, 1), Color.parseColor("#43564B"));
+        g.setStroke(dp(c, 1), Color.parseColor("#454945"));
         g.setCornerRadius(dp(c, 18));
         passer.setBackground(g);
         LinearLayout.LayoutParams pb = new LinearLayout.LayoutParams(-1, dp(c, 84));
@@ -334,7 +334,7 @@ public final class IdleOverlay implements BigOverlay.Content {
         b.setAllCaps(false);
         GradientDrawable g = new GradientDrawable();
         g.setColor(Color.TRANSPARENT);
-        g.setStroke(dp(c, 1), Color.parseColor("#51635A"));
+        g.setStroke(dp(c, 1), Color.parseColor("#6B685F"));
         g.setCornerRadius(dp(c, 16));
         b.setBackground(g);
         b.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(c, 60)));

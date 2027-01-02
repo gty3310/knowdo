@@ -515,7 +515,7 @@ public final class BedtimeLock {
 
         LinearLayout root = new LinearLayout(svc);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(247, 243, 236));
+        root.setBackgroundColor(Color.rgb(240, 236, 226));
         int pad = dp(svc, 28);
         root.setPadding(pad, dp(svc, 72), pad, pad);
         root.setClickable(true);
@@ -524,8 +524,8 @@ public final class BedtimeLock {
         if (ui == UI_ASK) head = XinfaTexts.get(svc, XinfaTexts.BED_ASK_HEAD);
         else if (ui == UI_CONFIRM) head = XinfaTexts.get(svc, XinfaTexts.BED_CONFIRM_HEAD, "time", BedtimeRules.hhmm(nt.bedMin));
         else head = XinfaTexts.get(svc, XinfaTexts.BED_LOCK_HEAD, "time", BedtimeRules.hhmm(nt.bedMin));
-        root.addView(text(svc, head, 30, Color.rgb(31, 47, 42), 0));
-        if (it != null) root.addView(text(svc, Xinfa.body(svc, it), 18, Color.rgb(31, 47, 42), dp(svc, 16)));
+        root.addView(text(svc, head, 30, Color.rgb(29, 29, 27), 0));
+        if (it != null) root.addView(text(svc, Xinfa.body(svc, it), 18, Color.rgb(29, 29, 27), dp(svc, 16)));
 
         if (ui == UI_ASK) {
             pickMin = nt.bedMin;
@@ -592,7 +592,7 @@ public final class BedtimeLock {
 
         android.widget.ScrollView sv = new android.widget.ScrollView(svc);
         sv.setFillViewport(true);
-        sv.setBackgroundColor(Color.rgb(247, 243, 236));
+        sv.setBackgroundColor(Color.rgb(240, 236, 226));
         sv.addView(root);
         attach(svc, wm, sv, ui);
     }
@@ -680,7 +680,7 @@ public final class BedtimeLock {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
         row.setPadding(0, dp(c, 24), 0, dp(c, 8));
-        final TextView shown = text(c, BedtimeRules.hhmm(pickMin), 44, Color.rgb(31, 47, 42), 0);
+        final TextView shown = text(c, BedtimeRules.hhmm(pickMin), 44, Color.rgb(29, 29, 27), 0);
         shown.setGravity(Gravity.CENTER);
         shown.setPadding(dp(c, 20), 0, dp(c, 20), 0);
         Button minus = new Button(c);
@@ -734,8 +734,8 @@ public final class BedtimeLock {
         b.setText(s);
         b.setTextSize(18);
         b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setBackgroundColor(primary ? Color.rgb(217, 75, 58) : Color.rgb(90, 90, 90));
+        b.setTextColor(primary ? Color.rgb(29, 29, 27) : Color.WHITE);
+        b.setBackgroundColor(primary ? Color.rgb(234, 230, 220) : Color.rgb(90, 90, 90));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 56));
         lp.topMargin = dp(c, 14);

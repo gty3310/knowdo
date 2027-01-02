@@ -499,14 +499,12 @@ public class MainActivity extends Activity {
     // 抽屉从左侧滑出（账号/语言/外观/帮助/设置）。旧顶栏按钮的去向：账号→抽屉与设置页，
     // 同步/实时→设置页账号组，帮助→抽屉与设置页，记录→设置页通用组，新增→右下 FAB。
     // ---------------- 行页新皮令牌（v1.58.0，只本页呈现层用） ----------------
-    // 全软件 UI 升级第一页（设计稿 mockup-app-ui-v1）：纸面 #F7F3EC／卡底 #FFFDF7／
-    // 墨青黑 #1F2F2A／次字 #5A6A63／弱字 #9AA79F／朱砂 #D94B3A／细线 #E3DCCB／浅洗 #EFE9DA。
-    // 暗版沿用 Ui 既有暗色口径；不动全局 Ui，其他页面不在本版范围。
-    private int skinCard() { return Ui.dark(this) ? Ui.surface(this) : android.graphics.Color.rgb(255, 253, 247); }
-    private int skinSub()  { return Ui.dark(this) ? Ui.sub(this) : android.graphics.Color.rgb(90, 106, 99); }
-    private int skinWeak() { return Ui.dark(this) ? Ui.sub(this) : android.graphics.Color.rgb(154, 167, 159); }
-    private int skinLine() { return Ui.dark(this) ? Ui.line(this) : android.graphics.Color.rgb(227, 220, 203); }
-    private int skinWash() { return Ui.dark(this) ? Ui.muted(this) : android.graphics.Color.rgb(239, 233, 218); }
+    // 行页的几种底色和字色（深色外观走 Ui）
+    private int skinCard() { return Ui.dark(this) ? Ui.surface(this) : android.graphics.Color.rgb(252, 250, 246); }
+    private int skinSub()  { return Ui.dark(this) ? Ui.sub(this) : android.graphics.Color.rgb(107, 104, 95); }
+    private int skinWeak() { return Ui.dark(this) ? Ui.sub(this) : android.graphics.Color.rgb(138, 134, 124); }
+    private int skinLine() { return Ui.dark(this) ? Ui.line(this) : android.graphics.Color.rgb(227, 222, 211); }
+    private int skinWash() { return Ui.dark(this) ? Ui.muted(this) : android.graphics.Color.rgb(239, 235, 226); }
 
     /** 卡片底：圆角 10dp＋细线边。InsetDrawable 只缩进绘制、不改行的布局几何
      *  （行宽仍是 curTableW，与表头/拖拽/分屏的坐标口径完全一致）。 */
@@ -1019,7 +1017,7 @@ public class MainActivity extends Activity {
                 // 未读角标：朱砂红小圆角标＋白字数字，克制地挂在胶囊右上角
                 chatBadge = new TextView(this);
                 chatBadge.setTextSize(11f);
-                chatBadge.setTextColor(android.graphics.Color.WHITE);
+                chatBadge.setTextColor(Ui.onAccent(this));
                 chatBadge.setTypeface(chatBadge.getTypeface(), android.graphics.Typeface.BOLD);
                 chatBadge.setGravity(Gravity.CENTER);
                 chatBadge.setMinWidth(dp(20));
@@ -1825,7 +1823,7 @@ public class MainActivity extends Activity {
             android.graphics.drawable.GradientDrawable pbg = new android.graphics.drawable.GradientDrawable();
             pbg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
             if (done) { pbg.setColor(skinLine()); play.setTextColor(skinSub()); }
-            else if (isRunningThis) { pbg.setColor(Ui.accent(this)); play.setTextColor(android.graphics.Color.WHITE); }
+            else if (isRunningThis) { pbg.setColor(Ui.accent(this)); play.setTextColor(Ui.onAccent(this)); }
             else { pbg.setColor(Ui.text(this)); play.setTextColor(Ui.bg(this)); }
             play.setBackground(pbg);
             LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(22), dp(22));
@@ -1879,6 +1877,8 @@ public class MainActivity extends Activity {
         boolean must = TaskItem.priorityRank(t.priority) == 0;
         sb.setSpan(new android.text.style.ForegroundColorSpan(
                         done ? skinSub() : must ? Ui.accent(this) : Ui.text(this)),
+                0, nameEnd, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (must && !done) sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
                 0, nameEnd, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         if (done) sb.setSpan(new android.text.style.StrikethroughSpan(),
                 0, nameEnd, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -3258,7 +3258,7 @@ public class MainActivity extends Activity {
             playBtn.setTextSize(14);
             playBtn.setGravity(Gravity.CENTER);
             boolean playActive = isRunningThis || isPausedThis;
-            playBtn.setTextColor(playActive ? android.graphics.Color.WHITE : Ui.sub(this));
+            playBtn.setTextColor(playActive ? Ui.onAccent(this) : Ui.sub(this));
             android.graphics.drawable.GradientDrawable pbg = new android.graphics.drawable.GradientDrawable();
             pbg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
             if (playActive) pbg.setColor(Ui.accent(this));
@@ -4151,7 +4151,7 @@ public class MainActivity extends Activity {
         sb.append(tail);
         sb.setSpan(new android.text.style.RelativeSizeSpan(0.78f),
                 start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        sb.setSpan(new android.text.style.ForegroundColorSpan(Color.rgb(46, 125, 50)),
+        sb.setSpan(new android.text.style.ForegroundColorSpan(Color.rgb(74, 97, 87)),
                 start, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return sb;
     }
@@ -4364,7 +4364,7 @@ public class MainActivity extends Activity {
         refresh[0] = () -> {
             for (int i = 0; i < 3; i++) {
                 modeBtns[i].setBackgroundColor(modeVals[i].equals(mode[0])
-                        ? Color.rgb(46, 125, 50) : Color.rgb(189, 189, 189));
+                        ? Color.rgb(74, 97, 87) : Color.rgb(189, 189, 189));
                 modeBtns[i].setTextColor(Color.WHITE);
             }
             summary.setText("拦截 " + blocked.size() + " 个 · 允许 " + allowed.size() + " 个 · 主软件："

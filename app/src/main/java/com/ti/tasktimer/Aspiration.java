@@ -65,7 +65,7 @@ public final class Aspiration {
         t.setTypeface(Typeface.SERIF);
         t.setTextSize(19);
         t.setGravity(Gravity.CENTER);
-        t.setTextColor(onDarkBg ? Color.rgb(243, 156, 140) : Color.rgb(217, 75, 58));
+        t.setTextColor(onDarkBg ? Color.rgb(234, 230, 220) : Color.rgb(29, 29, 27));
         t.setLineSpacing(0, 1.25f);
         t.setClickable(false);
         t.setFocusable(false);

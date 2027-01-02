@@ -277,7 +277,7 @@ public class MorningActivity extends Activity {
         startBtn.setGravity(Gravity.CENTER);
         startBtn.setPadding(0, dp(15), 0, dp(15));
         startBtn.setTextColor(Color.WHITE);
-        startBtn.setBackground(round(Color.rgb(221, 214, 198), dp(15)));
+        startBtn.setBackground(round(Color.rgb(228, 223, 211), dp(15)));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         slp.topMargin = dp(18);
@@ -913,7 +913,7 @@ public class MorningActivity extends Activity {
         g.setCornerRadius(dp(10));
         if (selected) {
             g.setColor(selColor);
-            b.setTextColor(Color.WHITE);
+            b.setTextColor(Ui.onAccent(this));
             b.setTypeface(b.getTypeface(), Typeface.BOLD);
         } else {
             g.setColor(Ui.surface(this));
@@ -1546,7 +1546,7 @@ public class MorningActivity extends Activity {
         if (startBtn == null) return;
         if (editMode) {
             startBtn.setBackground(round(Ui.accent(this), dp(15)));
-            startBtn.setTextColor(Color.WHITE);
+            startBtn.setTextColor(Ui.onAccent(this));
             startNote.setText(s("边填边存，点「保存」或按返回都不会丢；这里改记录不会算作完成今天的晨间门",
                     "Saved as you type — Save or Back both keep it. Editing here doesn't count as finishing today's morning gate"));
             return;
@@ -1562,8 +1562,8 @@ public class MorningActivity extends Activity {
         TextView dotText = findDotText(getWindow().getDecorView());
         if (dotText != null) dotText.setText(s("开启今天 · ", "Start · ") + n + "/3");
         boolean ready = a && c;
-        startBtn.setBackground(round(ready ? Ui.accent(this) : Color.rgb(221, 214, 198), dp(15)));
-        startBtn.setTextColor(ready ? Color.WHITE : Color.rgb(152, 145, 126));
+        startBtn.setBackground(round(ready ? Ui.accent(this) : Color.rgb(228, 223, 211), dp(15)));
+        startBtn.setTextColor(ready ? Ui.onAccent(this) : Color.rgb(138, 134, 124));
         startNote.setText(ready ? s("都填好了，点上面开启今天", "All filled — tap above to start the day")
                 : !a ? s("昨日习惯还没全填完", "Yesterday's habits aren't all answered yet")
                 : s("日记还空着，写一句就能开启", "The diary is empty — one line and you're in"));

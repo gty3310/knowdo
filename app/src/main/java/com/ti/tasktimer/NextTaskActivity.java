@@ -45,13 +45,13 @@ import java.util.Locale;
  * 开始计时前复刻主页的屏幕守卫截图授权流程（开了内容守卫且未授权时先申请，结果如何都开始）。
  */
 public class NextTaskActivity extends Activity {
-    private static final int BG = Color.parseColor("#1F2F2A");
-    private static final int CARD = Color.parseColor("#27382F");
-    private static final int INK = Color.parseColor("#F7F3EC");
-    private static final int INK2 = Color.parseColor("#A49C8B");
-    private static final int INK3 = Color.parseColor("#7E7769");
-    private static final int LINE = Color.parseColor("#3A4A41");
-    private static final int AMBER = Color.parseColor("#D94B3A");
+    private static final int BG = Color.parseColor("#1D1D1B");
+    private static final int CARD = Color.parseColor("#1D201F");
+    private static final int INK = Color.parseColor("#F0ECE2");
+    private static final int INK2 = Color.parseColor("#9E9B91");
+    private static final int INK3 = Color.parseColor("#8A867C");
+    private static final int LINE = Color.parseColor("#2B2F2D");
+    private static final int AMBER = Color.parseColor("#EAE6DC");
     private static final int[] QUICK_MIN = {2, 3, 5, 10, 15, 20, 30};
     private static final int[] REST_MIN = {5, 10, 15, 20, 30, 60};
 
@@ -196,7 +196,7 @@ public class NextTaskActivity extends Activity {
         b.setAllCaps(false);
         GradientDrawable g = new GradientDrawable();
         g.setColor(Color.TRANSPARENT);
-        g.setStroke(dp(1), Color.parseColor("#51635A"));
+        g.setStroke(dp(1), Color.parseColor("#6B685F"));
         g.setCornerRadius(dp(16));
         b.setBackground(g);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(60));
@@ -352,7 +352,7 @@ public class NextTaskActivity extends Activity {
         np.topMargin = dp(26);
         root.addView(nameBox, np);
         View uline = new View(this);
-        uline.setBackgroundColor(Color.parseColor("#51635A"));
+        uline.setBackgroundColor(Color.parseColor("#6B685F"));
         root.addView(uline, new LinearLayout.LayoutParams(-1, 1));
         nameBox.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }

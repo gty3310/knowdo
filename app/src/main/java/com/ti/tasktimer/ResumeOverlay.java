@@ -42,7 +42,7 @@ public final class ResumeOverlay implements BigOverlay.Content {
         container = new LinearLayout(c);
         container.setOrientation(LinearLayout.VERTICAL);
         container.setGravity(Gravity.CENTER);
-        container.setBackgroundColor(Color.rgb(23, 34, 29));
+        container.setBackgroundColor(Color.rgb(21, 23, 22));
         int pad = dp(28);
         container.setPadding(pad, pad, pad, pad);
         buildStage();

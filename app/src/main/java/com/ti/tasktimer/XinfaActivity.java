@@ -1199,7 +1199,7 @@ public class XinfaActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(24), dp(28), dp(24), dp(22));
-        card.setBackground(roundBg(Color.rgb(31, 47, 42), Color.rgb(70, 92, 84), 14));
+        card.setBackground(roundBg(Color.rgb(29, 29, 27), Color.rgb(70, 92, 84), 14));
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cp.gravity = Gravity.CENTER;
@@ -1207,20 +1207,20 @@ public class XinfaActivity extends Activity {
         cp.rightMargin = dp(14);
         card.setLayoutParams(cp);
 
-        TextView tag = tv(Strings.xinfaDemoTag(), 12, Color.rgb(217, 75, 58));
+        TextView tag = tv(Strings.xinfaDemoTag(), 12, Color.rgb(158, 155, 145));
         card.addView(tag);
         TextView name = serif(Strings.en() ? it.nameEn : it.nameZh, 22,
-                Color.rgb(247, 243, 236), true);
+                Color.rgb(240, 236, 226), true);
         name.setPadding(0, dp(8), 0, 0);
         card.addView(name);
-        TextView trig = tv(Xinfa.trigger(this, it), 13, Color.rgb(178, 190, 183));
+        TextView trig = tv(Xinfa.trigger(this, it), 13, Color.rgb(185, 181, 170));
         trig.setPadding(0, dp(4), 0, dp(14));
         card.addView(trig);
-        TextView body = serif(Xinfa.body(this, it), 19, Color.rgb(247, 243, 236), false);
+        TextView body = serif(Xinfa.body(this, it), 19, Color.rgb(240, 236, 226), false);
         body.setLineSpacing(0, 1.45f);
         card.addView(body);
         if (Xinfa.lockApps(this, it)) {
-            TextView lock = tv(Strings.xinfaDemoLockLine(), 13, Color.rgb(178, 190, 183));
+            TextView lock = tv(Strings.xinfaDemoLockLine(), 13, Color.rgb(185, 181, 170));
             lock.setPadding(0, dp(14), 0, 0);
             card.addView(lock);
         }

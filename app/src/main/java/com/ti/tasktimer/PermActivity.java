@@ -272,7 +272,7 @@ public class PermActivity extends Activity {
         TextView t = new TextView(this);
         t.setText((ok ? "✓ " : "✗ ") + name);
         t.setTextSize(17);
-        t.setTextColor(ok ? Color.rgb(46, 125, 50) : Color.rgb(198, 40, 40));
+        t.setTextColor(ok ? Color.rgb(74, 97, 87) : Color.rgb(198, 40, 40));
         t.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(t);
         if (!ok) {

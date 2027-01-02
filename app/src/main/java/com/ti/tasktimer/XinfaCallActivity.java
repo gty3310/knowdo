@@ -47,8 +47,8 @@ public class XinfaCallActivity extends Activity {
 
     private static final long RING_MS = 30_000L;
     private static final int ASK_MIC = 71;
-    private static final int BG = Color.rgb(31, 47, 42);
-    private static final int PAPER = Color.rgb(247, 243, 236);
+    private static final int BG = Color.rgb(29, 29, 27);
+    private static final int PAPER = Color.rgb(240, 236, 226);
     private static final int RED = Color.rgb(168, 58, 42);
 
     private enum State { RINGING, CONNECTING, TALKING, FAILED, ENDED }

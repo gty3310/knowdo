@@ -110,8 +110,8 @@ public final class TestPanel {
         return v;
     }
 
-    private static final int INK = Color.rgb(247, 243, 236);
-    private static final int SUB = Color.rgb(178, 190, 183);
+    private static final int INK = Color.rgb(240, 236, 226);
+    private static final int SUB = Color.rgb(185, 181, 170);
     private static final int OK = Color.rgb(120, 200, 140);
     private static final int BAD = Color.rgb(230, 110, 90);
     private static final int GREY = Color.rgb(122, 134, 128);
@@ -128,7 +128,7 @@ public final class TestPanel {
             tab.setMinWidth(dp(c, 24));
             tab.setMinHeight(dp(c, 36));
             tab.setPadding(dp(c, 4), 0, dp(c, 3), 0);
-            GradientDrawable g = bg(c, Color.argb(140, 31, 47, 42), 0);
+            GradientDrawable g = bg(c, Color.argb(140, 29, 29, 27), 0);
             float r = dp(c, 10); // 只圆左边两个角，右边贴屏幕
             g.setCornerRadii(new float[]{r, r, 0, 0, 0, 0, r, r});
             tab.setBackground(g);
@@ -167,7 +167,7 @@ public final class TestPanel {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(c, 14), dp(c, 10), dp(c, 14), dp(c, 12));
-        box.setBackground(bg(c, Color.argb(240, 31, 47, 42), 14));
+        box.setBackground(bg(c, Color.argb(240, 29, 29, 27), 14));
 
         LinearLayout head = new LinearLayout(c);
         head.setTag("drag");

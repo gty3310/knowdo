@@ -717,7 +717,7 @@ public class TodayPage {
     }
 
     private int cardBg() {
-        return Ui.dark(act) ? Ui.surface(act) : Color.rgb(255, 253, 248);
+        return Ui.dark(act) ? Ui.surface(act) : Color.rgb(252, 250, 246);
     }
 
     private GradientDrawable roundBg(int fill, int stroke, int radiusDp) {
