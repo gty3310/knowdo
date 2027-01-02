@@ -27,12 +27,12 @@ import java.util.Set;
  * 工作环境页（设置 → 守卫）：先列环境，点进去写用途，再分手机软件、电脑软件、手机网页、
  * 电脑网页四页配名单。规则见 {@link WorkEnv}。
  */
-public class WorkEnvActivity extends Activity {
+public class WorkEnvActivity extends Activity implements WorkEnvAgent.Host {
     private static final String EXTRA_ENV = "env";
 
     private LinearLayout body;
     private boolean direct;     // 从选环境的地方直接进来的：返回就回那里，不经过列表
-    private static final int PHONE_APPS = 0, MAC_APPS = 1, PHONE_SITES = 2, MAC_SITES = 3;
+    static final int PHONE_APPS = 0, MAC_APPS = 1, PHONE_SITES = 2, MAC_SITES = 3;
 
     private String open;        // 正在看的环境；null＝列表
     private int tab = PHONE_APPS;
@@ -51,8 +51,15 @@ public class WorkEnvActivity extends Activity {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setBackgroundColor(Kit.bg(this));
         int side = Kit.dp(this, Kit.SIDE);
-        body.setPadding(side, Kit.dp(this, 40), side, Kit.dp(this, 16));
-        setContentView(body);
+        body.setPadding(side, Kit.dp(this, 40), side, Kit.dp(this, 8));
+        // 页面在上，AI 聊天框固定在最下面（重画页面时它不动）
+        LinearLayout root = column();
+        root.setBackgroundColor(Kit.bg(this));
+        root.addView(body, fill());
+        PageChatBar chat = new PageChatBar(this, new WorkEnvAgent(this, this));
+        chat.setPadding(side, 0, side, Kit.dp(this, 12));
+        root.addView(chat);
+        setContentView(root);
         String env = getIntent().getStringExtra(EXTRA_ENV);
         direct = env != null;
         open = env;
@@ -96,6 +103,31 @@ public class WorkEnvActivity extends Activity {
         if (open != null && use != null && !WorkEnv.setUse(this, open, use.getText().toString())) {
             Toast.makeText(this, Strings.workEnvLocked(), Toast.LENGTH_SHORT).show();
         }
+    }
+
+    // ---------------- 给 AI 聊天框用（WorkEnvAgent.Host） ----------------
+
+    @Override
+    public String env() {
+        return open;
+    }
+
+    @Override
+    public int tab() {
+        return tab;
+    }
+
+    @Override
+    public void beforeWrite() {
+        if (!isDestroyed()) saveUse();
+    }
+
+    @Override
+    public void show(String env, int kind) {
+        if (isFinishing() || isDestroyed()) return;
+        open = env;
+        tab = kind;
+        render();
     }
 
     private void render() {
