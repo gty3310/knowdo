@@ -127,7 +127,9 @@ public final class Strings {
     public static String workEnvNew() { return s("＋ 新建环境", "+ New environment"); }
     public static String forceOption() { return s("强制模式（计时中只能开环境里的软件）", "Forced mode (only this environment's apps while timing)"); }
     public static String forceTitle(String name, String until) { return s("强制模式「" + name + "」到 " + until, "Forced mode \"" + name + "\" until " + until); }
-    public static String forceTools() { return s("必要工具", "Essential tools"); }
+    public static String forceToolsHeader(boolean open, int n) {
+        return (open ? "▾ " : "▸ ") + s("必要工具（" + n + "）", "Essential tools (" + n + ")");
+    }
     public static String forceOnlyThese() { return s("只有这些能用", "Only these are available"); }
     public static String forceStillWorks(boolean noExit) { return noExit ? s("电话、短信、闹钟和紧急呼叫照常能用。到点才解开", "Calls, texts, alarms and emergency calls still work. It lifts only when time is up") : s("电话、短信、闹钟和紧急呼叫照常能用", "Calls, texts, alarms and emergency calls still work"); }
     public static String forceNoApps() { return s("强制模式没开：这个任务的环境里还没有手机软件和网页", "Forced mode is off: no phone apps or sites in this task's environment"); }

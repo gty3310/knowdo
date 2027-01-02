@@ -634,9 +634,7 @@ final class XinfaLock {
         more.setVisibility(View.GONE);
         for (String pkg : e.tools) if (!main.contains(pkg)) addOpenButton(svc, more, pkg, false);
         if (more.getChildCount() == 0) return;
-        root.addView(button(svc, Strings.forceTools(), false,
-                v -> more.setVisibility(more.getVisibility() == View.GONE ? View.VISIBLE : View.GONE)));
-        root.addView(more);
+        ForceHomeActivity.toolsSection(root, more, null);
     }
 
     private static void addOpenButton(final AccessibilityService svc, LinearLayout box, String pkg,

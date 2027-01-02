@@ -1,6 +1,7 @@
 package com.ti.tasktimer;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -82,11 +83,7 @@ public class ForceHomeActivity extends Activity {
         more.setVisibility(toolsOpen ? View.VISIBLE : View.GONE);
         for (String pkg : f.tools) if (!apps.contains(pkg)) addOpen(more, pkg);
         if (more.getChildCount() > 0) {
-            root.addView(button(Strings.forceTools(), v -> {
-                toolsOpen = !toolsOpen;
-                more.setVisibility(toolsOpen ? View.VISIBLE : View.GONE);
-            }));
-            root.addView(more);
+            toolsSection(root, more, () -> toolsOpen = more.getVisibility() == View.VISIBLE);
         }
         root.addView(text(Strings.forceStillWorks(ForceExit.NONE.equals(f.exit)), 14, false));
         if (!ForceExit.NONE.equals(f.exit)) {
@@ -96,6 +93,40 @@ public class ForceHomeActivity extends Activity {
                             .putExtra(ForceExitActivity.EXTRA_NAME, f.name))));
         }
         main.postDelayed(this::render, 15_000L);
+    }
+
+    /**
+     * 「必要工具」是一个开合标题，不是又一个软件按钮：一条分隔线、带 ▸／▾ 的小字，点开后
+     * 工具缩进列在下面。盖屏层那一页（{@link XinfaLock}）也用这个。
+     *
+     * @param onToggle 开合之后调一下；不需要传 null
+     */
+    static void toolsSection(LinearLayout root, final LinearLayout more, final Runnable onToggle) {
+        Context c = root.getContext();
+        float d = c.getResources().getDisplayMetrics().density;
+        View line = new View(c);
+        line.setBackgroundColor(Color.rgb(214, 206, 192));
+        LinearLayout.LayoutParams lineAt = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(d)));
+        lineAt.topMargin = Math.round(22 * d);
+        root.addView(line, lineAt);
+
+        final int count = more.getChildCount();
+        final TextView head = new TextView(c);
+        head.setText(Strings.forceToolsHeader(more.getVisibility() == View.VISIBLE, count));
+        head.setTextSize(15);
+        head.setTextColor(Color.rgb(110, 100, 90));
+        head.setPadding(0, Math.round(14 * d), 0, Math.round(6 * d));
+        head.setOnClickListener(v -> {
+            boolean open = more.getVisibility() != View.VISIBLE;
+            more.setVisibility(open ? View.VISIBLE : View.GONE);
+            head.setText(Strings.forceToolsHeader(open, count));
+            if (onToggle != null) onToggle.run();
+        });
+        root.addView(head, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        more.setPadding(Math.round(18 * d), 0, 0, 0);
+        root.addView(more);
     }
 
     private void addOpen(LinearLayout box, String pkg) {
