@@ -149,36 +149,6 @@ public final class CrashReporter {
         } catch (Throwable ignored) { }
     }
 
-    // ---------------- 进程退出原因：卡死、原生崩溃、被系统杀 ----------------
-
-    /** ExitReasons 在下次启动时补记；ts 用事发时刻，不带本次进程的面包屑和页面。 */
-    static void recordExit(Context c, String kind, String msg, String stack, long ts) {
-        try {
-            if (c == null || kind == null) return;
-            JSONObject detail = baseDetail(c, "exit");
-            detail.put("exc", kind);
-            detail.put("msg", SemanticJudge.minimize(msg, MAX_MSG_CHARS));
-            detail.put("trace", stack == null ? "" : SemanticJudge.minimize(stack, MAX_TRACE_CHARS));
-            detail.put("thread", "main");
-            detail.put("ts", ts);
-            detail.put("page", "");
-            detail.put("crumbs", new JSONArray());
-            detail.put("fg", false);
-            // 指纹按卡住的位置分开：同一天两处不同的卡死各留一份
-            String top = "";
-            if (stack != null) {
-                for (String line : stack.split("\n")) {
-                    if (line.startsWith("at " + APP_PKG)) {
-                        int paren = line.indexOf('(');
-                        top = paren > 3 ? line.substring(3, paren) : line.substring(3);
-                        break;
-                    }
-                }
-            }
-            record(c, "exit|" + kind + "|" + top, detail);
-        } catch (Throwable ignored) { }
-    }
-
     // ---------------- 记录与去重 ----------------
 
     private static JSONObject baseDetail(Context c, String kind) {
@@ -250,28 +220,12 @@ public final class CrashReporter {
     private static void pruneDetails(JSONObject details) {
         try {
             while (details.length() > MAX_DETAILS) {
-                // 先丢网络错误这类非致命记录，别让它们把崩溃和卡死的现场挤掉
-                String victim = oldestNonFatal(details);
-                if (victim == null) victim = oldestDetail(details, true);
+                String victim = oldestDetail(details, true);
                 if (victim == null) victim = oldestDetail(details, false);
                 if (victim == null) break;
                 details.remove(victim);
             }
         } catch (Throwable ignored) { }
-    }
-
-    private static String oldestNonFatal(JSONObject details) {
-        String best = null;
-        long bestTs = Long.MAX_VALUE;
-        Iterator<String> it = details.keys();
-        while (it.hasNext()) {
-            String k = it.next();
-            JSONObject d = details.optJSONObject(k);
-            if (d == null || !"non-fatal".equals(d.optString("kind"))) continue;
-            long ts = d.optLong("ts", 0);
-            if (ts < bestTs) { bestTs = ts; best = k; }
-        }
-        return best;
     }
 
     private static String oldestDetail(JSONObject details, boolean uploadedOnly) {
