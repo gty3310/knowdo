@@ -33,6 +33,7 @@ public final class AiBlocks {
         // 4e 后半：只读最近一次已有的屏幕判定，超过 10 分钟算没有，不为它截图（11.16）
         r.add(BlockDef.check("ai.screen_drift", BlockDef.Category.AI)
                 .name("屏幕内容是不是分神", "Is the screen a drift")
+                .watchesScreen()
                 .say("最近一次屏幕判定是分神", "The last screen check says drifting")
                 .output(Output.bool("ok", "是分神", "drifting"))
                 .output(Output.bool("has", "10 分钟内有判定", "checked in the last 10 minutes"))
