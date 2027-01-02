@@ -116,6 +116,7 @@ public class TodayPlanActivity extends Activity {
     private LinearLayout aiMsgCol;
     private ScrollView aiScroll;
     private ScrollView pageScroll;
+    private boolean replanning = false;
     private EditText aiInput;
     private TextView aiSendBtn;
     private final List<ChatStore.Msg> aiMsgs = new ArrayList<>();
@@ -2438,18 +2439,20 @@ public class TodayPlanActivity extends Activity {
 
     /** 按清单顺序重排今天还没做的块（手拖过的块、正在计时的不动），可撤销。 */
     private void replanInOrder(final List<String> front, final Set<String> grey) {
+        if (replanning) return; // 连点两下不并发写日程
+        replanning = true;
         new Thread(() -> {
             final LocalAutoScheduler.RescheduleOutcome o = SyncManager.applyQuickReschedule(
                     this, store, "KnowDo App（今天安排页按清单顺序）", front, grey);
             runOnUiThread(() -> {
+                replanning = false;
                 if (o.error != null) {
                     Toast.makeText(this, o.error, Toast.LENGTH_LONG).show();
                     return;
                 }
-                showOverflow(o.overflow);
                 refreshAll();
                 final JSONObject before = o.previousSchedule;
-                String done = o.overflow.isEmpty()
+                String done = showOverflow(o.overflow).isEmpty()
                         ? s("日程按清单顺序排好了", "Planned in your order")
                         : s("排好了，有几件 22:30 前排不下", "Planned; some don't fit");
                 if (before == null) {
