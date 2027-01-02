@@ -114,8 +114,7 @@ public class BlockActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         difficulty = ScreenGuardPrefs.guardDifficulty(this);
-        boolean easy = ScreenGuardPrefs.DIFF_EASY.equals(difficulty);
-        Button overturn = Kit.secondary(this, easy ? Strings.overturnThis() : Strings.notDrifting(), null);
+        Button overturn = Kit.secondary(this, Strings.overturnThis(), null);
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         op.topMargin = dp(12);

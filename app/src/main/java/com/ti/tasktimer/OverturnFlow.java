@@ -26,9 +26,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 「我那并不是在分神」（issue #4 的误判复核，用户 2027-01-02 改成原地对话）：
- * 问询页、盖屏页、巡查提醒点这个钮，原地变成聊天框，跟 AI 说清楚。AI 认可了
- * 也不自动放行，用户点「好，继续」才放行。简单档的「这是误判」照旧点即放行。
+ * 误判解释与 AI 复核（issue #4，用户 2027-01-02 改成对话）：easy 不走这里、
+ * 点即放行；medium/hard 点「这是误判」，这一页原地变成聊天页，跟 AI 说清楚。
+ * AI 认可了也不自动放行，用户点「好，继续」才放行。
  * AI 不可用时倒计时后允许跳过（issue #28 起：展开时先本地预判，无网/近期
  * 失败直出跳过钮；发出后兜底超时 8 秒、跳过等待 2 秒）。
  * 可选「加到 system prompt 里」只在 AI 认可后写入全局 GuardRules。
@@ -60,8 +60,6 @@ public final class OverturnFlow {
         // （issue #28，用户 2026-12-21 定 B2；集合在每次计时开始时清）
         AppBlock.addBlockExempt(c, fgPkg);
         AppBlock.clear(c);
-        // 说清楚了的这一段算正事，半小时巡查不再拿它算分神
-        ActivityStream.markCurrentTempTask(c);
     }
 
     /** 解释是否过短或明显不是一句话。 */
@@ -147,6 +145,8 @@ public final class OverturnFlow {
         ui.send.setOnClickListener(v -> submit(h, ui));
         ui.confirm.setOnClickListener(v -> {
             if (ui.addToPrompt.isChecked()) GuardRules.add(act, ui.explanation);
+            // 说清楚了的这一段算正事，半小时巡查不再拿它算分神
+            ActivityStream.markCurrentTempTask(act);
             allowNow(h);
         });
         ui.root.addView(Kit.secondary(act, Strings.driftBack(), v -> close(h, ui)), full(act));

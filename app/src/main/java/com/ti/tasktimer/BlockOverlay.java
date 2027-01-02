@@ -64,9 +64,7 @@ public final class BlockOverlay implements BigOverlay.Content {
         });
         root.addView(back);
 
-        // 简单档点了就放行；中等/困难是原地跟 AI 说清楚（转原页聊）
-        boolean easy = ScreenGuardPrefs.DIFF_EASY.equals(ScreenGuardPrefs.guardDifficulty(c));
-        Button overturn = Kit.secondary(c, easy ? Strings.overturnThis() : Strings.notDrifting(), null);
+        Button overturn = Kit.secondary(c, Strings.overturnThis(), null);
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         op.topMargin = dp(c, 12);

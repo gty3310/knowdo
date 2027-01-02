@@ -33,7 +33,7 @@ public class GuardActivity extends Activity {
     public static final String EXTRA_REASON = "reason";
     /** 经大窗转回本页（v1.97.0，申诉要打字时）：问询计数已由大窗 onShown 记过，本页不再重复记。 */
     public static final String EXTRA_FROM_OVERLAY = "from_overlay";
-    /** 大窗点「我那并不是在分神」转回本页时带上：直接打开聊天框。 */
+    /** 大窗点「这是误判」转回本页时带上：直接打开聊天框，不用再点一次。 */
     public static final String EXTRA_OPEN_CHAT = "open_chat";
 
     /** 外部收起句柄（issue #27 免监测收尾用）：照 BlockActivity 的静态 current 模式。 */
@@ -269,19 +269,16 @@ public class GuardActivity extends Activity {
             spacer(actionsBox, 24);
         }
 
-        // 「这是误判」只留在简单档（点即放行）。中等/困难要说清楚，走下面的对话
-        if (ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) {
-            Button allow = bigButton(contentMode ? "这是误判，本次放行这一类" : "这是误判，本次放行它", false);
-            allow.setOnClickListener(v -> OverturnFlow.allowNow(overturnHost()));
-            actionsBox.addView(allow);
+        // 「这是误判」出口：三档每次都显示。easy 点即放行；medium/hard
+        // 点了这一页原地变成和 AI 的对话（见 OverturnFlow）。
+        Button allow = bigButton(contentMode ? "这是误判，本次放行这一类" : "这是误判，本次放行它", false);
+        allow.setOnClickListener(v -> OverturnFlow.onMisjudgeClicked(overturnHost(), difficulty, overturnBox));
+        actionsBox.addView(allow);
+        spacer(actionsBox, 12);
+        if (!ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) {
+            overturnBox = OverturnFlow.build(overturnHost(), actionsBox);
             spacer(actionsBox, 12);
         }
-        // 我那并不是在分神（用户 2027-01-02）：原地变聊天框，见 OverturnFlow
-        Button talk = bigButton(Strings.notDrifting(), false);
-        talk.setOnClickListener(v -> OverturnFlow.reveal(overturnHost(), overturnBox));
-        actionsBox.addView(talk);
-        overturnBox = OverturnFlow.build(overturnHost(), actionsBox);
-        spacer(actionsBox, 12);
 
         // 和 AI 聊聊（v1.24.0）：直达「聊聊」页签并带上当前任务上下文。
         // 只是换个地方说话——问询本身不做任何裁决（回到任务/宽限/放行都还没选），

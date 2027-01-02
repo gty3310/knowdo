@@ -3,7 +3,7 @@ package com.ti.tasktimer;
 import org.json.JSONObject;
 
 /**
- * 「我那并不是在分神」那一段对话的规矩（用户 2027-01-02）：发给 AI 什么、怎么读它的回复。
+ * 「这是误判」之后那段对话的规矩（用户 2027-01-02）：发给 AI 什么、怎么读它的回复。
  * 不碰界面和网络，可单测。界面和放行在 {@link OverturnFlow}。
  */
 final class DriftTalk {
@@ -25,7 +25,7 @@ final class DriftTalk {
 
     static String systemPrompt(String taskTitle, String taskDesc, String flagged) {
         StringBuilder sb = new StringBuilder();
-        sb.append("你在知行 App 里陪用户做任务。他正在做任务，App 判断他分神了；他说这并不是分神，要跟你说清楚。\n")
+        sb.append("你在知行 App 里陪用户做任务。他正在做任务，App 判断他分神了；他点了「这是误判」，说这并不是分神，要跟你说清楚。\n")
                 .append("任务：「").append(taskTitle == null ? "" : taskTitle).append("」\n");
         if (taskDesc != null && !taskDesc.trim().isEmpty()) {
             sb.append("任务说明：").append(taskDesc.trim()).append('\n');

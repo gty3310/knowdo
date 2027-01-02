@@ -1,7 +1,7 @@
 package com.ti.tasktimer;
 
 import android.content.Context;
-import android.content.Intent;
+import android.graphics.Color;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.View;
@@ -19,8 +19,8 @@ import android.widget.TextView;
  *
  * 处置记账（与守卫问询同口径）：
  * - 出窗即记 GuardEvents 备注（note，不计分神）＋震一下
- * - 「我那并不是在分神」＝转 {@link PatrolChatActivity} 跟 AI 说清楚；认可后
- *   当前活动段标临时任务段，自检记 didRight=true，本次计时内不再巡查提醒
+ * - 「我在做正事」＝申诉放行口径：当前活动段标临时任务段（假分神放行
+ *   同路），自检记 didRight=true，备注记一笔
  * - 「知道了」＝承认分神：自检记 didRight=false（知行指数分神计数既有
  *   口径），备注记一笔
  */
@@ -45,46 +45,60 @@ public final class PatrolOverlay implements BigOverlay.Content {
 
         LinearLayout root = new LinearLayout(c);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Kit.bg(c));
-        int pad = dp(c, Kit.SIDE);
+        root.setBackgroundColor(Color.rgb(247, 243, 236));
+        int pad = dp(c, 28);
         root.setPadding(pad, dp(c, 56), pad, pad);
         ScrollView sv = new ScrollView(c);
-        sv.setBackgroundColor(Kit.bg(c));
+        sv.setBackgroundColor(Color.rgb(247, 243, 236));
         sv.setFillViewport(true);
         sv.addView(root);
         LinearLayout page = new LinearLayout(c);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(Kit.bg(c));
+        page.setBackgroundColor(Color.rgb(247, 243, 236));
         page.addView(sv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         TextView body = new TextView(c);
         body.setText(message.isEmpty() ? XinfaTexts.get(c, XinfaTexts.DI_FALLBACK) : message);
-        body.setTextSize(Kit.TITLE);
+        body.setTextSize(26);
         body.setLineSpacing(0, 1.3f);
-        body.setTextColor(Kit.ink(c));
+        body.setTextColor(Color.rgb(31, 47, 42));
         root.addView(body);
 
         if (!detailLine.isEmpty()) {
             TextView sub = new TextView(c);
             sub.setText(detailLine);
-            sub.setTextSize(Kit.NOTE);
-            sub.setTextColor(Kit.sub(c));
+            sub.setTextSize(14);
+            sub.setTextColor(Color.rgb(117, 117, 117));
             sub.setPadding(0, dp(c, 16), 0, 0);
             root.addView(sub);
         }
 
-        Button right = Kit.secondary(c, XinfaTexts.get(c, XinfaTexts.DI_RIGHT), v -> openChat());
+        Button right = new Button(c);
+        right.setText(XinfaTexts.get(c, XinfaTexts.DI_RIGHT));
+        right.setTextSize(18);
+        right.setTextColor(Color.WHITE);
+        right.setBackgroundColor(Color.rgb(90, 90, 90));
+        right.setAllCaps(false);
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 56));
         rp.topMargin = dp(c, 32);
-        root.addView(right, rp);
+        right.setLayoutParams(rp);
+        right.setOnClickListener(v -> onDoingRight());
+        root.addView(right);
 
-        Button got = Kit.primary(c, XinfaTexts.get(c, XinfaTexts.DI_GOT), v -> onGotIt());
+        Button got = new Button(c);
+        got.setText(XinfaTexts.get(c, XinfaTexts.DI_GOT));
+        got.setTextSize(18);
+        got.setTextColor(Color.WHITE);
+        got.setBackgroundColor(Color.rgb(217, 75, 58));
+        got.setAllCaps(false);
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 56));
         gp.topMargin = dp(c, 12);
-        root.addView(got, gp);
+        got.setLayoutParams(gp);
+        got.setOnClickListener(v -> onGotIt());
+        root.addView(got);
 
         return page;
     }
@@ -114,18 +128,15 @@ public final class PatrolOverlay implements BigOverlay.Content {
 
     // ---------------- 处置 ----------------
 
-    /** 「我那并不是在分神」：要打字，收窗转聊天页。认可后的记账在那一页。 */
-    private void openChat() {
+    private void onDoingRight() {
         if (ctx == null) return;
+        // 申诉放行口径：当前段标临时任务段（与 L2「在忙正事」放行同路），
+        // 本轮巡查作罢；自检记 didRight=true（不计分神）
+        ActivityStream.markCurrentTempTask(ctx);
+        String id = SelfChecks.begin(ctx, "drift", TimerState.taskId(ctx));
+        SelfChecks.answer(ctx, id, Boolean.TRUE, null);
+        GuardEvents.addNote(ctx, currentTask(ctx), "patrol", 0f, "巡查提醒：用户称在做正事");
         BigOverlay.dismissPatrol(ctx);
-        try {
-            Intent i = new Intent(ctx, PatrolChatActivity.class);
-            i.putExtra(PatrolChatActivity.EXTRA_MESSAGE, message);
-            i.putExtra(PatrolChatActivity.EXTRA_DETAIL, detailLine);
-            i.putExtra(PatrolChatActivity.EXTRA_TASK_ID, TimerState.taskId(ctx));
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(i);
-        } catch (Exception ignored) { }
     }
 
     private void onGotIt() {

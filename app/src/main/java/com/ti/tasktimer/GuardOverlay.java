@@ -23,9 +23,10 @@ import java.util.List;
  * 划不走、Home 退不掉）。原 GuardActivity 保留为锁屏/无悬浮权限时的降级页。
  *
  * 与原页的路径差异（如实列明）：
- * 1. 「我那并不是在分神」要打字跟 AI 聊：大窗里没有 Activity 宿主承载
- *    OverturnFlow 的聊天框——照 BlockOverlay 先例，收窗转回 GuardActivity
- *    原页并直接打开聊天框；简单档的「这是误判」点即放行，在窗内完成。
+ * 1. 误判申诉（medium/hard 要打字跟 AI 聊）：大窗里没有 Activity 宿主承载
+ *    OverturnFlow 的聊天框——照 BlockOverlay 先例，点「这是误判」收窗转回
+ *    GuardActivity 原页并直接打开聊天框（extras 原样带过去）；easy 点即
+ *    放行不打字，在窗内直接放行。
  * 2. 问询计数 GuardLedger.noteInquiry 在 onShown 记（prepare 后只记一次，
  *    被抢占复出不重复记，等价原页 onCreate 只记一次）；经大窗转原页时
  *    带 EXTRA_FROM_OVERLAY，原页不再重复记。
@@ -231,20 +232,18 @@ public final class GuardOverlay implements BigOverlay.Content {
             spacer(actionsBox, 24);
         }
 
-        // 「这是误判」只留在简单档（点即放行，窗内完成）
-        if (ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) {
-            Button allow = bigButton(contentMode ? "这是误判，本次放行这一类" : "这是误判，本次放行它", false);
-            allow.setOnClickListener(v -> {
+        // 「这是误判」出口：三档每次都显示。easy 点即放行（窗内完成）；
+        // medium/hard 要和 AI 对话——收窗转回原页并打开聊天框（见类注释 1）
+        Button allow = bigButton(contentMode ? "这是误判，本次放行这一类" : "这是误判，本次放行它", false);
+        allow.setOnClickListener(v -> {
+            if (ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) {
                 resolve();
-                OverturnFlow.allowGuard(ctx, contentMode, category, fgPkg);
+                if (contentMode) VerdictEngine.contentAllow(ctx, category);
+                else FocusGuard.chooseAllow(ctx, fgPkg);
+                AppBlock.clear(ctx);
                 finish();
-            });
-            actionsBox.addView(allow);
-            spacer(actionsBox, 12);
-        }
-        // 我那并不是在分神：要打字，收窗转原页原地打开聊天框（见类注释 1）
-        Button talk = bigButton(Strings.notDrifting(), false);
-        talk.setOnClickListener(v -> {
+                return;
+            }
             // 不 resolve：问询只是换个容器继续，GuardPending 保持未决
             BigOverlay.dismissQuietly(ctx, BigOverlay.KEY_GUARD);
             try {
@@ -262,7 +261,7 @@ public final class GuardOverlay implements BigOverlay.Content {
                 ctx.startActivity(i);
             } catch (Exception ignored) { }
         });
-        actionsBox.addView(talk);
+        actionsBox.addView(allow);
         spacer(actionsBox, 12);
 
         Button chat = bigButton(Strings.en() ? "Chat with AI about this" : "和 AI 聊聊", false);
