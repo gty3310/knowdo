@@ -414,6 +414,7 @@ final class XinfaLock {
             } else if (KIND_ENV.equals(e.kind)) {
                 if (always == null) always = ForceMode.always(svc);
                 cover = appOutside(svc, pkg, e, always);
+                if (!cover) ForceUse.note(svc, e.xinfa, pkg);
             } else {
                 cover = !LockPass.passes(svc, fg);
             }

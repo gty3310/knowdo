@@ -10,6 +10,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -30,11 +31,13 @@ import java.util.Set;
  * 所以别的软件的悬浮窗照常浮在上面。从悬浮窗点进不放行的软件，会再回到这页。
  */
 public class ForceHomeActivity extends Activity {
-    private static final int TOP = 5;
+    private static final int TOP = 5, TOP_MORE = 15;
     private static final long USAGE_SPAN_MS = 7L * 24 * 60 * 60 * 1000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private boolean toolsOpen;
+    private boolean topOpen;
+    private String lockId = "";
     /** 最近 7 天每个软件在前台的时长；没给「使用情况访问」就是空的，不显示「最常用」。 */
     private Map<String, Long> usage = new HashMap<>();
     private EditText search;
@@ -46,7 +49,7 @@ public class ForceHomeActivity extends Activity {
         Strings.init(this);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        int side = Kit.dp(this, 24);
+        int side = Kit.dp(this, Kit.SIDE);
         page.setPadding(side, Kit.dp(this, 48), side, Kit.dp(this, 32));
         page.setFocusableInTouchMode(true); // 进页面不自动弹键盘
         root = new LinearLayout(this);
@@ -90,16 +93,17 @@ public class ForceHomeActivity extends Activity {
             finish();
             return;
         }
+        lockId = f.id;
         root.removeAllViews();
         TextView title = Kit.title(this, f.name);
-        title.setPadding(0, Kit.dp(this, 28), 0, Kit.dp(this, 4));
+        title.setPadding(Kit.dp(this, Kit.INSET), Kit.dp(this, 20), Kit.dp(this, Kit.INSET), 0);
         root.addView(title);
         root.addView(status(f));
         String query = search.getText().toString().trim();
         if (query.isEmpty()) showAll(f);
         else showMatches(f, query);
         TextView note = Kit.note(this, Strings.forceStillWorks(ForceExit.NONE.equals(f.exit)));
-        note.setPadding(0, Kit.dp(this, 20), 0, Kit.dp(this, 16));
+        note.setPadding(Kit.dp(this, Kit.INSET), Kit.dp(this, 20), Kit.dp(this, Kit.INSET), Kit.dp(this, 12));
         root.addView(note);
         if (!ForceExit.NONE.equals(f.exit)) {
             root.addView(Kit.secondary(this, Strings.forceExitButton(), v -> startActivity(
@@ -115,18 +119,13 @@ public class ForceHomeActivity extends Activity {
         LinearLayout line = new LinearLayout(this);
         line.setOrientation(LinearLayout.HORIZONTAL);
         line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(Kit.dp(this, Kit.INSET), 0, Kit.dp(this, Kit.INSET), 0);
         line.addView(Kit.dot(this));
         TextView t = Kit.note(this, Strings.forceStatus(f.until,
                 (int) Math.max(1, (f.leftMs + 59_999L) / 60_000L)));
         t.setPadding(Kit.dp(this, 8), 0, 0, 0);
         line.addView(t);
         return line;
-    }
-
-    /** 一组小标题加它下面那条顶线。 */
-    private void group(String name) {
-        root.addView(Kit.section(this, name));
-        root.addView(Kit.divider(this));
     }
 
     /** 这一页上能点开的软件：环境里的、电话短信闹钟，加必要工具。知行自己另放。 */
@@ -140,60 +139,93 @@ public class ForceHomeActivity extends Activity {
         return all;
     }
 
+    /** 一组小标题加它下面那张白卡片。 */
+    private LinearLayout group(String name) {
+        root.addView(Kit.section(this, name));
+        LinearLayout card = Kit.card(this);
+        root.addView(card);
+        return card;
+    }
+
     private void showAll(final XinfaLock.Focus f) {
         Set<String> all = openable(f);
-        // 能开的本来就不超过 5 个时，不用再挑
-        List<String> top = all.size() > TOP ? ForceMode.mostUsed(all, usage, TOP) : new ArrayList<String>();
-        if (!top.isEmpty()) {
-            group(Strings.forceTop());
-            for (String pkg : top) addOpen(root, pkg);
+        // 这个任务里用过的排最前，后面按整台手机用得最多的补
+        List<String> ranked = ForceUse.rank(all, ForceUse.recent(this, f.id), usage, TOP_MORE);
+        // 能开的本来就不超过 5 个时不另分一组，只把顺序排好
+        final boolean split = all.size() > TOP && !ranked.isEmpty();
+        List<String> top = new ArrayList<>();
+        if (split) {
+            top.addAll(ranked.subList(0, Math.min(ranked.size(), topOpen ? TOP_MORE : TOP)));
+            LinearLayout card = group(Strings.forceTop());
+            for (String pkg : top) addOpen(card, pkg);
+            if (ranked.size() > TOP) {
+                card.addView(Kit.row(this,
+                        topOpen ? Strings.forceTopLess() : Strings.forceTopMore(ranked.size()), null,
+                        topOpen ? Kit.UP : Kit.DOWN, v -> {
+                            topOpen = !topOpen;
+                            render();
+                        }));
+            }
         }
-        group(top.isEmpty() ? Strings.forceOnlyThese() : Strings.forceRest());
+        LinearLayout rest = group(split ? Strings.forceRest() : Strings.forceOnlyThese());
         List<String> apps = ForceMode.shown(this, f.apps);
-        for (String pkg : apps) {
-            if (!pkg.equals(getPackageName()) && !top.contains(pkg)) addOpen(root, pkg);
+        Set<String> ordered = new LinkedHashSet<>();
+        if (!split) {
+            for (String pkg : ranked) if (apps.contains(pkg)) ordered.add(pkg);
         }
-        addSites(f, "");
-        addOpen(root, getPackageName());
+        ordered.addAll(apps);
+        for (String pkg : ordered) {
+            if (!pkg.equals(getPackageName()) && !top.contains(pkg)) addOpen(rest, pkg);
+        }
+        addSites(rest, f, "");
+        addOpen(rest, getPackageName());
 
-        final LinearLayout more = new LinearLayout(this);
-        more.setOrientation(LinearLayout.VERTICAL);
-        more.setPadding(Kit.dp(this, 18), 0, 0, 0);
-        for (String pkg : f.tools) if (!apps.contains(pkg) && !top.contains(pkg)) addOpen(more, pkg);
-        if (more.getChildCount() == 0) return;
-        // 开合栏：和软件行同一种行，右边是 ▸／▾，点开后工具缩进列在下面
-        root.addView(Kit.row(this, Strings.forceToolsName(more.getChildCount()), null,
-                toolsOpen ? "▾" : "▸", v -> {
+        final List<String> extra = new ArrayList<>();
+        for (String pkg : f.tools) {
+            if (!apps.contains(pkg) && !top.contains(pkg)
+                    && getPackageManager().getLaunchIntentForPackage(pkg) != null) extra.add(pkg);
+        }
+        if (extra.isEmpty()) return;
+        // 开合栏单独一张卡，箭头朝下／朝上，和软件行分得开；点开后工具缩进列在里面
+        LinearLayout tools = Kit.card(this);
+        tools.addView(Kit.row(this, Strings.forceToolsName(extra.size()), null,
+                toolsOpen ? Kit.UP : Kit.DOWN, v -> {
                     toolsOpen = !toolsOpen;
                     render();
                 }));
-        if (toolsOpen) root.addView(more);
+        if (toolsOpen) {
+            LinearLayout more = new LinearLayout(this);
+            more.setOrientation(LinearLayout.VERTICAL);
+            more.setPadding(Kit.dp(this, 18), 0, 0, 0);
+            for (String pkg : extra) addOpen(more, pkg);
+            tools.addView(more);
+        }
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gap.topMargin = Kit.dp(this, 12);
+        root.addView(tools, gap);
     }
 
     /** 搜索只在这一页本来就能开的东西里找，搜不出别的。 */
     private void showMatches(XinfaLock.Focus f, String query) {
-        root.addView(Kit.section(this, Strings.forceOnlyThese()));
-        root.addView(Kit.divider(this));
-        int before = root.getChildCount();
+        LinearLayout card = group(Strings.forceOnlyThese());
         Set<String> all = openable(f);
         all.add(getPackageName());
         for (String pkg : all) {
-            if (AppSearch.matches(AppLister.labelOf(this, pkg), pkg, query)) addOpen(root, pkg);
+            if (AppSearch.matches(AppLister.labelOf(this, pkg), pkg, query)) addOpen(card, pkg);
         }
-        addSites(f, query);
-        if (root.getChildCount() == before) {
-            TextView none = Kit.note(this, Strings.forceNoMatch());
-            none.setPadding(0, Kit.dp(this, 20), 0, 0);
-            root.addView(none);
+        addSites(card, f, query);
+        if (card.getChildCount() == 0) {
+            card.addView(Kit.row(this, Strings.forceNoMatch(), null, null, null));
         }
     }
 
-    private void addSites(XinfaLock.Focus f, String query) {
+    private void addSites(LinearLayout box, XinfaLock.Focus f, String query) {
         final String browser = f.sites.isEmpty() ? null : BrowserSite.opener(this);
         if (browser == null) return;
         for (final String site : new java.util.TreeSet<>(f.sites)) {
             if (AppSearch.matches(site, site, query)) {
-                root.addView(Kit.row(this, site, Strings.forceSiteNote(), "›",
+                box.addView(Kit.row(this, site, Strings.forceSiteNote(), Kit.GO,
                         v -> BrowserSite.open(this, browser, site)));
             }
         }
@@ -219,7 +251,8 @@ public class ForceHomeActivity extends Activity {
         final Intent open = getPackageManager().getLaunchIntentForPackage(pkg);
         if (open == null) return; // 输入法这类没有图标的不列
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        box.addView(Kit.row(this, AppLister.labelOf(this, pkg), null, "›", v -> {
+        box.addView(Kit.row(this, AppLister.labelOf(this, pkg), null, Kit.GO, v -> {
+            ForceUse.note(this, lockId, pkg);
             try {
                 startActivity(open);
             } catch (Exception e) {
