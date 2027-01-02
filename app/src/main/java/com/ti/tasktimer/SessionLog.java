@@ -217,10 +217,26 @@ public final class SessionLog {
         }
     }
 
+    private static String parsedRaw;
+    private static List<Seg> parsed = new ArrayList<>();
+    private static final Object PARSE_LOCK = new Object();
+
+    /** 全部已关闭段。主界面每秒按任务逐个查用时，原文没变就复用上次解析结果。
+     *  返回的列表可增删；里面的 Seg 是共享的，调用方只读。 */
     private static List<Seg> readAll(Context c) {
-        List<Seg> out = new ArrayList<>();
         String s = sp(c).getString(KEY_LIST, null);
-        if (s == null) return out;
+        if (s == null) return new ArrayList<>();
+        synchronized (PARSE_LOCK) {
+            if (!s.equals(parsedRaw)) {
+                parsed = parse(s);
+                parsedRaw = s;
+            }
+            return new ArrayList<>(parsed);
+        }
+    }
+
+    private static List<Seg> parse(String s) {
+        List<Seg> out = new ArrayList<>();
         try {
             JSONArray arr = new JSONArray(s);
             for (int i = 0; i < arr.length(); i++) {

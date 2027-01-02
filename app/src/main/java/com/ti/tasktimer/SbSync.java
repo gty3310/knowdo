@@ -74,6 +74,9 @@ public final class SbSync {
         if (!Supa.isLoggedIn(c)) return "未登录 Supabase：点「账号」登录后自动同步";
         if (!SYNCING.compareAndSet(false, true)) return "同步中…";
         try {
+            // 用自己的一份任务表：传进来的往往是界面正在遍历的那份，在后台线程
+            // 清空重填它会让主界面闪退（ConcurrentModificationException）
+            store = new TaskStore(c);
             return doSync(c, store);
         } catch (Supa.Err e) {
             // v1.24.1：失败口径不变，只在测试者模式下另经 ErrorReporter 亮出状态码/原因
