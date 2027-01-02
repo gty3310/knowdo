@@ -2,9 +2,6 @@ package com.ti.tasktimer;
 
 import static org.junit.Assert.*;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -70,20 +67,10 @@ public class PlanLayoutTest {
     }
 
     @Test public void chosenOrderSchedulesFirst() {
-        List<String> front = l("z");
-        java.util.Comparator<LocalAutoScheduler.Candidate> c =
-                LocalAutoScheduler.orderWithFront("2027-01-03", front);
-        LocalAutoScheduler.Candidate first = candidate("z", "secondary"), must = candidate("m", "must");
-        assertTrue(c.compare(first, must) < 0);
-        assertTrue(c.compare(must, first) > 0);
-    }
-
-    private static LocalAutoScheduler.Candidate candidate(String id, String priority) {
-        TaskItem t = new TaskItem();
-        t.id = id;
-        t.priority = priority;
-        t.deadline = "2027-01-03";
-        t.durationMinutes = 60;
-        return new LocalAutoScheduler.Candidate(t, "2027-01-03");
+        java.util.Comparator<String> c = PlanLayout.frontFirst(l("z", "y"), x -> x,
+                java.util.Comparator.<String>naturalOrder());
+        List<String> ids = l("b", "y", "a", "z");
+        ids.sort(c);
+        assertEquals(l("z", "y", "a", "b"), ids);
     }
 }

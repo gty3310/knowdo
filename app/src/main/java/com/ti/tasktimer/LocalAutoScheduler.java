@@ -200,19 +200,6 @@ public final class LocalAutoScheduler {
         };
     }
 
-    /** candidateOrder 前面再加一层：front 里列了的按列出的次序排在最前（今天安排页拖出来的顺序）。 */
-    public static Comparator<Candidate> orderWithFront(String logicToday, final List<String> front) {
-        final Comparator<Candidate> base = candidateOrder(logicToday);
-        if (front == null || front.isEmpty()) return base;
-        return (a, b) -> {
-            int ia = front.indexOf(a.id), ib = front.indexOf(b.id);
-            if (ia >= 0 && ib >= 0) return Integer.compare(ia, ib);
-            if (ia >= 0) return -1;
-            if (ib >= 0) return 1;
-            return base.compare(a, b);
-        };
-    }
-
     /** 排序规则的原文（给 AI 重排做基准逻辑时整段引用，与 candidateOrder 同源，不许另行改写）。 */
     public static String rulesText() {
         return "先排置顶组：时长不超过 15 分钟、优先级是必做或重要、且截止日期是今天（或已逾期）的任务，"
@@ -282,7 +269,7 @@ public final class LocalAutoScheduler {
             if (scheduledIds.contains(cd.id)) continue;
             todo.add(cd);
         }
-        todo.sort(orderWithFront(logicToday, front));
+        todo.sort(PlanLayout.frontFirst(front, cd -> cd.id, candidateOrder(logicToday)));
         // 空档表：[nowMin, DAY_END] 扣掉 busy
         busy.sort(Comparator.comparingInt(iv -> iv[0]));
         List<int[]> free = new ArrayList<>();

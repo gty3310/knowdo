@@ -2197,16 +2197,11 @@ public class TodayPlanActivity extends Activity {
     // ---------------- 改到哪天、撤销 ----------------
 
     private Set<String> decidedIds() {
-        android.content.SharedPreferences sp = getSharedPreferences("plan_today", MODE_PRIVATE);
-        if (logicToday == null || !logicToday.equals(sp.getString("date", null))) return new HashSet<>();
-        return new HashSet<>(sp.getStringSet("decided", new HashSet<>()));
+        return new HashSet<>(DayPicks.decided(this, logicToday));
     }
 
     private void saveDecided(Set<String> ids) {
-        getSharedPreferences("plan_today", MODE_PRIVATE).edit()
-                .putString("date", logicToday)
-                .putStringSet("decided", new HashSet<>(ids))
-                .apply();
+        DayPicks.setDecided(this, logicToday, new ArrayList<>(ids));
     }
 
     /** 改一件的日期：记下「这件表过态了」，收起卡片，底部给一次撤销。 */

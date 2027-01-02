@@ -1,8 +1,10 @@
 package com.ti.tasktimer;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * 「今天安排」页排版用的纯判定（2027-01-03 界面改版）。纯 Java，可在 JVM 上单测。
@@ -71,5 +73,18 @@ public final class PlanLayout {
         }
         while (next < locks.length) slot[next++] = remain.length;
         return slot;
+    }
+
+    /** front 里列了的按列出的次序排在最前，其余照 base 排。 */
+    static <T> Comparator<T> frontFirst(final List<String> front, final Function<T, String> id,
+                                        final Comparator<T> base) {
+        if (front == null || front.isEmpty()) return base;
+        return (a, b) -> {
+            int ia = front.indexOf(id.apply(a)), ib = front.indexOf(id.apply(b));
+            if (ia >= 0 && ib >= 0) return Integer.compare(ia, ib);
+            if (ia >= 0) return -1;
+            if (ib >= 0) return 1;
+            return base.compare(a, b);
+        };
     }
 }
