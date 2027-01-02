@@ -147,6 +147,12 @@ public class SyncManager {
         return SbSync.applyQuickReschedule(c, store, updatedBy);
     }
 
+    public static LocalAutoScheduler.RescheduleOutcome applyQuickReschedule(
+            Context c, TaskStore store, String updatedBy, java.util.List<String> front,
+            java.util.Set<String> excludeIds) {
+        return SbSync.applyQuickReschedule(c, store, updatedBy, front, excludeIds);
+    }
+
     /** 撤销快速重排：把快照 schedule 原样写回。后台线程调用；null＝成功。 */
     public static String restoreScheduleSnapshot(Context c, org.json.JSONObject snapshot,
                                                  String updatedBy) {

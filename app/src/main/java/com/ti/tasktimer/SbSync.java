@@ -1508,6 +1508,13 @@ public final class SbSync {
      */
     public static LocalAutoScheduler.RescheduleOutcome applyQuickReschedule(
             Context c, TaskStore store, String updatedBy) {
+        return applyQuickReschedule(c, store, updatedBy, null, null);
+    }
+
+    /** 同上，另可指定排前面的顺序和不动的任务（它们现有的块原样留着）。 */
+    public static LocalAutoScheduler.RescheduleOutcome applyQuickReschedule(
+            Context c, TaskStore store, String updatedBy, List<String> front,
+            java.util.Set<String> excludeIds) {
         LocalAutoScheduler.RescheduleOutcome o = new LocalAutoScheduler.RescheduleOutcome();
         if (!Supa.isLoggedIn(c)) {
             o.error = "未登录 Supabase，无法保存排程";
@@ -1527,9 +1534,11 @@ public final class SbSync {
             List<LocalAutoScheduler.Block> base = LocalAutoScheduler.blocksOf(sch, today);
             String runningId = TimerState.isRunning(c) ? TimerState.taskId(c) : null;
             String logicTodayQ = Rollover.logicalToday(c);
+            List<LocalAutoScheduler.Candidate> pool = LocalAutoScheduler.snapshot(store, logicTodayQ);
+            if (excludeIds != null) pool.removeIf(cd -> excludeIds.contains(cd.id));
             LocalAutoScheduler.RescheduleOutcome calc = LocalAutoScheduler.computeReschedule(
-                    LocalAutoScheduler.snapshot(store, logicTodayQ), base, DayAccount.nowMinutes(),
-                    logicTodayQ, runningId, DayAvail.blockedWall(c, logicTodayQ));
+                    pool, base, DayAccount.nowMinutes(),
+                    logicTodayQ, runningId, DayAvail.blockedWall(c, logicTodayQ), front);
             o.locked.addAll(calc.locked);
             o.additions.addAll(calc.additions);
             o.overflow.addAll(calc.overflow);

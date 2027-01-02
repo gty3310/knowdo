@@ -27,6 +27,10 @@ final class SettingsCatalog {
             {"habit_page_mode", "compact", BOOL},
             {"zhi2_mode", "page*", TEXT},
             {"ui", "float_enabled", BOOL},
+            // 今天安排页当天挑的最重要几件、拖出来的顺序、昨天剩下的定过哪些
+            {"day_picks", "picks", TEXT},
+            {"day_picks", "order", TEXT},
+            {"day_picks", "decided", TEXT},
             // 屏幕守卫与提醒
             {"screenguard", "enabled", BOOL},
             {"screenguard", "nsfw_one_shot", BOOL},
@@ -136,7 +140,6 @@ final class SettingsCatalog {
             {"over_plan_gate", "弹过没有"},
             {"overturn_state", "出错记录"},
             {"pause_lock", "进行中的暂停"},
-            {"plan_today", "今天安排页当天已表过态的任务"},
             {"quick_reschedule", "撤销用的快照"},
             {"rollover", "今天滚动过没有"},
             {"sbsync", "同步进度"},

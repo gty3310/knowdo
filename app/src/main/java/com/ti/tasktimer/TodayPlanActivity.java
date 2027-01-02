@@ -5,11 +5,13 @@ import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.method.LinkMovementMethod;
+import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -67,6 +69,8 @@ import java.util.Set;
  * 2027-01-03 改版（docs/UI-RULES.md）：卡片不画边框、按时长定高、右边一段细条；
  * 平时只见名字和时长，点开在原地出全部操作；滚进来的「昨」任务单独一组、卡上
  * 一按改到哪天；改日期可撤销；推到别天的收成一行；时段与可支配时间收在一行后面。
+ * 每天挑最重要一件（必选）、第二第三（可选），长按拖顺序（{@link DayPicks}，跟账号走）；
+ * 锁时段在清单里占一样高的位置；挑过或拖过后「排进日程」按清单顺序重排、可撤销。
  */
 public class TodayPlanActivity extends Activity {
     private TaskStore store;
@@ -111,6 +115,7 @@ public class TodayPlanActivity extends Activity {
     private LinearLayout aiPanel;
     private LinearLayout aiMsgCol;
     private ScrollView aiScroll;
+    private ScrollView pageScroll;
     private EditText aiInput;
     private TextView aiSendBtn;
     private final List<ChatStore.Msg> aiMsgs = new ArrayList<>();
@@ -494,6 +499,7 @@ public class TodayPlanActivity extends Activity {
 
         cardsBox = new LinearLayout(this);
         cardsBox.setOrientation(LinearLayout.VERTICAL);
+        cardsBox.setOnDragListener(this::onCardDrag);
         col.addView(cardsBox, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -520,7 +526,7 @@ public class TodayPlanActivity extends Activity {
 
         // v1.55.0：整页包一层 FrameLayout，AI 聊天面板作底部浮层（近全屏高）
         FrameLayout frame = new FrameLayout(this);
-        ScrollView pageScroll = new ScrollView(this);
+        pageScroll = new ScrollView(this);
         pageScroll.setFillViewport(true);
         pageScroll.setBackgroundColor(Ui.bg(this));
         pageScroll.addView(root, new ScrollView.LayoutParams(
@@ -1433,6 +1439,7 @@ public class TodayPlanActivity extends Activity {
         });
         frozenOrder.clear();
         for (TaskItem t : list) frozenOrder.add(t.id);
+        DayPicks.setOrder(this, logicToday, new ArrayList<>()); // 挑中的几件仍在最前
         refreshCards();
     }
 
@@ -1711,16 +1718,7 @@ public class TodayPlanActivity extends Activity {
             }
             if (!today.isEmpty()) cardsBox.addView(groupTitle(s("今天", "Today")));
         }
-        int[] remain = new int[today.size()];
-        for (int i = 0; i < today.size(); i++) remain[i] = remainOf(today.get(i));
-        int dayLeft = OverPlanGate.dayLeftMinutes(this, logicToday);
-        int over = PlanLayout.firstOverflow(remain, dayLeft);
-        for (int i = 0; i < today.size(); i++) {
-            if (i == over) cardsBox.addView(overflowMark(remain, dayLeft));
-            boolean out = over >= 0 && i >= over;
-            int color = out ? Kit.outline(this) : i == 0 ? Ui.text(this) : i < 3 ? Ui.sub(this) : Kit.outline(this);
-            cardsBox.addView(withStrip(buildCard(today.get(i)), remain[i], color), topMargin(8));
-        }
+        if (!today.isEmpty()) addTodayCards(today);
         if (!later.isEmpty()) {
             TextView more = new TextView(this);
             more.setText(s("改到别天 " + later.size() + " 件", later.size() + " moved to another day")
@@ -1733,6 +1731,202 @@ public class TodayPlanActivity extends Activity {
             cardsBox.addView(more, topMargin(0));
             if (postponedOpen) for (TaskItem t : later) cardsBox.addView(buildCard(t), topMargin(8));
         }
+    }
+
+    // ---------------- 今天这组：挑三件、拖顺序、占用时段 ----------------
+
+    private void addTodayCards(List<TaskItem> today) {
+        List<String> ids = new ArrayList<>();
+        Map<String, TaskItem> byId = new HashMap<>();
+        for (TaskItem t : today) {
+            ids.add(t.id);
+            byId.put(t.id, t);
+        }
+        final List<String> picks = DayPicks.picks(this, logicToday);
+        picks.retainAll(ids);
+        List<String> order = PlanLayout.arrange(ids, picks, DayPicks.order(this, logicToday));
+
+        TextView hint = new TextView(this);
+        hint.setText(picks.isEmpty() ? s("先挑今天最重要的一件。", "First pick the one that matters most.")
+                : picks.size() < DayPicks.MAX
+                ? s("还可以再挑 " + (DayPicks.MAX - picks.size()) + " 件。长按可以拖顺序。",
+                        "Room for " + (DayPicks.MAX - picks.size()) + " more. Long-press to reorder.")
+                : s("三件定了。长按可以拖顺序。", "Three chosen. Long-press to reorder."));
+        hint.setTextSize(15);
+        hint.setTypeface(Typeface.SERIF);
+        hint.setTextColor(Ui.text(this));
+        hint.setPadding(0, dp(10), 0, dp(2));
+        cardsBox.addView(hint);
+
+        int[] remain = new int[order.size()];
+        for (int i = 0; i < order.size(); i++) remain[i] = remainOf(byId.get(order.get(i)));
+        int dayLeft = OverPlanGate.dayLeftMinutes(this, logicToday);
+        int over = PlanLayout.firstOverflow(remain, dayLeft);
+
+        List<DayAvail.Seg> locks = DayAvail.locksFor(this, logicToday);
+        int wake = DayAvail.wakeMin(this);
+        int[][] wall = new int[locks.size()][];
+        for (int i = 0; i < locks.size(); i++) {
+            wall[i] = new int[]{wake + locks.get(i).s, wake + locks.get(i).e};
+        }
+        int now = DayAccount.nowMinutes();
+        if (TodayScope.beforeDayStart(TaskItem.today(), logicToday)) now += 1440; // 过了零点还算昨天
+        int[] slot = PlanLayout.lockSlots(remain, now, wall);
+
+        for (int i = 0; i <= order.size(); i++) {
+            for (int k = 0; k < slot.length; k++) {
+                if (slot[k] == i) cardsBox.addView(lockRow(locks.get(k), wall[k]), topMargin(8));
+            }
+            if (i == order.size()) break;
+            if (i == over) cardsBox.addView(overflowMark(remain, dayLeft));
+            final TaskItem t = byId.get(order.get(i));
+            int rank = picks.indexOf(t.id) + 1;
+            boolean out = over >= 0 && i >= over;
+            int color = out ? Kit.outline(this) : rank == 1 ? Ui.text(this)
+                    : rank > 1 ? Ui.sub(this) : Kit.outline(this);
+            View card = buildTodayCard(t, rank, picks.size() < DayPicks.MAX);
+            final View row = withStrip(card, remain[i], color);
+            row.setTag(t.id);
+            card.setOnLongClickListener(v -> {
+                row.setAlpha(0.35f);
+                if (!row.startDragAndDrop(null, new View.DragShadowBuilder(row), row, 0)) row.setAlpha(1f);
+                return true;
+            });
+            cardsBox.addView(row, topMargin(8));
+        }
+    }
+
+    /** 今天这组的卡：左边挑选（空圈／第几件），最重要那件填墨色。 */
+    private View buildTodayCard(final TaskItem t, int rank, boolean canPick) {
+        boolean open = t.id.equals(expandedId);
+        boolean filled = rank == 1 && !open;
+        int fg = filled ? Ui.onAccent(this) : Ui.text(this);
+        int sub = filled ? Ui.onAccent(this) : Ui.sub(this);
+        LinearLayout card = cardShell(t);
+        if (filled) card.setBackground(round(Ui.text(this), 18));
+        card.setPadding(dp(4), dp(4), dp(14), dp(10));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        FrameLayout mark = new FrameLayout(this);
+        if (rank > 0) {
+            TextView n = new TextView(this);
+            n.setText(String.valueOf(rank));
+            n.setTextSize(16);
+            n.setTypeface(Typeface.SERIF, Typeface.BOLD);
+            n.setTextColor(fg);
+            n.setGravity(Gravity.CENTER);
+            mark.addView(n, new FrameLayout.LayoutParams(dp(44), dp(44)));
+        } else if (canPick) {
+            View circle = new View(this);
+            GradientDrawable ring = new GradientDrawable();
+            ring.setShape(GradientDrawable.OVAL);
+            ring.setStroke(dp(2), Kit.outline(this));
+            circle.setBackground(ring);
+            mark.addView(circle, new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER));
+        }
+        if (rank > 0 || canPick) {
+            mark.setContentDescription(rank > 0 ? s("取消挑选", "Unpick") : s("挑为最重要", "Pick"));
+            mark.setOnClickListener(v -> togglePick(t.id));
+        }
+        head.addView(mark, new LinearLayout.LayoutParams(dp(44), dp(48)));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(0, dp(12), 0, 0);
+        addCardHead(col, t, DayAccount.fmtDur(remainOf(t)), fg, sub);
+        head.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(head, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        if (open) {
+            LinearLayout details = new LinearLayout(this);
+            details.setOrientation(LinearLayout.VERTICAL);
+            details.setPadding(dp(12), 0, 0, 0);
+            addDetails(details, t);
+            card.addView(details, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        return card;
+    }
+
+    private void togglePick(String id) {
+        List<String> picks = DayPicks.picks(this, logicToday);
+        List<String> visible = new ArrayList<>();
+        for (int i = 0; i < cardsBox.getChildCount(); i++) {
+            Object tag = cardsBox.getChildAt(i).getTag();
+            if (tag instanceof String) visible.add((String) tag);
+        }
+        picks.retainAll(visible); // 做完、删掉、改走的不再占名额
+        if (!picks.remove(id) && picks.size() < DayPicks.MAX) picks.add(id);
+        DayPicks.setPicks(this, logicToday, picks);
+        refreshCards();
+    }
+
+    /** 午睡、开会：不画卡，左边留一样高的位置只写名字和时间。 */
+    private View lockRow(DayAvail.Seg g, int[] wall) {
+        int minutes = wall[1] - wall[0];
+        TextView name = new TextView(this);
+        String title = g.name.isEmpty() ? s("占用时段", "Blocked") : g.name;
+        name.setText(title + " · " + LocalAutoScheduler.hhmm(wall[0] % 1440) + "–"
+                + LocalAutoScheduler.hhmm(wall[1] % 1440));
+        name.setTextSize(13);
+        name.setTextColor(Ui.sub(this));
+        name.setGravity(Gravity.CENTER_VERTICAL);
+        name.setPadding(dp(16), 0, 0, 0);
+        return withStrip(name, minutes, Ui.muted(this));
+    }
+
+    private boolean onCardDrag(View v, DragEvent ev) {
+        if (!(ev.getLocalState() instanceof View)) return false;
+        View row = (View) ev.getLocalState();
+        switch (ev.getAction()) {
+            case DragEvent.ACTION_DRAG_LOCATION:
+                scrollNearEdge(ev.getY());
+                break;
+            case DragEvent.ACTION_DROP: {
+                final String id = (String) row.getTag();
+                final float y = ev.getY();
+                cardsBox.post(() -> dropAt(id, y));
+                break;
+            }
+            case DragEvent.ACTION_DRAG_ENDED:
+                row.setAlpha(1f);
+                break;
+            default:
+                break;
+        }
+        return true;
+    }
+
+    /** 落在哪：数一数中线在手指上方的其他卡。挑中几件不变，最前面那几件就是挑中的。 */
+    private void dropAt(String id, float y) {
+        List<String> ids = new ArrayList<>();
+        int to = 0;
+        for (int i = 0; i < cardsBox.getChildCount(); i++) {
+            View child = cardsBox.getChildAt(i);
+            if (!(child.getTag() instanceof String)) continue;
+            String other = (String) child.getTag();
+            ids.add(other);
+            if (!other.equals(id) && (child.getTop() + child.getBottom()) / 2f < y) to++;
+        }
+        int from = ids.indexOf(id);
+        if (from < 0 || from == to) return;
+        List<String> order = PlanLayout.move(ids, from, to);
+        List<String> picks = DayPicks.picks(this, logicToday);
+        picks.retainAll(ids);
+        if (!picks.isEmpty()) {
+            DayPicks.setPicks(this, logicToday, new ArrayList<>(order.subList(0, picks.size())));
+        }
+        DayPicks.setOrder(this, logicToday, order);
+        refreshCards();
+    }
+
+    private void scrollNearEdge(float yInCards) {
+        if (pageScroll == null) return;
+        Rect r = new Rect(0, (int) yInCards, 0, (int) yInCards);
+        pageScroll.offsetDescendantRectToMyCoords(cardsBox, r);
+        if (r.top < dp(90)) pageScroll.scrollBy(0, -dp(14));
+        else if (r.top > pageScroll.getHeight() - dp(150)) pageScroll.scrollBy(0, dp(14));
     }
 
     private LinearLayout.LayoutParams topMargin(int d) {
@@ -1809,18 +2003,22 @@ public class TodayPlanActivity extends Activity {
     }
 
     private void addCardHead(LinearLayout card, TaskItem t, String right) {
+        addCardHead(card, t, right, Ui.text(this), Ui.sub(this));
+    }
+
+    private void addCardHead(LinearLayout card, TaskItem t, String right, int fg, int dim) {
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         TextView nm = new TextView(this);
         nm.setText(t.title);
         nm.setTextSize(16);
         nm.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        nm.setTextColor(Ui.text(this));
+        nm.setTextColor(fg);
         top.addView(nm, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView r = new TextView(this);
         r.setText(right);
         r.setTextSize(12);
-        r.setTextColor(Ui.sub(this));
+        r.setTextColor(dim);
         r.setPadding(dp(8), 0, 0, 0);
         top.addView(r);
         card.addView(top, new LinearLayout.LayoutParams(
@@ -1833,7 +2031,7 @@ public class TodayPlanActivity extends Activity {
             TextView lv = new TextView(this);
             lv.setText(sub);
             lv.setTextSize(12);
-            lv.setTextColor(Ui.sub(this));
+            lv.setTextColor(dim);
             lv.setMaxLines(1);
             lv.setEllipsize(android.text.TextUtils.TruncateAt.END);
             lv.setPadding(0, dp(2), 0, 0);
@@ -2207,6 +2405,11 @@ public class TodayPlanActivity extends Activity {
         // 灰卡不进本页排程输入（v1.54.0）：现算与落盘都走排除版，排块算法本身
         // （LocalAutoScheduler.plan）一字未动。灰卡 id 在按下这一刻现算。
         final Set<String> grey = greyIdSet();
+        final List<String> front = chosenOrder();
+        if (!front.isEmpty() && Supa.isLoggedIn(this)) {
+            replanInOrder(front, grey);
+            return;
+        }
         LocalAutoScheduler.Plan p = LocalAutoScheduler.computeLocalExcluding(this, store, grey);
         showOverflow(p.overflow);
         if (p.additions.isEmpty() && p.overflow.isEmpty()) {
@@ -2226,6 +2429,50 @@ public class TodayPlanActivity extends Activity {
         });
     }
 
+    /** 挑过或拖过时，清单里从上到下的顺序；都没有则为空（照旧自动排）。 */
+    private List<String> chosenOrder() {
+        boolean chosen = !DayPicks.picks(this, logicToday).isEmpty()
+                || !DayPicks.order(this, logicToday).isEmpty();
+        List<String> out = new ArrayList<>();
+        for (int i = 0; chosen && i < cardsBox.getChildCount(); i++) {
+            Object tag = cardsBox.getChildAt(i).getTag();
+            if (tag instanceof String) out.add((String) tag);
+        }
+        return out;
+    }
+
+    /** 按清单顺序重排今天还没做的块（手拖过的块、正在计时的不动），可撤销。 */
+    private void replanInOrder(final List<String> front, final Set<String> grey) {
+        new Thread(() -> {
+            final LocalAutoScheduler.RescheduleOutcome o = SyncManager.applyQuickReschedule(
+                    this, store, "KnowDo App（今天安排页按清单顺序）", front, grey);
+            runOnUiThread(() -> {
+                if (o.error != null) {
+                    Toast.makeText(this, o.error, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                showOverflow(o.overflow);
+                refreshAll();
+                final JSONObject before = o.previousSchedule;
+                String done = o.overflow.isEmpty()
+                        ? s("日程按清单顺序排好了", "Planned in your order")
+                        : s("排好了，有几件 22:30 前排不下", "Planned; some don't fit");
+                if (before == null) {
+                    Toast.makeText(this, done, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                showUndo(done, () -> new Thread(() -> {
+                    final String err = SyncManager.restoreScheduleSnapshot(this, before,
+                            "KnowDo App（今天安排页撤销）");
+                    runOnUiThread(() -> {
+                        if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show();
+                        refreshAll();
+                    });
+                }).start());
+            });
+        }).start();
+    }
+
     /**
      * 「开始今天」（v1.41.0，用户亲定）：排满没排满由用户说了算，点它直接结束
      * 安排、进入今天，不弹窗、不拦截、不动已有排程一字。本页其余编辑都是点按
@@ -2236,6 +2483,15 @@ public class TodayPlanActivity extends Activity {
      */
     private void onStartToday() {
         if (freeInput != null && freeInput.hasFocus()) applyFreeInput();
+        boolean hasToday = false;
+        for (int i = 0; i < cardsBox.getChildCount(); i++) {
+            hasToday |= cardsBox.getChildAt(i).getTag() instanceof String;
+        }
+        if (hasToday && DayPicks.picks(this, logicToday).isEmpty()) {
+            Toast.makeText(this, s("先挑今天最重要的一件：点卡片左边的圆圈",
+                    "Pick the most important one first: tap the circle"), Toast.LENGTH_LONG).show();
+            return;
+        }
         finish();
     }
 

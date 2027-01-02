@@ -200,6 +200,19 @@ public final class LocalAutoScheduler {
         };
     }
 
+    /** candidateOrder 前面再加一层：front 里列了的按列出的次序排在最前（今天安排页拖出来的顺序）。 */
+    public static Comparator<Candidate> orderWithFront(String logicToday, final List<String> front) {
+        final Comparator<Candidate> base = candidateOrder(logicToday);
+        if (front == null || front.isEmpty()) return base;
+        return (a, b) -> {
+            int ia = front.indexOf(a.id), ib = front.indexOf(b.id);
+            if (ia >= 0 && ib >= 0) return Integer.compare(ia, ib);
+            if (ia >= 0) return -1;
+            if (ib >= 0) return 1;
+            return base.compare(a, b);
+        };
+    }
+
     /** 排序规则的原文（给 AI 重排做基准逻辑时整段引用，与 candidateOrder 同源，不许另行改写）。 */
     public static String rulesText() {
         return "先排置顶组：时长不超过 15 分钟、优先级是必做或重要、且截止日期是今天（或已逾期）的任务，"
@@ -243,6 +256,11 @@ public final class LocalAutoScheduler {
      */
     public static Plan plan(List<Candidate> cands, List<Block> existing, int nowMin,
                             String logicToday, List<int[]> blocked) {
+        return plan(cands, existing, nowMin, logicToday, blocked, null);
+    }
+
+    public static Plan plan(List<Candidate> cands, List<Block> existing, int nowMin,
+                            String logicToday, List<int[]> blocked, List<String> front) {
         Plan plan = new Plan();
         Set<String> scheduledIds = new HashSet<>();
         List<int[]> busy = new ArrayList<>();
@@ -264,7 +282,7 @@ public final class LocalAutoScheduler {
             if (scheduledIds.contains(cd.id)) continue;
             todo.add(cd);
         }
-        todo.sort(candidateOrder(logicToday));
+        todo.sort(orderWithFront(logicToday, front));
         // 空档表：[nowMin, DAY_END] 扣掉 busy
         busy.sort(Comparator.comparingInt(iv -> iv[0]));
         List<int[]> free = new ArrayList<>();
@@ -330,6 +348,13 @@ public final class LocalAutoScheduler {
     public static RescheduleOutcome computeReschedule(List<Candidate> cands, List<Block> existing,
                                                         int nowMin, String logicToday,
                                                         String runningTaskId, List<int[]> blocked) {
+        return computeReschedule(cands, existing, nowMin, logicToday, runningTaskId, blocked, null);
+    }
+
+    public static RescheduleOutcome computeReschedule(List<Candidate> cands, List<Block> existing,
+                                                        int nowMin, String logicToday,
+                                                        String runningTaskId, List<int[]> blocked,
+                                                        List<String> front) {
         RescheduleOutcome o = new RescheduleOutcome();
         java.util.Map<String, Candidate> byId = new java.util.HashMap<>();
         for (Candidate cd : cands) byId.put(cd.id, cd);
@@ -351,7 +376,7 @@ public final class LocalAutoScheduler {
             if (lockedIds.contains(cd.id)) continue;
             pool.add(cd);
         }
-        Plan p = plan(pool, o.locked, nowMin, logicToday, blocked);
+        Plan p = plan(pool, o.locked, nowMin, logicToday, blocked, front);
         o.additions.addAll(p.additions);
         o.overflow.addAll(p.overflow);
         return o;
