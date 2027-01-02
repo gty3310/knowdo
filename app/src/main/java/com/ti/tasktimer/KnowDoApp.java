@@ -25,8 +25,8 @@ public class KnowDoApp extends Application {
 
     @Override public void onCreate() {
         super.onCreate();
-        // 崩溃上报（v1.98.1）：装未捕获异常 handler（内部链回原 handler）＋
-        // 面包屑起点；测试者模式关着时记录侧全程空操作
+        // 崩溃上报：接入 Firebase Crashlytics（Java + NDK），所有用户默认开启；
+        // 缺少 google-services.json 的构建自动安全降级为空操作
         CrashReporter.install(this);
         CrashReporter.crumb("app_start");
         // 设置一改就记时间，跨手机按时间新的胜（见 SettingsSync）
@@ -52,6 +52,7 @@ public class KnowDoApp extends Application {
             @Override public void onActivityCreated(Activity a, Bundle b) { }
             @Override public void onActivityResumed(Activity a) {
                 resumedRef = new WeakReference<>(a);
+                CrashReporter.setPage(a.getClass().getSimpleName());
             }
             @Override public void onActivityPaused(Activity a) {
                 if (resumedRef != null && resumedRef.get() == a) resumedRef = null;
