@@ -78,6 +78,16 @@ public final class EndTier {
     }
 
     /**
+     * 进加时流程前时长已经说过且在额度内：返回这个分钟数，流程里只确认、不重选；
+     * 返回 0＝要在流程里选（还没说，或超出这次上限）。
+     */
+    public static int askedMin(int requestedSec, int capMin) {
+        if (requestedSec <= 0) return 0;
+        int min = Math.max(1, Math.round(requestedSec / 60f));
+        return capMin == UNLIMITED || min <= capMin ? min : 0;
+    }
+
+    /**
      * 选时长步的标准选项（分钟，升序去重）：基数的 +50%、+5、+10、+15，
      * 过滤掉超过 cap 的；cap 为正数且不在表内时把 cap 本身补进去（封顶 120 分）。
      */
