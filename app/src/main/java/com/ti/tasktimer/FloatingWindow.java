@@ -134,7 +134,7 @@ public class FloatingWindow {
 
     public static Display resolveDisplay(Context c) {
         Display d = new Display();
-        TaskStore store = new TaskStore(c);
+        TaskStore store = TaskStore.peek(c); // 只读：每秒多次调用，不能每次重读全部任务
         if (TimerState.isRunning(c)) {
             d.state = ST_RUNNING;
             d.task = store.byId(TimerState.taskId(c));
@@ -159,15 +159,31 @@ public class FloatingWindow {
             d.remainMs = FindNextTimer.remainMs(c);
             return d;
         }
-        for (TaskItem t : store.visibleSorted()) {
-            if (!t.isDoneToday()) {
-                d.state = ST_IDLE;
-                d.task = t;
-                d.title = t.title;
-                return d;
-            }
+        TaskItem first = firstUndone(store);
+        if (first != null) {
+            d.state = ST_IDLE;
+            d.task = first;
+            d.title = first.title;
         }
         return d;
+    }
+
+    private static TaskStore firstFrom;
+    private static String firstDay = "";
+    private static TaskItem first;
+
+    /** 排序全部任务挑第一件：同一份快照、同一天只排一次。 */
+    private static synchronized TaskItem firstUndone(TaskStore store) {
+        String day = TaskItem.today();
+        if (store != firstFrom || !day.equals(firstDay)) {
+            firstFrom = store;
+            firstDay = day;
+            first = null;
+            for (TaskItem t : store.visibleSorted()) {
+                if (!t.isDoneToday()) { first = t; break; }
+            }
+        }
+        return first;
     }
 
     public static String displaySummary(Context c) {

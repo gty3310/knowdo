@@ -48,8 +48,8 @@ public final class ExtendFlow {
     }
 
     /**
-     * @param requestedSec 宿主按钮带来的意向时长（秒）；在额度内时置顶为首选，
-     *                     超额度则不出现（只能选额度内的）
+     * @param requestedSec 已经说过的时长（秒）；在额度内就不再重选，只确认一次。
+     *                     0＝还没说，或超额度时，在流程里选（只能选额度内的）
      */
     public static void start(final Context c, final LinearLayout container,
                              final int requestedSec, final Host host) {
@@ -114,7 +114,9 @@ public final class ExtendFlow {
         stepLabel.setPadding(0, 0, 0, dp(c, 6));
         container.addView(stepLabel);
         final EditText step = new EditText(c);
-        step.setHint(Strings.extStepHint());
+        if (EndTier.askedMin(requestedSec, open ? EndTier.UNLIMITED : quota.capMin) == 0) {
+            step.setHint(Strings.extStepHint()); // 提示语说的是「再选加多少」，只在要选时出现
+        }
         step.setTextSize(17);
         step.setTextColor(Ui.text(c));
         step.setHintTextColor(Ui.sub(c));
@@ -128,13 +130,23 @@ public final class ExtendFlow {
         status.setPadding(0, dp(c, 8), 0, 0);
         container.addView(status);
 
+        // 时长在外面已经说过（过半页按钮、聊天里说的、行页 +15、心法）且在额度内：
+        // 这里不再让人重选，写完下一步点一次就算上
+        final int asked = EndTier.askedMin(requestedSec, open ? EndTier.UNLIMITED : quota.capMin);
+        if (asked > 0) {
+            Button ok = flowButton(c, "确定 +" + asked + " 分钟", true,
+                    () -> tryCommit(c, task, tier, open, quota, step, status, asked, host));
+            LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(c, 60));
+            olp.topMargin = dp(c, 10);
+            ok.setLayoutParams(olp);
+            container.addView(ok);
+            addBack(c, container, host);
+            return;
+        }
+
         int baseForOptions = open ? Math.max(1, TimerState.openApproxSec(c) / 60) : quota.baseMin;
         List<Integer> options = EndTier.optionsFor(baseForOptions, open ? EndTier.UNLIMITED : quota.capMin);
-        if (requestedSec > 0) {
-            int reqMin = Math.max(1, Math.round(requestedSec / 60f));
-            boolean allowed = open || quota.capMin == EndTier.UNLIMITED || reqMin <= quota.capMin;
-            if (allowed && !options.contains(reqMin)) options.add(0, reqMin);
-        }
         for (final int min : options) {
             Button b = flowButton(c, "+" + min + " 分钟", false,
                     () -> tryCommit(c, task, tier, open, quota, step, status, min, host));
@@ -170,7 +182,10 @@ public final class ExtendFlow {
         blp.topMargin = dp(c, 8);
         customBtn.setLayoutParams(blp);
         container.addView(customBtn);
+        addBack(c, container, host);
+    }
 
+    private static void addBack(Context c, LinearLayout container, Host host) {
         Button back = flowButton(c, Strings.extBack(), false, host::onCancelled);
         LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(c, 60));

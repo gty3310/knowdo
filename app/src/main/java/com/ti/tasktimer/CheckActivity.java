@@ -22,10 +22,10 @@ import android.widget.TextView;
 /**
  * 全屏检查页：由 AlertHelper 拉起（熄屏走 FSI，亮屏走直接启动），两种状态同一个页面。
  * 过半页：能做完 / 做不完→写下办法。
- * 结束页：做完了→回写任务完成状态并回列表；没做完→加时（+50% / +5 / +10 / +15 分钟 / 自定义）。
+ * 结束页：做完了→回写任务完成状态并回列表；没做完→「加时」进 ExtendFlow，时长在里面选一次。
  * v1.8.0：只改外观为极简全屏（主题色＋圆角纵排大按钮，文案走 Strings 中/英）；
  * 按钮语义、选项、日志与回写行为与旧版完全一致。另按定稿设计补键盘：回车=主按钮、
- * Q/W/E=前三个加时选项（旧版无键盘处理，本次为纯加法；输入框聚焦时不拦截）。
+ * Q=加时（旧版无键盘处理，本次为纯加法；输入框聚焦时不拦截）。
  */
 public class CheckActivity extends Activity {
     public static final String EXTRA_TYPE = "type";
@@ -34,7 +34,7 @@ public class CheckActivity extends Activity {
     private LinearLayout root;
     private LinearLayout footer;
     private Runnable primaryAction; // 回车触发的主按钮动作（当前阶段的主按钮）
-    private Runnable keyQ, keyW, keyE; // 结束页前三个加时选项
+    private Runnable keyQ; // 结束页「加时」的 Q 快捷键
     private ChatPanel endChatPanel; // 结束页内嵌聊天区（v1.24.0，只在 showEnd 里建）
     // v2.21.0：结束页聊天室模式（与 CheckOverlay 镜像，ChatRoomModule 宿主）
     private ScrollView scrollPage;
@@ -156,10 +156,6 @@ public class CheckActivity extends Activity {
             if (primaryAction != null) { primaryAction.run(); return true; }
         } else if (keyCode == KeyEvent.KEYCODE_Q) {
             if (keyQ != null) { keyQ.run(); return true; }
-        } else if (keyCode == KeyEvent.KEYCODE_W) {
-            if (keyW != null) { keyW.run(); return true; }
-        } else if (keyCode == KeyEvent.KEYCODE_E) {
-            if (keyE != null) { keyE.run(); return true; }
         }
         return super.onKeyDown(keyCode, event);
     }
@@ -170,7 +166,7 @@ public class CheckActivity extends Activity {
     private void showHalfStage1() {
         clear();
         primaryAction = null;
-        keyQ = keyW = keyE = null;
+        keyQ = null;
         title(Strings.chkHalfTitle());
         subtitle(Strings.chkHalfSub(taskName()));
         Runnable okAct = () -> {
@@ -343,7 +339,7 @@ public class CheckActivity extends Activity {
     // ---------- 子任务页（v1.11.0） ----------
     private void showSub() {
         clear();
-        keyQ = keyW = keyE = null;
+        keyQ = null;
         final int idx = TimerState.subIndex(this);
         final int count = TimerState.subCount(this);
         final String subName = TimerState.subTitle(this);
@@ -362,10 +358,7 @@ public class CheckActivity extends Activity {
         pinFooter(next);
         spacer();
         Button extend = bigButton(Strings.subExtend(), false, null);
-        extend.setOnClickListener(v -> {
-            // 子任务页「加时」：进选时长步，各时长钮走 ExtendFlow 全流程（issue #24）
-            showSubExtend();
-        });
+        extend.setOnClickListener(v -> gatedExtend(0)); // 时长进流程后只选一次
         root.addView(extend);
         spacer();
         Button skip = bigButton(Strings.subSkip(), false, null);
@@ -382,70 +375,12 @@ public class CheckActivity extends Activity {
         root.addView(whole);
     }
 
-    /** 子任务加时：口径与结束页相同（+50% 按当前子任务的计划分钟算）。 */
-    private void showSubExtend() {
-        clear();
-        primaryAction = null;
-        keyQ = keyW = keyE = null;
-        title(Strings.subExtend());
-        subtitle(Strings.subCheckSub(taskName(), TimerState.subIndex(this) + 1,
-                TimerState.subCount(this), TimerState.subTitle(this)));
-        TextView label = new TextView(this);
-        label.setText(Strings.chkExtendLabel());
-        label.setTextSize(16);
-        label.setTextColor(Ui.sub(this));
-        label.setGravity(Gravity.CENTER);
-        root.addView(label);
-        spacerSmall();
-        int subMin = currentSubMinutes();
-        final int halfSec = Math.max(1, subMin / 2) * 60;
-        root.addView(extendButton(Strings.chkPlus50(Math.max(1, subMin / 2)), halfSec, "Q"));
-        keyQ = () -> gatedExtend(halfSec);
-        spacerSmall();
-        root.addView(extendButton(Strings.chkPlus5(), 300, "W"));
-        keyW = () -> gatedExtend(300);
-        spacerSmall();
-        root.addView(extendButton(Strings.chkPlus10(), 600, "E"));
-        keyE = () -> gatedExtend(600);
-        spacerSmall();
-        root.addView(extendButton(Strings.chkPlus15(), 900, null));
-        spacerSmall();
-        final EditText custom = new EditText(this);
-        custom.setHint(Strings.chkCustomHint());
-        custom.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        custom.setTextSize(17);
-        custom.setTextColor(Ui.text(this));
-        custom.setHintTextColor(Ui.sub(this));
-        custom.setGravity(Gravity.CENTER);
-        root.addView(custom);
-        Button customBtn = bigButton(Strings.chkCustomBtn(), false, null);
-        customBtn.setOnClickListener(v -> {
-            try {
-                int min = Integer.parseInt(custom.getText().toString().trim());
-                if (min > 0) gatedExtend(min * 60);
-            } catch (NumberFormatException ignored) { }
-        });
-        root.addView(customBtn);
-    }
-
-    /** 当前子任务的计划分钟（从任务的子任务表按运行态 id 查，查不到退回总时长）。 */
-    private int currentSubMinutes() {
-        TaskItem t = new TaskStore(this).byId(TimerState.taskId(this));
-        if (t != null) {
-            String sid = TimerState.subId(this);
-            for (Subtask s : t.subtasks) if (s.id.equals(sid)) return Math.max(1, s.minutes);
-            int i = TimerState.subIndex(this);
-            if (i >= 0 && i < t.subtasks.size()) return Math.max(1, t.subtasks.get(i).minutes);
-        }
-        return Math.max(1, TimerState.totalSec(this) / 60);
-    }
-
     // ---------- 硬停页（issue #24） ----------
     /** 到点硬停后的结束页：只报结果＋【标为完成】【切换任务】，没有加时入口。 */
     private void showHardStop() {
         clear();
         primaryAction = null;
-        keyQ = keyW = keyE = null;
+        keyQ = null;
         title(Strings.chkHardStopTitle());
         subtitle(Strings.chkHardStopSub(taskName()));
         addAspiration();
@@ -467,7 +402,7 @@ public class CheckActivity extends Activity {
     private void showOpenPrompt() {
         clear();
         primaryAction = null;
-        keyQ = keyW = keyE = null;
+        keyQ = null;
         AlertHelper.cancelOpenPrompt(this);
         title(Strings.openPromptTitle());
         int usedMin = (int) Math.max(0,
@@ -500,7 +435,7 @@ public class CheckActivity extends Activity {
         clear();
         // 硬停（issue #24）：strict 或次数用尽到点——只给完成/切换，不给加时入口
         if (TimerState.isHardStopped(this)) { showHardStop(); return; }
-        keyQ = keyW = keyE = null;
+        keyQ = null;
         // 结束页催促（v1.21.1）：页面真展示出来了——经响铃页转入的结束在此武装
         // 升级链（锚点＝展示时刻）；直达路径在 fire 时已武装，这里只续排无-op
         EndNag.noteEndPageShown(this);
@@ -512,7 +447,7 @@ public class CheckActivity extends Activity {
 
     /**
      * 结束页聊天室（v2.21.0，与 CheckOverlay.enterEndRoom 镜像）：整页＝
-     * 完整聊天（全历史）＋场景卡（志向/原则问询）＋动作区（加时钮排，
+     * 完整聊天（全历史）＋场景卡（志向/原则问询）＋动作区（加时钮，
      * 仍过动机门）＋底部红色「做完了」大钮。键盘口径保留：Enter＝做完了，
      * Q/W/E＝前三个加时选项。
      */
@@ -567,57 +502,16 @@ public class CheckActivity extends Activity {
         room.addView(done);
     }
 
-    /** 加时动作排（聊天室动作区版）：+50% / +5 / +10 / +15 / 自定义，全走 gatedExtend。 */
+    /** 加时入口（聊天室动作区）：只放一个「加时」钮，时长进流程后选一次就算上。 */
     private void buildExtendRow(LinearLayout slot) {
-        TextView label = new TextView(this);
-        label.setText(Strings.chkExtendLabel());
-        label.setTextSize(14);
-        label.setTextColor(Ui.sub(this));
-        label.setPadding(dp(20), dp(8), dp(20), dp(4));
-        slot.addView(label);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(dp(16), 0, dp(16), dp(4));
-        slot.addView(row);
-        final int totalMin = Math.max(1, TimerState.totalSec(this) / 60);
-        final int halfSec = Math.max(1, totalMin / 2) * 60;
-        String[] texts = {Strings.chkPlus50(Math.max(1, totalMin / 2)),
-                Strings.chkPlus5(), Strings.chkPlus10(), Strings.chkPlus15()};
-        int[] secs = {halfSec, 300, 600, 900};
-        for (int i = 0; i < texts.length; i++) {
-            final int addSec = secs[i];
-            Button b = bigButton(texts[i], false, null);
-            b.setOnClickListener(v -> gatedExtend(addSec));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) lp.leftMargin = dp(8);
-            b.setLayoutParams(lp);
-            row.addView(b);
-        }
-        keyQ = () -> gatedExtend(halfSec);
-        keyW = () -> gatedExtend(300);
-        keyE = () -> gatedExtend(600);
-        LinearLayout crow = new LinearLayout(this);
-        crow.setOrientation(LinearLayout.HORIZONTAL);
-        crow.setPadding(dp(16), dp(4), dp(16), dp(8));
-        slot.addView(crow);
-        final EditText custom = new EditText(this);
-        custom.setHint(Strings.chkCustomHint());
-        custom.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        custom.setTextSize(16);
-        custom.setTextColor(Ui.text(this));
-        custom.setHintTextColor(Ui.sub(this));
-        custom.setLayoutParams(new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        crow.addView(custom);
-        Button customBtn = bigButton(Strings.chkCustomBtn(), false, null);
-        customBtn.setOnClickListener(v -> {
-            try {
-                int min = Integer.parseInt(custom.getText().toString().trim());
-                if (min > 0) gatedExtend(min * 60);
-            } catch (NumberFormatException ignored) { }
-        });
-        crow.addView(customBtn);
+        Button b = bigButton(Strings.subExtend(), false, null);
+        b.setOnClickListener(v -> gatedExtend(0));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(16), dp(8), dp(16), dp(4));
+        b.setLayoutParams(lp);
+        slot.addView(b);
+        keyQ = () -> gatedExtend(0);
     }
 
     /** 聊天室宿主口（与 CheckOverlay 镜像）：场景提示、加时转 gatedExtend、办成退场续聊。 */
@@ -747,20 +641,6 @@ public class CheckActivity extends Activity {
      * 都实时进同一条主线，回页签能接着看。原有按钮（做完了/加时）位置与行为不动，
      * 聊天区只是夹在志与按钮之间的一段；代理没部署时发送走既有友好报错，不假装发出。
      */
-    private Button extendButton(String text, final int addSec, String kbd) {
-        Button b = bigButton(text, false, kbd);
-        b.setOnClickListener(v -> gatedExtend(addSec));
-        return b;
-    }
-
-    /**
-     * 加时动机门（v1.72.0）：未过门时把本页换成自问层（MotiveGate 同一层组件）——
-     * 点「有/没有」先记一条动机事件（本地先行、立即放行），随后执行 afterGate：
-     * 点了具体时长来过门的，afterGate 就是执行那个时长（v1.95.1 起点一次到位，
-     * 不再回选时长步重选）；只是导航来过门的（子任务页「加时」按钮），
-     * afterGate 是进入选时长步。门内没有关闭/跳过入口；键盘 Q/W/E 在门层
-     * 同样不生效（keyQ 等已清空）。
-     */
     /**
      * 加时全流程（issue #24）：每次都走 ExtendFlow（动机门＋说下一步＋查额度＋
      * 带凭证加时），旧「本页只过一次门」口径作废。聊天室里在 roomHolder 内
@@ -778,21 +658,21 @@ public class CheckActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.MATCH_PARENT));
             primaryAction = null;
-            keyQ = keyW = keyE = null;
+            keyQ = null;
             ExtendFlow.start(this, gateBox, addSec, new ExtendFlow.Host() {
                 @Override public void onExtended(int sec) { exitWithChat(); }
                 @Override public void onCancelled() {
                     roomHolder.removeAllViews();
                     if (keep != null) roomHolder.addView(keep);
-                    keyQ = () -> gatedExtend(Math.max(60, TimerState.totalSec(CheckActivity.this) / 2));
-                    keyW = () -> gatedExtend(300);
-                    keyE = () -> gatedExtend(600);
+                    keyQ = () -> gatedExtend(0);
                     primaryAction = CheckActivity.this::completeWholeTask;
                 }
             });
             return;
         }
         clear();
+        primaryAction = null; // 流程层里回车不能再触发底下那页的主按钮
+        keyQ = null;
         ExtendFlow.start(this, root, addSec, new ExtendFlow.Host() {
             @Override public void onExtended(int sec) { finish(); }
             @Override public void onCancelled() {

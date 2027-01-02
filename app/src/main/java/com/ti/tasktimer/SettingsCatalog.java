@@ -45,6 +45,8 @@ final class SettingsCatalog {
             {"screenguard", "envuse_*", TEXT},
             // Mac 端传上来的已装软件清单，手机上挑电脑软件时用
             {"screenguard", "macapp_*", TEXT},
+            // 免监测任务里照常跑的心法（用到屏幕监测的默认停）：一条心法一个键
+            {"screenguard", "ngkeep_*", BOOL},
             // 强制模式怎么解锁，和各自的数
             {"screenguard", "force_exit", TEXT},
             {"screenguard", "force_steps", INT},
@@ -162,6 +164,7 @@ final class SettingsCatalog {
             {"xinfa_earn", "这把锁上「做事换时间」的提议"},
             {"xinfa_phone", "静音、勿扰到点恢复用的原状态，只对这台手机有意义"},
             {"xinfa_lock", "进行中的锁定"},
+            {"force_used", "强制任务里用过哪些软件，只用来排列表，是这台手机的使用记录"},
             {"zhi_cache", "缓存"},
             {"zhi_photo_pick", "选照片的临时状态"},
     };

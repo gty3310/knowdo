@@ -492,9 +492,18 @@ public final class TaskEditSheet {
         noGuardHint.setTextSize(12);
         noGuardHint.setTextColor(Ui.sub(ctx));
         noGuardHint.setPadding(0, dp(ctx, 4), 0, 0);
+        // 用到屏幕监测的心法默认一起停（NoGuardXinfa，用户 2027-01-02 定）：勾上时多一行写停了哪几条
+        final TextView noGuardXinfaHint = new TextView(ctx);
+        noGuardXinfaHint.setTextSize(12);
+        noGuardXinfaHint.setTextColor(Ui.sub(ctx));
+        noGuardXinfaHint.setPadding(0, dp(ctx, 2), 0, 0);
         final Runnable refreshNoGuard = () -> {
             setChip(noGuardChip, noGuard[0]);
             noGuardHint.setVisibility(noGuard[0] ? View.VISIBLE : View.GONE);
+            List<String> pausedXinfa = noGuard[0] ? safePausedNames(ctx) : new ArrayList<>();
+            noGuardXinfaHint.setText(pausedXinfa.isEmpty() ? ""
+                    : Strings.noGuardXinfaPaused(String.join(Strings.en() ? ", " : "、", pausedXinfa)));
+            noGuardXinfaHint.setVisibility(pausedXinfa.isEmpty() ? View.GONE : View.VISIBLE);
             for (TextView fc : focusDimChips) {
                 if (fc != null) fc.setAlpha(noGuard[0] ? 0.4f : 1f);
             }
@@ -505,9 +514,21 @@ public final class TaskEditSheet {
         });
         LinearLayout ngRow = new LinearLayout(ctx);
         ngRow.setOrientation(LinearLayout.HORIZONTAL);
+        ngRow.setGravity(Gravity.CENTER_VERTICAL);
         ngRow.addView(noGuardChip);
+        // 齿轮：长按挑免监测时照常跑的心法（账号设置，对所有免监测任务一样）；点一下只提示长按
+        final TextView noGuardGear = chip(ctx, "⚙", false);
+        noGuardGear.setContentDescription(Strings.noGuardXinfaTitle());
+        noGuardGear.setOnClickListener(v ->
+                Toast.makeText(ctx, Strings.noGuardXinfaGearTip(), Toast.LENGTH_SHORT).show());
+        noGuardGear.setOnLongClickListener(v -> {
+            NoGuardXinfaSheet.show(act, refreshNoGuard);
+            return true;
+        });
+        ngRow.addView(noGuardGear);
         col.addView(ngRow);
         col.addView(noGuardHint);
+        col.addView(noGuardXinfaHint);
         refreshNoGuard.run();
 
         // 编辑态的既有高级入口
@@ -1029,6 +1050,16 @@ public final class TaskEditSheet {
         t.setTextColor(Ui.sub(ctx));
         t.setPadding(0, dp(ctx, 14), 0, dp(ctx, 4));
         return t;
+    }
+
+    /** 免监测任务会停的心法名字；读不出就当没有（只影响提示行），不拦保存。 */
+    private static List<String> safePausedNames(Context ctx) {
+        try {
+            return NoGuardXinfa.pausedNames(ctx);
+        } catch (Exception e) {
+            android.util.Log.w("TaskEditSheet", "paused xinfa names failed", e);
+            return new ArrayList<>();
+        }
     }
 
     private static TextView chip(Context ctx, String text, boolean selected) {

@@ -89,9 +89,14 @@ public final class GuardGate {
                 FocusGuard.reset(app);
             });
             step(app, "清排超宽限槽", () -> OverPlanGate.clearPendingGrace(app));
-            step(app, "收巡查大窗", () -> BigOverlay.dismissPatrol(app));
+            step(app, "收巡查大窗", () -> {
+                // 用户保留了「分神提醒」就不收（NoGuardXinfa）
+                if (NoGuardXinfa.paused(app, "distract")) BigOverlay.dismissPatrol(app);
+            });
             TimerState.logEvent(app, "免监测任务「" + TimerState.taskTitle(app) + "」" + why
                     + (hadBlock ? "：已解除在身盖屏与问询" : "：无在身打扰"));
+            // 用到屏幕监测的心法默认一起停（NoGuardXinfa，用户 2027-01-02 定）：留痕停了哪几条
+            NoGuardXinfa.logPaused(app, why);
         });
     }
 

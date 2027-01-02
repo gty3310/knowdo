@@ -32,6 +32,11 @@ public final class Xinfa {
         public final String bodyZh;               // 正文（用户原文，中英同文）
         public final boolean lockDefault;         // 是否锁软件（默认）
         public final boolean onDefault;           // 启用开关默认值：会真出手的新心法一律默认关
+        /**
+         * 不是积木跑的旧心法，自己声明用没用到屏幕监测（看前台软件、屏幕内容或守卫的分神判定）。
+         * 积木心法不看这里，从积木定义里认（NoGuardXinfa / ScreenWatch）。
+         */
+        private boolean watchesScreen;
 
         Item(String id, String nameZh, String nameEn, String descZh, String descEn,
              String triggerZh, String triggerEn, String bodyZh, boolean lockDefault) {
@@ -48,6 +53,12 @@ public final class Xinfa {
             this.lockDefault = lockDefault;
             this.onDefault = onDefault;
         }
+
+        /** 只在下面 STARTERS 里建条目时用：这条旧心法看屏幕。 */
+        Item screen() { watchesScreen = true; return this; }
+
+        /** 旧心法自己声明的「看屏幕」；积木心法一律 false，要问 NoGuardXinfa.usesScreen。 */
+        public boolean watchesScreen() { return watchesScreen; }
     }
 
     public static final Item[] STARTERS = {
@@ -57,7 +68,7 @@ public final class Xinfa {
             "每半小时后台巡查：近半小时主线占比不到一半，或被判分神落段两次以上时",
             "Every 30 min in the background: when the last half hour is mostly off-track, or drift was flagged twice or more",
             "你有没有做到动机至善，自心了无",
-            false),
+            false).screen(), // 读守卫的主线占比和分神落段
         new Item("preclass",
             "课前自勉", "Before class",
             "上张老师的课之前，先自勉一段", "A few words to myself before Teacher Zhang's class",
@@ -84,7 +95,7 @@ public final class Xinfa {
                 + "After 2 \"just looking\" in a row, or 3 videos skipped in under 10 s: show the count and time, wait 5 s. "
                 + "After 10 minutes in one go, or while a task timer runs: breathe 10 s first, then write \"I'm watching this because…\" to go on",
             "看一个视频就是一个视频。每看完一个，先问问自己：这个对我重要吗，还是只是想看看？",
-            false, false),
+            false, false).screen(), // 读微信视频号、公众号的屏幕
         new Item(BedtimeLock.XINFA_ID,
             "到点睡觉", "Bedtime lock",
             "说好几点睡就几点睡，到点只留微信急事", "Sleep when I said I would; at bedtime only urgent WeChat stays",

@@ -77,4 +77,17 @@ public class EndTierTest {
         List<Integer> zero = EndTier.optionsFor(30, 0);
         assertTrue(zero.isEmpty());
     }
+
+    @Test
+    public void askedMinSkipsSecondChoiceOnlyWithinCap() {
+        // 说过的时长在额度内：只确认，不重选
+        assertEquals(10, EndTier.askedMin(600, 15));
+        assertEquals(8, EndTier.askedMin(480, 8));
+        assertEquals(30, EndTier.askedMin(1800, EndTier.UNLIMITED));
+        assertEquals(1, EndTier.askedMin(10, 5));
+        // 没说过、超额度、没额度：在流程里选
+        assertEquals(0, EndTier.askedMin(0, 15));
+        assertEquals(0, EndTier.askedMin(900, 8));
+        assertEquals(0, EndTier.askedMin(300, 0));
+    }
 }

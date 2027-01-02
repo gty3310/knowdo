@@ -18,6 +18,7 @@
 |---|---|
 | 改界面、用户可见文字，或出设计稿（页面只用零件库，不自写样式） | `docs/UI-RULES.md` |
 | 打包、发版、签收 | `docs/PACKAGING-FOR-AGENTS.md` |
+| 查闪退、看 Crashlytics 崩溃日志 | `docs/CRASHLYTICS.md` |
 | 立 issue、走设计先行 | `docs/AI-AGENT-HOWTO.md` |
 | 改心法积木 | `docs/XINFA-BLOCKS.zh.md`（很长，只读相关节） |
 

@@ -1197,7 +1197,8 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
 
     private void tryStart(XinfaSpec s, String triggerId, JSONObject data) throws Exception {
         String why = null;
-        if (store.runOf(s.id()) != null) why = "busy";
+        if (pausedForNoGuard(s, triggerId)) why = "no_guard_task";
+        else if (store.runOf(s.id()) != null) why = "busy";
         else if (s.maxPerDay() > 0 && engine.ledger().countXinfaOnDay("run_start", s.id(),
                 Rollover.logicalToday(app)) >= s.maxPerDay()) why = "max_per_day";
         else if (s.cooldownMin() > 0 && System.currentTimeMillis() - lastActed(s.id())
@@ -2041,7 +2042,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                             ? Result.ok() : Result.no("not_long");
                 }
                 case "cond.focus_ratio": {
-                    String g = guardBlock();
+                    String g = guardBlock(run.xinfa);
                     if (g != null) return Result.no(g);
                     long win = Param.asInt(d.value(step, "window")) * 60_000L;
                     ActivityStream.condenseExpired(app);
@@ -2052,7 +2053,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                             ? Result.ok(out) : Result.no("focused");
                 }
                 case "cond.extend_then_drift": {
-                    String g = guardBlock();
+                    String g = guardBlock(run.xinfa);
                     if (g != null) return Result.no(g);
                     if (!TimerState.isRunning(app)) return Result.no("no_timer");
                     return XinfaCall.extendThenDrift(ZhiPage.eventsCache(app), GuardEvents.loadArray(app),
@@ -2061,7 +2062,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                             ? Result.ok() : Result.no("not_yet");
                 }
                 case "cond.drift_count": {
-                    String g = guardBlock();
+                    String g = guardBlock(run.xinfa);
                     if (g != null) return Result.no(g);
                     long win = Param.asInt(d.value(step, "window")) * 60_000L;
                     int off = ActivityStream.offSegCount(app, win);
@@ -2487,11 +2488,28 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         return Result.ok();
     }
 
-    /** 守卫没开、免监测任务：主线占比、分神次数这两块判不成立并记原因（11.3）。 */
-    private String guardBlock() {
+    /**
+     * 守卫没开、免监测任务：主线占比、分神次数这两块判不成立并记原因（11.3）。
+     * 用户把这条心法保留在免监测任务里（NoGuardXinfa）时照常判——免监测时守卫只记黄图，数可能很少。
+     */
+    private String guardBlock(String xinfaId) {
         if (!ScreenGuardPrefs.enabled(app)) return "guard_off";
-        if (GuardGate.suppressed(app)) return "exempt";
+        if (GuardGate.suppressed(app) && !NoGuardXinfa.kept(app, xinfaId)) return "exempt";
         return null;
+    }
+
+    /**
+     * 免监测任务计时中，用到屏幕监测、又没被用户保留的生效心法不开跑（NoGuardXinfa，用户 2027-01-02 定）。
+     * 只记录的（并排对比）照旧跑，让它自己记「exempt」；「我点一下」是用户亲手点的，照跑。
+     */
+    private boolean pausedForNoGuard(XinfaSpec s, String triggerId) {
+        if (!XinfaSpec.MODE_LIVE.equals(s.mode())) return false;
+        if (!GuardGate.suppressed(app)) return false;
+        for (SpecStep t : s.triggers()) {
+            if (t.id().equals(triggerId) && "trigger.manual".equals(t.block())) return false;
+        }
+        if (NoGuardXinfa.kept(app, s.id())) return false;
+        return com.ti.tasktimer.engine.block.ScreenWatch.uses(s, registry);
     }
 
     /** 震一下；熄屏且用户的熄屏设置不许震时不震，返回 false（第 10 节，11.13）。 */

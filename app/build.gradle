@@ -3,7 +3,17 @@ plugins {
     // v2.0.0：仅为 Health Connect 官方客户端桥（connect-client 是 Kotlin 库、
     // suspend 接口从 Java 无法干净调用），全仓仍以 Java 为主，只多一个桥文件
     id 'org.jetbrains.kotlin.android' version '1.9.24'
+    // Firebase Crashlytics（Java + NDK 原生崩溃）：先声明不自动应用，
+    // 仅存在本地 app/google-services.json 时才 apply，保证公开仓 CI 与无配置本地编译照常通过
+    id 'com.google.gms.google-services' version '4.4.2' apply false
+    id 'com.google.firebase.crashlytics' version '3.0.2' apply false
 }
+
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+    apply plugin: 'com.google.firebase.crashlytics'
+}
+
 
 android {
     namespace 'com.ti.tasktimer'
@@ -79,6 +89,10 @@ dependencies {
     implementation 'androidx.health.connect:connect-client:1.1.0-alpha07'
     // connect-client 的 suspend 接口要的协程运行时（它未作为 api 依赖暴露，桥里 runBlocking 直接用）
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+    // Firebase Crashlytics（Java + NDK 原生崩溃，替换旧版 Supabase 崩溃上传，省流量并覆盖 C/C++ 闪退与 ANR）
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-crashlytics'
+    implementation 'com.google.firebase:firebase-crashlytics-ndk'
     // v2.3.0：dynui 地基 JVM 单元测试；org.json 取真实实现，Android 运行时仍用系统自带
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20230618'

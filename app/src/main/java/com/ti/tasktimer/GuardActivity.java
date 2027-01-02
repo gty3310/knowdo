@@ -1,8 +1,6 @@
 package com.ti.tasktimer;
 
 import android.app.Activity;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
@@ -22,8 +20,8 @@ import java.util.List;
  * 专注守卫全屏问询页：计时中打开了无关软件时弹出。
  * 按钮：立即回到任务（跳回主软件/当前任务页）/ 切换任务（v1.83.0，去选
  * 下一个任务页）/「最后再看多久」四钮（马上封／再看 1、3、5 分钟，点任一
- * 钮即记一次分神，宽限到点按处置设置执行）/ 这是误判，本次放行 /
- * 和 AI 聊聊。（v1.80.0 起本页不再有自检行。）
+ * 钮即记一次分神，宽限到点按处置设置执行）/ 这是误判（弹出聊天框，AI
+ * 认可才放行）。（v1.80.0 起本页不再有自检行。）
  */
 public class GuardActivity extends Activity {
     public static final String EXTRA_PKG = "fg_pkg";
@@ -35,6 +33,8 @@ public class GuardActivity extends Activity {
     public static final String EXTRA_REASON = "reason";
     /** 经大窗转回本页（v1.97.0，申诉要打字时）：问询计数已由大窗 onShown 记过，本页不再重复记。 */
     public static final String EXTRA_FROM_OVERLAY = "from_overlay";
+    /** 大窗点「这是误判」转回本页时带上：直接打开聊天框，不用再点一次。 */
+    public static final String EXTRA_OPEN_CHAT = "open_chat";
 
     /** 外部收起句柄（issue #27 免监测收尾用）：照 BlockActivity 的静态 current 模式。 */
     private static volatile GuardActivity current;
@@ -137,8 +137,8 @@ public class GuardActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(247, 243, 236));
-        int pad = dp(28);
+        root.setBackgroundColor(Kit.bg(this));
+        int pad = dp(Kit.SIDE);
         root.setPadding(pad, dp(56), pad, pad);
         // 整页可滚动（v1.25.0 修复）：本页内容＝标题＋多行说明＋立志行＋宽限钮
         // ＋多个按钮，总高在小屏/大字体下可能超出一屏；裸 LinearLayout 直接
@@ -147,16 +147,12 @@ public class GuardActivity extends Activity {
         // （专注模式无宽限行时）视觉与原来一致。
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         scrollView = new ScrollView(this);
-        scrollView.setBackgroundColor(Color.rgb(247, 243, 236));
+        scrollView.setBackgroundColor(Kit.bg(this));
         scrollView.setFillViewport(true);
         scrollView.addView(root);
         setContentView(scrollView);
 
-        TextView title = new TextView(this);
-        title.setText("你是在做正确的任务吗？");
-        title.setTextSize(28);
-        title.setTextColor(Color.rgb(31, 47, 42));
-        root.addView(title);
+        root.addView(Kit.title(this, "你是在做正确的任务吗？"));
 
         TextView sub = new TextView(this);
         if (contentMode) {
@@ -184,10 +180,7 @@ public class GuardActivity extends Activity {
                 sub.setText("当前任务：「" + TimerState.taskTitle(this) + "」\n你打开了「" + appLabel + "」，它不在这个任务的专注规则里。");
             }
         }
-        sub.setTextSize(18);
-        sub.setTextColor(Color.rgb(31, 47, 42));
-        sub.setPadding(0, dp(12), 0, dp(30));
-        root.addView(sub);
+        root.addView(GuardOverlay.infoCard(this, sub.getText().toString()));
 
         // 立志常驻（v1.12.0）：设了志就在问询页上多一行金字，没设不显示
         TextView asp = Aspiration.makeView(this, false);
@@ -207,14 +200,14 @@ public class GuardActivity extends Activity {
         // 不用写解释、不过呼吸门、不记分神；放行即把当前流水段标成临时
         // 任务段。下面另留一个「回到任务」出口（同样不记分神）。
         if (contentMode && leniency == LeniencyGate.L2) {
-            Button busy = bigButton("在忙正事", Color.rgb(46, 125, 50));
+            Button busy = bigButton("在忙正事", true);
             busy.setOnClickListener(v -> {
                 ActivityStream.markCurrentTempTask(this);
                 finish();
             });
             actionsBox.addView(busy);
             spacer(actionsBox, 16);
-            Button back = bigButton(pauseGuardMode ? "回到要做的事" : "立即回到任务", Color.rgb(31, 47, 42));
+            Button back = bigButton(pauseGuardMode ? "回到要做的事" : "立即回到任务", false);
             back.setOnClickListener(v -> {
                 if (pauseGuardMode) { finish(); return; }
                 VerdictEngine.contentImmediate(this);
@@ -228,7 +221,7 @@ public class GuardActivity extends Activity {
         // 两样都做完宽限钮才解禁（收紧）；回到任务/马上封/切换/申诉不受门控
         if (l0Mode) buildL0Block(actionsBox);
 
-        Button now = bigButton(pauseGuardMode ? "回到要做的事" : "立即回到任务", Color.rgb(46, 125, 50));
+        Button now = bigButton(pauseGuardMode ? "回到要做的事" : "立即回到任务", true);
         now.setOnClickListener(v -> {
             // 暂停期（v1.96.0）：没有「正在做的任务」可跳回，关页回当前屏幕即可
             if (pauseGuardMode) { finish(); return; }
@@ -241,7 +234,7 @@ public class GuardActivity extends Activity {
 
         // 切换任务（v1.83.0 F1）：直接去已有的「选择下一个任务」页选新任务开始
         // 计时；不记分神、不执行处置，本次问询就此作罢
-        Button switchTask = bigButton(Strings.guardSwitchTask(), Color.rgb(31, 47, 42));
+        Button switchTask = bigButton(Strings.guardSwitchTask(), false);
         switchTask.setOnClickListener(v -> {
             try { MainActivity.openXing(this); }
             catch (Exception ignored) { }
@@ -253,11 +246,8 @@ public class GuardActivity extends Activity {
         // 宽限区（v1.83.0 F5）：困难档当日配额已用完时整区不渲染——时长钮
         // 与处置选择行都不出现，只剩回到任务／切换任务／误判／聊聊
         if (!hardQuotaExhausted) {
-            TextView lastLook = new TextView(this);
-            lastLook.setText(Strings.lastLookQ());
-            lastLook.setTextSize(17);
-            lastLook.setTextColor(Color.rgb(31, 47, 42));
-            lastLook.setPadding(0, dp(4), 0, dp(8));
+            TextView lastLook = Kit.section(this, Strings.lastLookQ());
+
             actionsBox.addView(lastLook);
 
             LinearLayout gr1 = scRow(actionsBox);
@@ -273,32 +263,12 @@ public class GuardActivity extends Activity {
             spacer(actionsBox, 24);
         }
 
-        // 「这是误判」出口：三档每次都显示。easy 点即放行；medium/hard
-        // 要写一句解释交给 AI 复核（见 OverturnFlow）。
-        Button allow = bigButton(contentMode ? "这是误判，本次放行这一类" : "这是误判，本次放行它", Color.rgb(117, 117, 117));
-        allow.setOnClickListener(v -> OverturnFlow.onMisjudgeClicked(overturnHost(), difficulty, overturnBox));
+        // 「这是误判」出口：三档每次都显示。点了弹出悬浮聊天框跟 AI 说清楚，
+        // AI 认可才放行（见 OverturnFlow）。原来的「和 AI 聊聊」钮并到这一个。
+        overturnBox = OverturnFlow.build(overturnHost());
+        Button allow = bigButton(contentMode ? "这是误判，本次放行这一类" : "这是误判，本次放行它", false);
+        allow.setOnClickListener(v -> OverturnFlow.reveal(overturnHost(), overturnBox));
         actionsBox.addView(allow);
-        spacer(actionsBox, 12);
-        if (!ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) {
-            overturnBox = OverturnFlow.build(overturnHost(), actionsBox);
-            spacer(actionsBox, 12);
-        }
-
-        // 和 AI 聊聊（v1.24.0）：直达「聊聊」页签并带上当前任务上下文。
-        // 只是换个地方说话——问询本身不做任何裁决（回到任务/宽限/放行都还没选），
-        // 聊天里 AI 已收到分神主动消息（内容守卫确认分神时落账），可以接着聊。
-        Button chat = bigButton(Strings.en() ? "Chat with AI about this" : "和 AI 聊聊", Color.rgb(90, 90, 90));
-        chat.setOnClickListener(v -> {
-            android.content.Intent i = new android.content.Intent(this, MainActivity.class);
-            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
-                    | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            i.putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_CHAT);
-            String tid = TimerState.taskId(this);
-            if (tid != null && !tid.isEmpty()) i.putExtra(MainActivity.EXTRA_CHAT_TASK, tid);
-            try { startActivity(i); } catch (Exception ignored) { }
-            finish();
-        });
-        actionsBox.addView(chat);
 
         // 诊断行（v1.21.4）：只在 diag_mode 开启、且本次问询是语义判定在
         // 降级状态下触发时，才在页底显示这一行；普通用户永不出现
@@ -306,20 +276,38 @@ public class GuardActivity extends Activity {
                 && VerdictEngine.lastInquirySemanticDegraded(this)) {
             TextView diag = new TextView(this);
             diag.setText("大模型无法连接，用本地小模型");
-            diag.setTextSize(13);
-            diag.setTextColor(Color.GRAY);
+            diag.setTextSize(Kit.NOTE);
+            diag.setTextColor(Kit.sub(this));
             diag.setPadding(0, dp(20), 0, 0);
             root.addView(diag);
+        }
+        if (overturnBox != null && getIntent().getBooleanExtra(EXTRA_OPEN_CHAT, false)) {
+            OverturnFlow.reveal(overturnHost(), overturnBox);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        // 本页是单实例：大窗要求开聊天框时按新的问询重建
+        if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_CHAT, false)) {
+            setIntent(intent);
+            recreate();
         }
     }
 
     private OverturnFlow.Host overturnHost() {
         return new OverturnFlow.Host() {
             @Override public android.app.Activity activity() { return GuardActivity.this; }
-            @Override public boolean contentMode() { return contentMode; }
-            @Override public String category() { return category; }
-            @Override public String fgPkg() { return fgPkg; }
+            @Override public String situation() {
+                return GuardOverlay.situation(GuardActivity.this, contentMode, pauseGuardMode,
+                        category, fgPkg, getIntent().getStringExtra(EXTRA_REASON));
+            }
+            @Override public void allow() {
+                OverturnFlow.allowGuard(GuardActivity.this, contentMode, category, fgPkg);
+            }
             @Override public void finishAfterAllow() { finish(); }
+            @Override public void onChatClosed() { }
         };
     }
 
@@ -333,10 +321,7 @@ public class GuardActivity extends Activity {
      */
     private void buildGraceModeRow(LinearLayout root) {
         graceAction = ScreenGuardPrefs.graceAction(this);
-        TextView label = new TextView(this);
-        label.setText(Strings.graceActionQ());
-        label.setTextSize(17);
-        label.setTextColor(Color.rgb(31, 47, 42));
+        TextView label = Kit.section(this, Strings.graceActionQ());
         root.addView(label);
         LinearLayout row = scRow(root);
         final String[] acts = {ScreenGuardPrefs.ACTION_QUIT, ScreenGuardPrefs.ACTION_BACKGROUND,
@@ -345,6 +330,7 @@ public class GuardActivity extends Activity {
         for (int i = 0; i < acts.length; i++) {
             final String act = acts[i];
             Button b = scButton(labels[i]);
+            fitThree(b);
             b.setOnClickListener(v -> {
                 graceAction = act;
                 ScreenGuardPrefs.setGraceAction(this, act);
@@ -443,9 +429,9 @@ public class GuardActivity extends Activity {
         breathText = new TextView(this);
         breathText.setText("先停下来，跟着呼吸一会儿");
         breathText.setTextSize(17);
-        breathText.setTextColor(Color.rgb(31, 47, 42));
+        breathText.setTextColor(Kit.ink(this));
         box.addView(breathText);
-        Button breathBtn = bigButton("先呼吸（" + breathTotalSec + " 秒）", Color.rgb(90, 90, 90));
+        Button breathBtn = bigButton("先呼吸（" + breathTotalSec + " 秒）", false);
         breathBtn.setOnClickListener(v -> {
             if (breathEndMs > 0) return;
             breathEndMs = System.currentTimeMillis() + breathTotalSec * 1000L;
@@ -454,14 +440,11 @@ public class GuardActivity extends Activity {
             breathHandler.post(breathTick);
         });
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         blp.setMargins(0, dp(10), 0, dp(20));
         box.addView(breathBtn, blp);
 
-        TextView q = new TextView(this);
-        q.setText("刚才是什么把你带走的？");
-        q.setTextSize(17);
-        q.setTextColor(Color.rgb(31, 47, 42));
+        TextView q = Kit.section(this, "刚才是什么把你带走的？");
         box.addView(q);
         String[] tags = {"手痒点开", "消息牵走", "停不下来", "累了想歇", "其实是正事"};
         for (int i = 0; i < tags.length; i += 3) {
@@ -512,29 +495,23 @@ public class GuardActivity extends Activity {
     }
 
     private Button scButton(String s) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setTextSize(16);
-        b.setAllCaps(false);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(52), 1f);
-        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+        Button b = Kit.secondary(this, s, null);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(dp(4), dp(4), dp(4), dp(4));
         b.setLayoutParams(lp);
-        styleScButton(b, false);
         return b;
     }
 
+    /** 三个并排时「暂停软件 3 分钟」放不下正文字号：用小号，换行也不裁字，三个等高。 */
+    private void fitThree(Button b) {
+        b.setTextSize(Kit.NOTE);
+        b.setPadding(dp(4), dp(8), dp(4), dp(8));
+        b.getLayoutParams().height = LinearLayout.LayoutParams.MATCH_PARENT;
+    }
+
     private void styleScButton(Button b, boolean selected) {
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(10));
-        if (selected) {
-            g.setColor(Color.rgb(217, 75, 58));
-            b.setTextColor(Color.WHITE);
-        } else {
-            g.setColor(Color.rgb(247, 243, 236));
-            g.setStroke(dp(1), Color.rgb(211, 204, 188));
-            b.setTextColor(Color.rgb(31, 47, 42));
-        }
-        b.setBackground(g);
+        Kit.chosen(b, selected);
     }
 
     @Override
@@ -560,6 +537,7 @@ public class GuardActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (overturnBox != null) overturnBox.dismiss();
         if (current == this) current = null;
         breathHandler.removeCallbacks(breathTick);
         // 问询在本页了结（用户点了某个出口正常 finish）：未决落盘清除（v1.97.0）；
@@ -569,14 +547,10 @@ public class GuardActivity extends Activity {
         super.onDestroy();
     }
 
-    private Button bigButton(String s, int bg) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setTextSize(20);
-        b.setTextColor(Color.WHITE);
-        b.setBackgroundColor(bg);
+    private Button bigButton(String s, boolean main) {
+        Button b = main ? Kit.primary(this, s, null) : Kit.secondary(this, s, null);
         b.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(70)));
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return b;
     }
 

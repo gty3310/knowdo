@@ -89,6 +89,13 @@ public final class BlockDef {
     /** 执行代码做好了没有；没做好的不进积木库（11.12：库里看见的每一块都真的能用）。 */
     public final boolean ready;
 
+    /**
+     * 这块积木「看屏幕」：读前台是哪个软件、屏幕上是什么，或读屏幕守卫的分神判定。
+     * 用了这种积木的心法就是用到屏幕监测的心法：任务勾了「不需要监测分神」时默认一起停
+     * （NoGuardXinfa）。只管动作的（盖住、锁定、回桌面）不算看屏幕。
+     */
+    public final boolean watchesScreen;
+
     private final Map<String, Param> params;
     private final Map<String, TextSlot> texts;
     private final Map<String, Output> outputs;
@@ -113,6 +120,7 @@ public final class BlockDef {
         this.stage = b.stage;
         this.needs = b.needs;
         this.ready = b.ready;
+        this.watchesScreen = b.watchesScreen;
         this.rules = Collections.unmodifiableList(new ArrayList<>(b.rules));
         this.params = Collections.unmodifiableMap(new LinkedHashMap<>(b.params));
         this.texts = Collections.unmodifiableMap(new LinkedHashMap<>(b.texts));
@@ -190,6 +198,7 @@ public final class BlockDef {
         private String stage = "";
         private String needs;
         private boolean ready = true;
+        private boolean watchesScreen;
         private final List<Rule> rules = new ArrayList<>();
         private final Map<String, Param> params = new LinkedHashMap<>();
         private final Map<String, TextSlot> texts = new LinkedHashMap<>();
@@ -240,6 +249,9 @@ public final class BlockDef {
         public Builder needs(String blockId) { needs = blockId; return this; }
 
         public Builder notReady() { ready = false; return this; }
+
+        /** 看屏幕的积木（见 {@link BlockDef#watchesScreen}）。 */
+        public Builder watchesScreen() { watchesScreen = true; return this; }
 
         public Builder rule(Rule r) { rules.add(r); return this; }
 

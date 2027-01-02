@@ -60,10 +60,11 @@ public final class ErrorReporter {
         try {
             if (ctx == null) return;
             final Context app = ctx.getApplicationContext();
-            if (!ScreenGuardPrefs.diagMode(app)) return;
-            // 崩溃上报（v1.98.1）：展示之外再落一条本地记录供远程 debug；
-            // CrashReporter 内部全兜底，失败不影响展示
+            // 非致命错误统一脱敏上报至 Firebase Crashlytics（全用户生效，零 Supabase 流量）；
+            // CrashReporter 内部全兜底，失败不影响后续逻辑
             CrashReporter.recordReported(app, source, httpStatus, detail);
+            // 本地悬浮报错卡仍只在测试者模式下展示，不打扰普通用户
+            if (!ScreenGuardPrefs.diagMode(app)) return;
             final String title = buildTitle(source, httpStatus);
             final String body = truncate(detail);
             ui.post(() -> show(app, title, body));

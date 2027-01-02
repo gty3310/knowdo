@@ -2,7 +2,6 @@ package com.ti.tasktimer;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -65,7 +64,7 @@ public class BlockActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(247, 243, 236));
+        root.setBackgroundColor(Kit.bg(this));
         int pad = dp(28);
         root.setPadding(pad, dp(56), pad, pad);
         // 整页可滚动（issue #28，照 GuardActivity v1.25.0 修法）：申诉区挂在
@@ -74,37 +73,31 @@ public class BlockActivity extends Activity {
         // 申诉区随 ScrollView 滚入可见区
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         ScrollView scrollView = new ScrollView(this);
-        scrollView.setBackgroundColor(Color.rgb(247, 243, 236));
+        scrollView.setBackgroundColor(Kit.bg(this));
         scrollView.setFillViewport(true);
         scrollView.addView(root);
         setContentView(scrollView);
 
         TextView title = new TextView(this);
         title.setText(Strings.blockTitle(appName));
-        title.setTextSize(28);
-        title.setTextColor(Color.rgb(31, 47, 42));
+        title.setTextSize(Kit.TITLE);
+        title.setTextColor(Kit.ink(this));
         root.addView(title);
 
         countView = new TextView(this);
         countView.setTextSize(54);
-        countView.setTextColor(Color.rgb(31, 47, 42));
+        countView.setTextColor(Kit.ink(this));
         countView.setPadding(0, dp(28), 0, dp(8));
         root.addView(countView);
 
         TextView task = new TextView(this);
         task.setText(Strings.blockTaskLine(TimerState.taskTitle(this)));
-        task.setTextSize(18);
-        task.setTextColor(Color.rgb(31, 47, 42));
+        task.setTextSize(Kit.BODY);
+        task.setTextColor(Kit.ink(this));
         task.setPadding(0, dp(10), 0, dp(36));
         root.addView(task);
 
-        Button back = new Button(this);
-        back.setText(Strings.backToTask());
-        back.setTextSize(20);
-        back.setTextColor(Color.WHITE);
-        back.setBackgroundColor(Color.rgb(46, 125, 50));
-        back.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(70)));
+        Button back = Kit.primary(this, Strings.backToTask(), null);
         back.setOnClickListener(v -> {
             AppBlock.endAppeal(this); // 离开申诉：清进行中标记（issue #28）
             String id = TimerState.taskId(this);
@@ -112,17 +105,14 @@ public class BlockActivity extends Activity {
             GuardActions.redirectToTask(this, t);
             finish();
         });
-        root.addView(back);
+        root.addView(back, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         difficulty = ScreenGuardPrefs.guardDifficulty(this);
-        Button overturn = new Button(this);
-        overturn.setText(Strings.overturnThis());
-        overturn.setTextSize(18);
-        overturn.setTextColor(Color.WHITE);
-        overturn.setBackgroundColor(Color.rgb(117, 117, 117));
+        Button overturn = Kit.secondary(this, Strings.overturnThis(), null);
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
-        op.topMargin = dp(16);
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        op.topMargin = dp(12);
         overturn.setLayoutParams(op);
         overturn.setOnClickListener(v -> {
             if (!ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) AppBlock.beginAppeal(this);
@@ -132,7 +122,7 @@ public class BlockActivity extends Activity {
         root.addView(overturn);
 
         if (!ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) {
-            overturnBox = OverturnFlow.build(overturnHost(), root);
+            overturnBox = OverturnFlow.build(overturnHost());
         }
 
         refresh();
@@ -165,7 +155,7 @@ public class BlockActivity extends Activity {
 
     /** 申诉区已展开且留有草稿时回填（草稿在 onPause 时存，见 AppBlock.saveDraft）。 */
     private void restoreDraft() {
-        if (overturnBox == null || overturnBox.root.getVisibility() != View.VISIBLE) return;
+        if (overturnBox == null || !overturnBox.isShowing()) return;
         if (overturnBox.input.getText() != null
                 && !overturnBox.input.getText().toString().isEmpty()) return;
         String d = AppBlock.draft(this);
@@ -185,7 +175,7 @@ public class BlockActivity extends Activity {
     @Override
     protected void onPause() {
         // 申诉写了一半被收起/切走：草稿先存下，重建时回填（issue #28）
-        if (overturnBox != null && overturnBox.root.getVisibility() == View.VISIBLE
+        if (overturnBox != null && overturnBox.isShowing()
                 && overturnBox.input.getText() != null) {
             AppBlock.saveDraft(this, overturnBox.input.getText().toString());
         }
@@ -206,6 +196,7 @@ public class BlockActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (overturnBox != null) overturnBox.dismiss();
         if (current == this) current = null;
         handler.removeCallbacks(ticker);
         FloatingWindow.unsuppressAndShow(this);
@@ -215,16 +206,22 @@ public class BlockActivity extends Activity {
     private OverturnFlow.Host overturnHost() {
         return new OverturnFlow.Host() {
             @Override public android.app.Activity activity() { return BlockActivity.this; }
-            @Override public boolean contentMode() { return AppBlock.isContent(BlockActivity.this); }
-            @Override public String category() {
-                String c = AppBlock.category(BlockActivity.this);
-                return c == null ? "" : c;
+            @Override public String situation() {
+                String pkg = AppBlock.activePkg(BlockActivity.this);
+                String out = "这个软件被暂停 3 分钟了："
+                        + (pkg == null ? "" : "「" + AppLister.labelOf(BlockActivity.this, pkg) + "」");
+                if (!AppBlock.isContent(BlockActivity.this)) return out;
+                String cat = AppBlock.category(BlockActivity.this);
+                return out + "，原因是屏幕内容像是「" + ContentAnalyzer.label(cat == null ? "" : cat) + "」";
             }
-            @Override public String fgPkg() {
-                String p = AppBlock.activePkg(BlockActivity.this);
-                return p == null ? "" : p;
+            @Override public void allow() {
+                String cat = AppBlock.category(BlockActivity.this);
+                String pkg = AppBlock.activePkg(BlockActivity.this);
+                OverturnFlow.allowGuard(BlockActivity.this, AppBlock.isContent(BlockActivity.this),
+                        cat == null ? "" : cat, pkg == null ? "" : pkg);
             }
             @Override public void finishAfterAllow() { finish(); }
+            @Override public void onChatClosed() { AppBlock.endAppeal(BlockActivity.this); }
         };
     }
 

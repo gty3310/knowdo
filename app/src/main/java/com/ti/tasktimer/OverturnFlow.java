@@ -1,61 +1,71 @@
 package com.ti.tasktimer;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONArray;
-import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * 误判解释与 AI 复核（issue #4）：easy 不走这里、点即放行；medium/hard
- * 必须写一句解释由 AI 审（过短、乱码、无关则拒绝，没有跳过钮）；
- * AI 不可用时倒计时后再允许跳过（issue #28 起：展开申诉区先本地预判，
- * 无网/近期失败直出跳过钮；提交后兜底超时 8 秒、跳过等待 2 秒）。
- * 可选「加到 system prompt 里」只在 AI 同意后写入全局 GuardRules。
+ * 误判解释与 AI 复核（issue #4，用户 2027-01-02 改成对话）：点「这是误判」弹出
+ * 悬浮聊天框，跟 AI 说清楚。AI 认可了也不自动放行，用户点「好，继续」才放行。
+ * （盖屏页的简单档仍是点即放行，不经这里的聊天框。）
+ * AI 不可用时倒计时后允许跳过（issue #28 起：打开时先本地预判，无网/近期
+ * 失败直出跳过钮；发出后兜底超时 8 秒、跳过等待 2 秒）。
+ * 可选「加到 system prompt 里」只在 AI 认可后写入全局 GuardRules。
  */
 public final class OverturnFlow {
     public interface Host {
         Activity activity();
-        boolean contentMode();
-        String category();
-        String fgPkg();
+        /** 给 AI 看：App 当时看到了什么、为什么说分神。 */
+        String situation();
+        /** 放行（各页自己的口径）。 */
+        void allow();
         void finishAfterAllow();
+        /** 用户点「返回」或按返回键收起了聊天框。 */
+        void onChatClosed();
     }
-
-    /** 给判定器看的 system prompt：只回 agree/refuse，敷衍解释一律拒绝。 */
-    static final String JUDGE_SYSTEM =
-            "你是知行 App 的守卫判定器。用户在做任务时打开了被守卫拦下的软件，声称这是误判，并写了一句解释。"
-            + "只判断这句解释是否构成合理的误判理由（例如软件与任务相关、系统自动弹出、误触点开、正当查资料）。"
-            + "若解释过短、乱码、重复无意义字符、与当前任务或软件无关、或明显在敷衍，一律 refuse。"
-            + "只输出一个词：agree 或 refuse，不要输出任何其他内容。";
 
     private OverturnFlow() {}
 
     public static void allowNow(Host h) {
-        Activity a = h.activity();
-        if (h.contentMode()) VerdictEngine.contentAllow(a, h.category());
-        else FocusGuard.chooseAllow(a, h.fgPkg());
+        h.allow();
+        h.finishAfterAllow();
+    }
+
+    /** 问询页和盖屏页的放行：本次计时内这一类（或这个软件）不再问、不再盖。 */
+    static void allowGuard(Context c, boolean contentMode, String category, String fgPkg) {
+        if (contentMode) VerdictEngine.contentAllow(c, category);
+        else FocusGuard.chooseAllow(c, fgPkg);
         // 申诉放行后本次计时内同一软件连盖屏与问询一并按包豁免
         // （issue #28，用户 2026-12-21 定 B2；集合在每次计时开始时清）
-        AppBlock.addBlockExempt(a, h.fgPkg());
-        AppBlock.clear(a);
-        h.finishAfterAllow();
+        AppBlock.addBlockExempt(c, fgPkg);
+        AppBlock.clear(c);
     }
 
     /** 解释是否过短或明显不是一句话。 */
@@ -76,72 +86,97 @@ public final class OverturnFlow {
     }
 
     public static final class Box {
+        final Dialog dialog;
         public final LinearLayout root;
         public final EditText input;
-        public final CheckBox addToPrompt;
-        public final Button submit;
         public final TextView state;
+        final LinearLayout card;
+        final TextView talk;
+        final CheckBox addToPrompt;
+        final Button confirm;
+        final Button send;
         public Button skip;
-        boolean submitted;
-        boolean settled;
+        private final List<String[]> history = new ArrayList<>();
+        /** 第几轮：超时或收到回复后，上一轮迟到的回调作废。 */
+        int turn;
+        boolean busy;
+        private String explanation = "";
         final Handler handler = new Handler(Looper.getMainLooper());
 
-        Box(LinearLayout root, EditText input, CheckBox addToPrompt, Button submit, TextView state) {
-            this.root = root;
-            this.input = input;
-            this.addToPrompt = addToPrompt;
-            this.submit = submit;
-            this.state = state;
+        Box(Context c) {
+            root = new LinearLayout(c);
+            root.setOrientation(LinearLayout.VERTICAL);
+            int side = Kit.dp(c, Kit.SIDE);
+            root.setPadding(side, side, side, side);
+            GradientDrawable panel = new GradientDrawable();
+            panel.setColor(Kit.bg(c));
+            panel.setCornerRadius(Kit.dp(c, 20));
+            root.setBackground(panel);
+            card = Kit.card(c);
+            talk = Kit.body(c, "");
+            talk.setPadding(0, Kit.dp(c, 12), 0, Kit.dp(c, 12));
+            talk.setText(Strings.driftAi() + Strings.driftOpen());
+            card.addView(talk);
+            root.addView(card, full(c));
+            addToPrompt = Kit.check(c, Strings.addToSystemPrompt());
+            addToPrompt.setVisibility(View.GONE);
+            root.addView(addToPrompt, full(c));
+            confirm = Kit.primary(c, Strings.driftContinue(), null);
+            confirm.setVisibility(View.GONE);
+            root.addView(confirm, full(c));
+            input = new EditText(c);
+            input.setHint(Strings.driftHint());
+            input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            input.setGravity(Gravity.TOP);
+            input.setMaxLines(4);
+            Kit.field(input);
+            root.addView(input, full(c));
+            send = Kit.secondary(c, Strings.pageChatSend(), null);
+            root.addView(send, full(c));
+            state = Kit.note(c, "");
+            state.setPadding(0, Kit.dp(c, 8), 0, 0);
+            root.addView(state);
+
+            ScrollView scroll = new ScrollView(c);
+            scroll.addView(root);
+            dialog = new Dialog(c);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            dialog.setContentView(scroll);
+            dialog.setCanceledOnTouchOutside(false); // 点旁边不丢对话
         }
 
-        public void show() { root.setVisibility(View.VISIBLE); }
+        boolean isShowing() { return dialog.isShowing(); }
+
+        /** 页面销毁时收掉，不当作用户点了返回。 */
+        void dismiss() {
+            if (dialog.isShowing()) dialog.dismiss();
+        }
     }
 
-    public static Box build(Host h, LinearLayout parent) {
-        final Activity act = h.activity();
-        final boolean en = Strings.en();
-        LinearLayout box = new LinearLayout(act);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setVisibility(View.GONE);
+    private static LinearLayout.LayoutParams full(Context c) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Kit.dp(c, 10);
+        return lp;
+    }
 
-        EditText input = new EditText(act);
-        input.setHint(Strings.hardExplainHint());
-        input.setTextSize(16);
-        input.setTextColor(Color.rgb(31, 47, 42));
-        input.setHintTextColor(Color.rgb(150, 150, 150));
-        input.setMinLines(2);
-        input.setGravity(Gravity.TOP);
-        box.addView(input);
-
-        CheckBox add = new CheckBox(act);
-        add.setText(Strings.addToSystemPrompt());
-        add.setTextSize(15);
-        add.setTextColor(Color.rgb(31, 47, 42));
-        add.setPadding(0, dp(act, 8), 0, dp(act, 4));
-        box.addView(add);
-
-        Button submit = new Button(act);
-        submit.setText(Strings.hardJudgeSubmit());
-        submit.setTextSize(18);
-        submit.setTextColor(Color.WHITE);
-        submit.setBackgroundColor(Color.rgb(90, 90, 90));
-        submit.setAllCaps(false);
-        submit.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(act, 56)));
-        box.addView(submit);
-
-        TextView state = new TextView(act);
-        state.setTextSize(14);
-        state.setTextColor(Color.rgb(117, 117, 117));
-        state.setPadding(0, dp(act, 8), 0, 0);
-        box.addView(state);
-
-        final Box ui = new Box(box, input, add, submit, state);
-        submit.setOnClickListener(v -> submit(h, ui));
-        parent.addView(box);
+    public static Box build(Host h) {
+        Activity act = h.activity();
+        final Box ui = new Box(act);
+        ui.send.setOnClickListener(v -> submit(h, ui));
+        ui.confirm.setOnClickListener(v -> {
+            if (ui.addToPrompt.isChecked()) GuardRules.add(act, ui.explanation);
+            // 说清楚了的这一段算正事，半小时巡查不再拿它算分神
+            ActivityStream.markCurrentTempTask(act);
+            ui.dismiss();
+            allowNow(h);
+        });
+        ui.root.addView(Kit.secondary(act, Strings.driftBack(), v -> ui.dialog.cancel()), full(act));
+        ui.dialog.setOnCancelListener(d -> h.onChatClosed());
         return ui;
     }
 
+    /** 简单档的「这是误判」：点即放行；其余进聊天框。 */
     public static void onMisjudgeClicked(Host h, String difficulty, Box box) {
         if (box == null || ScreenGuardPrefs.DIFF_EASY.equals(difficulty)) {
             allowNow(h);
@@ -151,19 +186,23 @@ public final class OverturnFlow {
     }
 
     /**
-     * 展开申诉区并让它立即可用（issue #28）：滚入可见区＋输入框聚焦＋弹
-     * 键盘；同时先做本地连通性预判——无网或近 10 分钟内 AI 刚失败过，
-     * 不等用户提交才发现，直接出跳过钮（不发任何探测请求）。GuardActivity
-     * 与 BlockActivity 共用本流程，两页同时受益。
+     * 弹出悬浮聊天框，输入框聚焦＋弹键盘（issue #28）；同时先做本地连通性
+     * 预判——无网或近 10 分钟内 AI 刚失败过，直接出跳过钮（不发任何探测请求）。
      */
     static void reveal(Host h, Box box) {
-        box.show();
+        if (box.isShowing()) return;
         final Activity act = h.activity();
-        box.root.post(() -> {
-            try {
-                box.root.requestRectangleOnScreen(
-                        new Rect(0, 0, box.root.getWidth(), box.root.getHeight()), true);
-            } catch (Exception ignored) { }
+        if (act.isFinishing()) return;
+        box.dialog.show();
+        Window w = box.dialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0));
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            // 键盘弹起时整个框跟着让位
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        box.input.post(() -> {
             box.input.requestFocus();
             try {
                 InputMethodManager imm = (InputMethodManager)
@@ -179,6 +218,12 @@ public final class OverturnFlow {
             box.state.setText(Strings.aiUnavailableSkipNow());
             ensureSkipButton(h, box);
         }
+    }
+
+    private static void scrollTo(View v) {
+        try {
+            v.requestRectangleOnScreen(new Rect(0, 0, v.getWidth(), v.getHeight()), true);
+        } catch (Exception ignored) { }
     }
 
     /** 当前网络是否可用（VALIDATED）；判不准时按可用处理，不误给跳过。 */
@@ -226,112 +271,100 @@ public final class OverturnFlow {
     static void ensureSkipButton(Host h, Box ui) {
         if (ui.skip == null) {
             Activity act = h.activity();
-            ui.skip = new Button(act);
-            ui.skip.setText(Strings.skipAiUnavailable());
-            ui.skip.setTextSize(16);
-            ui.skip.setTextColor(Color.WHITE);
-            ui.skip.setBackgroundColor(Color.rgb(117, 117, 117));
-            ui.skip.setAllCaps(false);
-            ui.skip.setLayoutParams(new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(act, 52)));
-            ui.skip.setOnClickListener(v -> allowNow(h));
-            ui.root.addView(ui.skip);
+            ui.skip = Kit.secondary(act, Strings.skipAiUnavailable(), v -> {
+                ui.dismiss();
+                allowNow(h);
+            });
+            ui.root.addView(ui.skip, full(act));
         }
         ui.skip.setVisibility(View.VISIBLE);
     }
 
     static void submit(Host h, Box ui) {
-        if (ui.submitted) return;
+        if (ui.busy) return;
         final Activity act = h.activity();
-        final String explanation = ui.input.getText() == null
+        final String said = ui.input.getText() == null
                 ? "" : ui.input.getText().toString().trim();
-        if (tooThin(explanation)) {
+        if (said.isEmpty()) return;
+        // 第一句就敷衍的本地挡掉；接着聊时短回答（「是的」）照发
+        if (ui.history.isEmpty() && tooThin(said)) {
             ui.state.setText(Strings.explainTooThin());
             return;
         }
-        ui.submitted = true;
-        ui.submit.setEnabled(false);
-        ui.input.setEnabled(false);
-        ui.addToPrompt.setEnabled(false);
-        ui.state.setText(Strings.hardJudging());
+        ui.busy = true;
+        ui.explanation = ui.history.isEmpty() ? said : ui.explanation + "；" + said;
+        ui.send.setEnabled(false);
+        ui.confirm.setVisibility(View.GONE);
+        ui.addToPrompt.setVisibility(View.GONE);
+        ui.state.setText(Strings.pageChatThinking());
+        append(ui, Strings.driftMe() + said);
+        ui.input.setText("");
 
-        String appName;
-        if (h.contentMode()) {
-            String lbl = h.fgPkg() == null || h.fgPkg().isEmpty()
-                    ? "" : AppLister.labelOf(act, h.fgPkg());
-            appName = lbl == null || lbl.isEmpty() ? ContentAnalyzer.label(h.category()) : lbl;
-        } else {
-            appName = AppLister.labelOf(act, h.fgPkg());
-        }
-        String catLabel = h.contentMode() ? ContentAnalyzer.label(h.category())
-                : (Strings.en() ? "app list (blacklist)" : "任务软件名单（黑名单）");
-        String taskTitle = TimerState.taskTitle(act);
         String desc = "";
         String tid = TimerState.taskId(act);
         if (tid != null && !tid.isEmpty()) {
             TaskItem t = new TaskStore(act).byId(tid);
             if (t != null && t.description != null) desc = t.description.trim();
         }
-        JSONArray msgs = new JSONArray();
+        final int turn = ++ui.turn;
+        final JSONArray msgs;
         try {
-            JSONObject sys = new JSONObject();
-            sys.put("role", "system");
-            sys.put("content", JUDGE_SYSTEM);
-            msgs.put(sys);
-            JSONObject usr = new JSONObject();
-            usr.put("role", "user");
-            StringBuilder body = new StringBuilder();
-            body.append("任务：「").append(taskTitle).append("」\n");
-            if (!desc.isEmpty()) body.append("任务说明：").append(desc).append("\n");
-            body.append("软件：「").append(appName).append("」\n")
-                    .append("判定类别：").append(catLabel).append("\n")
-                    .append("用户解释：").append(explanation);
-            usr.put("content", body.toString());
-            msgs.put(usr);
+            msgs = PageAgent.messages(DriftTalk.systemPrompt(
+                    TimerState.taskTitle(act), desc, h.situation()), ui.history, said);
         } catch (Exception e) {
-            onAiUnavailable(h, ui, explanation);
+            onAiUnavailable(h, ui, turn, said);
             return;
         }
-        ui.handler.postDelayed(() -> {
-            if (!ui.settled) onAiUnavailable(h, ui, explanation);
-        }, AI_TIMEOUT_MS);
-        ChatClient.send(act, msgs, new ChatClient.Callback() {
+        ui.handler.postDelayed(() -> onAiUnavailable(h, ui, turn, said), AI_TIMEOUT_MS);
+        ChatClient.sendRouted(act, msgs, new ChatClient.Callback() {
             @Override public void onModel(String modelId) { }
             @Override public void onDelta(String fullText) { }
             @Override public void onDone(String fullText) {
-                if (ui.settled) return;
-                String t = fullText == null ? "" : fullText.trim().toLowerCase(java.util.Locale.US);
-                if (t.startsWith("agree")) onAgreed(h, ui, explanation);
-                else onRejected(ui);
+                if (!ui.busy || turn != ui.turn) return;
+                DriftTalk.Reply r = DriftTalk.parse(fullText);
+                if (r == null) {
+                    onAiUnavailable(h, ui, turn, said);
+                    return;
+                }
+                onReply(h, ui, said, r);
             }
             @Override public void onError(String friendlyMsg) {
-                if (!ui.settled) onAiUnavailable(h, ui, explanation);
+                onAiUnavailable(h, ui, turn, said);
             }
-        });
+        }, false);
     }
 
-    static void onAgreed(Host h, Box ui, String explanation) {
-        ui.settled = true;
+    private static void append(Box ui, String line) {
+        CharSequence old = ui.talk.getText();
+        ui.talk.setText(old + "\n\n" + line);
+    }
+
+    static void onReply(Host h, Box ui, String said, DriftTalk.Reply r) {
+        ui.busy = false;
+        ui.send.setEnabled(true);
+        ui.history.add(new String[]{said, r.raw});
         clearAiFailed(h.activity()); // AI 刚成功过，失败记忆作废
-        if (ui.addToPrompt.isChecked()) {
-            GuardRules.add(h.activity(), explanation);
+        if (ui.skip != null) ui.skip.setVisibility(View.GONE); // 连得上了，就按它的判断来
+        append(ui, Strings.driftAi() + r.say);
+        ui.state.setText("");
+        if (r.ok) {
+            ui.addToPrompt.setVisibility(View.VISIBLE);
+            ui.confirm.setVisibility(View.VISIBLE);
+            try {
+                InputMethodManager imm = (InputMethodManager)
+                        h.activity().getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(ui.root.getWindowToken(), 0);
+            } catch (Exception ignored) { }
         }
-        allowNow(h);
-    }
-
-    /** AI 看过并拒绝：让用户再写，不能跳过。 */
-    static void onRejected(Box ui) {
-        ui.submitted = false;
-        ui.submit.setEnabled(true);
-        ui.input.setEnabled(true);
-        ui.addToPrompt.setEnabled(true);
-        ui.state.setText(Strings.explainRejected());
+        ui.root.post(() -> scrollTo(r.ok ? ui.confirm : ui.input));
     }
 
     /** 离线或通道出错：短倒计时后出现跳过，并注明 AI 不可用。不写入 system prompt。 */
-    static void onAiUnavailable(Host h, Box ui, String explanation) {
-        if (ui.settled) return;
-        ui.settled = true;
+    static void onAiUnavailable(Host h, Box ui, int turn, String said) {
+        if (!ui.busy || turn != ui.turn) return;
+        ui.busy = false;
+        ui.send.setEnabled(true);
+        ui.input.setText(said); // 话留在框里好重发
         // 失败落盘：10 分钟内再申诉直出跳过钮，不再让用户干等一轮（issue #28）
         noteAiFailed(h.activity());
         TimerState.logEvent(h.activity(), "误判申诉：AI 不可用（报错或超时），给出跳过");
@@ -339,6 +372,7 @@ public final class OverturnFlow {
         final int[] left = {SKIP_WAIT_SEC};
         final Runnable tick = new Runnable() {
             @Override public void run() {
+                if (turn != ui.turn) return; // 又发了一轮
                 left[0]--;
                 if (left[0] > 0) {
                     ui.state.setText(Strings.aiUnavailableWait(left[0]));
@@ -350,9 +384,5 @@ public final class OverturnFlow {
             }
         };
         ui.handler.postDelayed(tick, 1000);
-    }
-
-    private static int dp(Context c, int v) {
-        return (int) (v * c.getResources().getDisplayMetrics().density + 0.5f);
     }
 }

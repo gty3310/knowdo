@@ -74,6 +74,9 @@ public final class SbSync {
         if (!Supa.isLoggedIn(c)) return "未登录 Supabase：点「账号」登录后自动同步";
         if (!SYNCING.compareAndSet(false, true)) return "同步中…";
         try {
+            // 用自己的一份任务表：传进来的往往是界面正在遍历的那份，在后台线程
+            // 清空重填它会让主界面闪退（ConcurrentModificationException）
+            store = new TaskStore(c);
             return doSync(c, store);
         } catch (Supa.Err e) {
             // v1.24.1：失败口径不变，只在测试者模式下另经 ErrorReporter 亮出状态码/原因
@@ -259,9 +262,7 @@ public final class SbSync {
         // 5.2) 心法云端表（4g）：表还没建就只用本机；自己兜住异常，不影响任务同步
         XinfaCloudSync.run(c, uid);
 
-        // 5.5) 崩溃上报（v1.98.1）：随本轮同步节奏顺带上传（测试者模式才有
-        // 数据、无新数据时零请求；失败留本地等下一轮，内部全兜底不抛）
-        CrashReporter.flushUpload(c, uid);
+        // 崩溃上报已改走 Firebase Crashlytics，不再经 Supabase user_state 上传（零 Supabase 流量）
         CrashReporter.crumb("sync_ok");
 
         prefs(c).edit().putLong("last_sync_at", System.currentTimeMillis()).apply();

@@ -119,7 +119,8 @@ public final class WechatVideoWatch {
 
     private static boolean enabled(Context c) {
         Xinfa.Item it = Xinfa.byId(XINFA_ID);
-        return it != null && Xinfa.isOn(c, it);
+        // 免监测任务计时中默认停（用到屏幕监测），用户保留了才照常（NoGuardXinfa，2027-01-02）
+        return it != null && Xinfa.isOn(c, it) && !NoGuardXinfa.paused(c, XINFA_ID);
     }
 
     /** 纯函数，便于单测：按 Activity 类名分类。不像 Activity 的（对话框、View）返回 -1 表示「不改变状态」。 */

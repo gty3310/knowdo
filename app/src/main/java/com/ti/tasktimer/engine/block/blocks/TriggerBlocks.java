@@ -56,6 +56,7 @@ public final class TriggerBlocks {
                 .since(186).stage("B4").build());
         r.add(BlockDef.trigger("trigger.app_open")
                 .name("打开某类软件", "Opening an app of a kind")
+                .watchesScreen()
                 .say("打开{class}", "Opening {class}")
                 .param(Param.choice("class", "类别", "Kind", "normal", CondBlocks.APP_CLASSES))
                 .permission("accessibility")
@@ -76,6 +77,7 @@ public final class TriggerBlocks {
                 .since(186).stage("B4").build());
         r.add(BlockDef.trigger("trigger.wechat_feed")
                 .name("进视频号或公众号", "Opening WeChat Channels or articles")
+                .watchesScreen()
                 .say("进微信{kind}", "Opening WeChat {kind}")
                 .param(Param.choice("kind", "哪一种", "Which", "any", new String[][] {
                         {"any", "视频号或公众号", "Channels or articles"},
@@ -85,6 +87,7 @@ public final class TriggerBlocks {
                 .since(186).stage("B4").build());
         r.add(BlockDef.trigger("trigger.new_video")
                 .name("换到新视频", "Next video")
+                .watchesScreen()
                 .say("视频号里换到下一个视频", "Moving to the next video in Channels")
                 // 换没换是「一次只看一个」判出来的：它关着就判不出（11.16 旁听已判出的结果）
                 .permission("one_video")
@@ -110,10 +113,12 @@ public final class TriggerBlocks {
                 .since(186).stage("B4").build());
         r.add(BlockDef.trigger("trigger.drift")
                 .name("被判分神", "Marked as drifting")
+                .watchesScreen()
                 .say("被判分神", "Marked as drifting")
                 .since(186).stage("B4").build());
         r.add(BlockDef.trigger("trigger.grace_end")
                 .name("宽限到期", "Grace period ends")
+                .watchesScreen()
                 .say("分神宽限到期（{acted}）", "A drift grace period ends ({acted})")
                 .param(Param.choice("acted", "哪种", "Which", "any", new String[][] {
                         {"any", "不管人还在不在那个软件上", "whether or not I'm still on that app"},

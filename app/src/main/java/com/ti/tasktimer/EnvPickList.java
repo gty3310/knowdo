@@ -42,7 +42,7 @@ final class EnvPickList {
 
         LinearLayout sheet = new LinearLayout(c);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        int side = Kit.dp(c, 24);
+        int side = Kit.dp(c, Kit.SIDE);
         sheet.setPadding(side, Kit.dp(c, 24), side, Kit.dp(c, 20));
         GradientDrawable paper = new GradientDrawable();
         paper.setColor(Kit.bg(c));
@@ -51,7 +51,7 @@ final class EnvPickList {
         sheet.setBackground(paper);
 
         TextView title = Kit.title(c, Strings.workEnvPickTitle());
-        title.setPadding(0, 0, 0, Kit.dp(c, 12));
+        title.setPadding(Kit.dp(c, Kit.INSET), 0, Kit.dp(c, Kit.INSET), Kit.dp(c, 12));
         sheet.addView(title);
 
         final List<TextView> arrows = new ArrayList<>();
@@ -63,9 +63,7 @@ final class EnvPickList {
             }
         };
 
-        LinearLayout rows = new LinearLayout(c);
-        rows.setOrientation(LinearLayout.VERTICAL);
-        rows.addView(Kit.divider(c));
+        LinearLayout rows = Kit.card(c);
         for (final String name : names) {
             boolean force = ForceMode.TAG.equals(name);
             LinearLayout row = new LinearLayout(c);
@@ -82,14 +80,15 @@ final class EnvPickList {
             if (!force) {
                 TextView arrow = Kit.note(c, "");
                 arrow.setGravity(Gravity.CENTER_VERTICAL);
-                arrow.setMinHeight(Kit.dp(c, 60));
+                arrow.setMinHeight(Kit.dp(c, 66));
+                Kit.arrow(arrow, Kit.GO);
                 arrow.setPadding(Kit.dp(c, 16), 0, 0, 0);
                 arrow.setOnClickListener(v -> act.startActivity(WorkEnvActivity.intent(act, name)));
                 row.addView(arrow);
                 arrows.add(arrow);
                 envs.add(name);
             }
-            rows.addView(Kit.underlined(c, row));
+            rows.addView(row);
         }
         rows.addView(Kit.row(c, Strings.workEnvNew(), null, null, v -> {
             dialog.dismiss();

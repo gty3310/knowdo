@@ -53,7 +53,7 @@ public final class DayAccount {
         int sum = 0;
         int dueSum = 0;
         if (store != null) {
-            for (TaskItem t : store.tasks) {
+            for (TaskItem t : new java.util.ArrayList<>(store.tasks)) { // 快照，防并发改动时闪退
                 if (t.deleted) continue;
                 if (t.isAi()) continue; // 给 AI 做的任务不占用户的时间账（v1.74.0，主账与到期小账都不进）
                 if (t.isSkippedOn(today)) continue; // 跳过今天：不计今日应做时长（v1.79.0，主账与到期小账都不进）
@@ -91,7 +91,7 @@ public final class DayAccount {
         Result r = compute(store, today);
         int sum = 0;
         if (ctx != null && store != null) {
-            for (TaskItem t : store.tasks) {
+            for (TaskItem t : new java.util.ArrayList<>(store.tasks)) {
                 if (t.deleted) continue;
                 if (t.isAi()) continue;
                 if (t.isSkippedOn(today)) continue;
