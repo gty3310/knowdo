@@ -470,7 +470,7 @@ public final class TaskEditSheet {
         col.addView(almNote);
 
         // 情景标签
-        col.addView(label(ctx, en ? "Contexts" : "情景"));
+        col.addView(label(ctx, en ? "Work environment" : "工作环境"));
         final Button scenBtn = new Button(ctx);
         scenBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -578,8 +578,8 @@ public final class TaskEditSheet {
                 if (myLinks.isEmpty() && linkPeople.isEmpty() && linkPrinciples.isEmpty()) {
                     // 本地还没有知数据（没打开过知页同步）：明示出处，不假装能搜
                     TextView hint = new TextView(ctx);
-                    hint.setText(en ? "Open the Know tab once to sync people & principles first"
-                            : "先打开一次「知」页同步，这里才能搜到人和原则");
+                    hint.setText(en ? "Open the Know tab once to sync people & rules first"
+                            : "先打开一次「知」页同步，这里才能搜到人和心法");
                     hint.setTextSize(12);
                     hint.setTextColor(Ui.sub(ctx));
                     linkBox.addView(hint);
@@ -605,7 +605,7 @@ public final class TaskEditSheet {
                     lrow.setPadding(0, dp(ctx, 5), 0, dp(ctx, 5));
                     TextView lnm = new TextView(ctx);
                     lnm.setText((ZhiPage.T_PERSON.equals(ot)
-                            ? (en ? "Person · " : "人 · ") : (en ? "Principle · " : "原则 · ")) + dname);
+                            ? (en ? "Person · " : "人 · ") : (en ? "Rule · " : "心法 · ")) + dname);
                     lnm.setTextSize(13.5f);
                     lnm.setTextColor(Ui.text(ctx));
                     lnm.setMaxLines(1);
@@ -634,7 +634,7 @@ public final class TaskEditSheet {
                     renderLinksH[0].run();
                 });
                 addRowL.addView(addPerson);
-                TextView addPrinciple = chip(ctx, en ? "+ Link principle" : "＋ 关联原则",
+                TextView addPrinciple = chip(ctx, en ? "+ Link rule" : "＋ 关联心法",
                         ZhiPage.T_PRINCIPLE.equals(linkAdding[0]));
                 addPrinciple.setOnClickListener(v -> {
                     linkAdding[0] = ZhiPage.T_PRINCIPLE.equals(linkAdding[0]) ? null : ZhiPage.T_PRINCIPLE;
@@ -647,7 +647,7 @@ public final class TaskEditSheet {
                     final EditText lin = new EditText(ctx);
                     lin.setHint(ZhiPage.T_PERSON.equals(wantType)
                             ? (en ? "Type a name to find people" : "输入名字找已有的人")
-                            : (en ? "Type to find principles" : "打几个字找已有的原则"));
+                            : (en ? "Type to find rules" : "打几个字找已有的心法"));
                     lin.setTextSize(14);
                     lin.setSingleLine(true);
                     lin.setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8));
@@ -871,6 +871,7 @@ public final class TaskEditSheet {
                     ? new ArrayList<>(weekdays) : new ArrayList<>();
             if (!subtaskLocked) target.durationMinutes = dur;
             target.alarmMode = alarmMode[0];
+            final boolean wasForced = ForceMode.forced(target.scenarios);
             target.scenarios = new ArrayList<>(scenarios);
             boolean recurring = TaskItem.REPEAT_DAILY.equals(repeat[0])
                     || TaskItem.REPEAT_WEEKLY.equals(repeat[0]);
@@ -903,6 +904,7 @@ public final class TaskEditSheet {
                 target.noGuard = noGuard[0]; // 只改开关本身，不碰 focusMode 等原配置
                 target.touch();
             if (creating) store.add(target); else store.save();
+                if (!wasForced) ForceMode.applyIfRunning(ctx, target); // 计时中才勾上强制
                 GuardGate.invalidate();
                 if (!creating && !wasNoGuard && noGuard[0]
                         && TimerState.isRunning(ctx) && target.id.equals(TimerState.taskId(ctx))) {
@@ -1063,10 +1065,12 @@ public final class TaskEditSheet {
                                       final TaskItem src, final Set<String> sel,
                                       final Runnable onDone) {
         LinkedHashSet<String> knownSet = new LinkedHashSet<>();
+        knownSet.add(ForceMode.TAG);
         knownSet.add("有网");
         knownSet.add("无网");
         knownSet.add("跟 AI 聊天");
         knownSet.addAll(store.allScenarios());
+        knownSet.addAll(WorkEnv.names(act));
         knownSet.addAll(sel);
         final List<String> known = new ArrayList<>(knownSet);
         // 临时集：点「完成」才写回工作集，取消不留痕（与既有 dialogScenarios 同语义）
@@ -1074,26 +1078,32 @@ public final class TaskEditSheet {
         boolean[] checked = new boolean[known.size()];
         for (int i = 0; i < known.size(); i++) checked[i] = tmp.contains(known.get(i));
         new AlertDialog.Builder(act)
-                .setTitle(Strings.en() ? "Contexts (multi-select)" : "情景（可多选）")
-                .setMultiChoiceItems(known.toArray(new String[0]), checked,
+                .setTitle(Strings.en() ? "Environments (multi-select)" : "工作环境（可多选）")
+                .setMultiChoiceItems(WorkEnv.labels(act, known), checked,
                         (d, which, isChecked) -> {
                             if (isChecked) tmp.add(known.get(which));
                             else tmp.remove(known.get(which));
                         })
                 .setPositiveButton(Strings.en() ? "Done" : "完成", (d, w) -> {
+                    List<String> kept = WorkEnv.checkedScenarios(act,
+                            new ArrayList<>(sel), new ArrayList<>(tmp));
+                    boolean newlyForced = ForceMode.forced(kept) && !ForceMode.forced(new ArrayList<>(sel));
                     sel.clear();
-                    sel.addAll(tmp);
+                    sel.addAll(kept);
                     onDone.run();
+                    if (newlyForced) ForceExitPicker.show(act, null);
                 })
-                .setNeutralButton(Strings.en() ? "+ New context" : "＋新增情景", (d, w) -> {
+                .setNeutralButton(Strings.en() ? "+ New environment" : "＋新增环境", (d, w) -> {
                     final EditText input = new EditText(act);
                     input.setHint(Strings.en() ? "e.g. At the academy" : "如：在书院、早上");
                     new AlertDialog.Builder(act)
-                            .setTitle(Strings.en() ? "New context" : "新增情景")
+                            .setTitle(Strings.en() ? "New environment" : "新增环境")
                             .setView(input)
                             .setPositiveButton(Strings.en() ? "Add" : "添加", (d2, w2) -> {
                                 String s = input.getText().toString().trim();
-                                if (!s.isEmpty()) {
+                                if (!s.isEmpty() && !WorkEnv.checkedScenarios(act,
+                                        new ArrayList<>(sel),
+                                        java.util.Collections.singletonList(s)).isEmpty()) {
                                     sel.add(s);
                                     onDone.run();
                                 }

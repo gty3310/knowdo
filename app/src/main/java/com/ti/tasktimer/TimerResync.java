@@ -44,7 +44,10 @@ public final class TimerResync {
         if (!running && !paused) return;
         String tid = running ? TimerState.taskId(app) : TimerState.pausedTaskId(app);
         if (tid == null || tid.isEmpty()) return;
-        if (SbTimerSync.isRemoteOwned(app)) return;
+        if (SbTimerSync.isRemoteOwned(app)) {
+            if (running) ForceMode.onMirrorTasksChanged(app, tid);
+            return;
+        }
         TaskItem t = new TaskStore(app).byId(tid);
         if (t == null) return;
 

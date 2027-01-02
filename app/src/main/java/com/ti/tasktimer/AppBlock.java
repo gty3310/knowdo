@@ -61,7 +61,7 @@ public final class AppBlock {
             return;
         }
         if (GuardWhitelist.has(c, pkg)) {
-            TimerState.logEvent(c, "盖屏：「" + AppLister.labelOf(c, pkg) + "」在守卫白名单里，不盖");
+            TimerState.logEvent(c, "盖屏：「" + AppLister.labelOf(c, pkg) + "」在必要工具里，不盖");
             return;
         }
         if (isBlockExempt(c, pkg)) {

@@ -407,6 +407,11 @@ public final class Replay {
                         o.put("ok", true).put("summary", "");
                         report.guessed.add(block);
                         break;
+                    case "ai.task_solo":
+                    case "ui.call":
+                        o.put("ok", true);
+                        report.guessed.add(block);
+                        break;
                     case "ai.review_reason":
                         o.put("ok", true).put("say", "");
                         report.guessed.add(block);

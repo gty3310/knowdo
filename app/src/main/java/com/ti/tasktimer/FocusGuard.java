@@ -17,6 +17,10 @@ import java.util.Set;
 public final class FocusGuard {
     private static final ForegroundDetector DETECTOR = new UsageStatsDetector();
     private static long lastEvalMs = 0;
+    /** 环境里有网页名单时，刚切到浏览器先给这么久把网页打开，再问。 */
+    private static final long SITE_OPEN_MS = 20_000L;
+    private static String browser;
+    private static long browserSince;
 
     private FocusGuard() {}
 
@@ -130,6 +134,10 @@ public final class FocusGuard {
 
         String fg = DETECTOR.foregroundPackage(c);
         if (fg == null) return;
+        if (!fg.equals(browser)) {
+            browser = BrowserSite.known(fg) ? fg : null;
+            browserSince = now;
+        }
 
         // 盖住期间（v1.80.0）：前台正是被盖的软件→盖屏接管，本拍不再问询；
         // 前台已离开被盖软件时，checkForeground 顺手收起盖屏
@@ -145,6 +153,12 @@ public final class FocusGuard {
             return;
         }
         if (p.getStringSet("session_allow", new HashSet<>()).contains(fg)) return;
+
+        // 工作环境里的软件和网页：打开不拦（内容另由屏幕内容守卫看）
+        if (WorkEnv.allowsOpening(c, task, fg)) {
+            if (gracePkg != null) clearGrace(c);
+            return;
+        }
 
         // 任务软件名单·白（v1.26.0）：当前任务名单里放行的软件，本次计时内
         // 不再触发专注规则问询（与 session_allow 同位，排在宽限处理之前）
@@ -177,6 +191,8 @@ public final class FocusGuard {
 
         if (task.focusMode == null || "off".equals(task.focusMode)) return;
         if (!isViolation(task, fg)) return;
+        if (fg.equals(browser) && now - browserSince < SITE_OPEN_MS
+                && !WorkEnv.sitesFor(c, task).isEmpty()) return;
         if (now < p.getLong("cooldown_until", 0)) return;
         String lastPkg = p.getString("last_popup_pkg", null);
         long lastAt = p.getLong("last_popup_at", 0);
@@ -196,7 +212,7 @@ public final class FocusGuard {
 
     private static boolean isExempt(Context c, String fg, TaskItem task) {
         if (fg.equals(c.getPackageName())) return true;
-        if (GuardWhitelist.has(c, fg)) return true; // 守卫白名单
+        if (GuardWhitelist.has(c, fg)) return true; // 必要工具
         if (fg.equals("com.android.systemui") || fg.equals("android")) return true;
         String launcher = AppLister.launcherPackage(c);
         if (launcher != null && fg.equals(launcher)) return true;

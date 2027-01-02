@@ -6,6 +6,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.Log;
 
+import com.ti.tasktimer.engine.block.blocks.UiBlocks;
 import com.ti.tasktimer.engine.BlockStore;
 import com.ti.tasktimer.engine.Engine;
 import com.ti.tasktimer.engine.EngineEvents;
@@ -64,6 +65,8 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
     static final long SHOW_DEADLINE_MS = 30 * 60_000L;
     /** 弹窗显示出来以后等用户多久（4.2 第 2 条），每次用户动一下重新算。 */
     static final long ANSWER_MS = 10 * 60_000L;
+    /** 「打给我」最多等这么久出来电页：过了就当没打，免得半小时后才响一通过时的电话。 */
+    static final long CALL_SHOW_MS = 2 * 60_000L;
     /** 到点那一刻进程刚被拉起、错过了排时：这么久以内的补跑（只补一次）。 */
     static final long CATCHUP_MS = 15 * 60_000L;
     /** AI 审理由最多等多久，过了走断网退路。 */
@@ -1323,7 +1326,9 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         if (d.hasPrompt()) {
             String user = step.prompt() != null ? step.prompt() : d.prompt;
             card.put("prompt", TextVars.render(Program.fillRefs(user, r.outputs()), vars));
-            card.put("fixed", BuiltinSpecs.fixedChatPrompt(s, SpecScope.chatRounds(d, step), bedtimeNote()));
+            card.put("fixed", UiBlocks.CALL.equals(d.id)
+                    ? XinfaCall.fixedPrompt(en, Param.asInt(d.value(step, "minutes")))
+                    : BuiltinSpecs.fixedChatPrompt(s, SpecScope.chatRounds(d, step), bedtimeNote()));
         }
         String intentId = "xb:" + r.runId + ":" + step.id();
         if ("ui.ai_line".equals(d.id)) {
@@ -1433,8 +1438,10 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 if (d.hasPrompt()) {
                     String user = ins.step.prompt() != null ? ins.step.prompt() : d.prompt;
                     card.put("prompt", TextVars.render(Program.fillRefs(user, sample), vars));
-                    card.put("fixed", BuiltinSpecs.fixedChatPrompt(draft, SpecScope.chatRounds(d, ins.step),
-                            bedtimeNote()));
+                    card.put("fixed", UiBlocks.CALL.equals(d.id)
+                            ? XinfaCall.fixedPrompt(en, Param.asInt(d.value(ins.step, "minutes")))
+                            : BuiltinSpecs.fixedChatPrompt(draft, SpecScope.chatRounds(d, ins.step),
+                                    bedtimeNote()));
                 }
             } else if (d.id.startsWith("write.") || d.id.startsWith("phone.") || d.id.startsWith("act.")
                     || d.id.startsWith("task.")) {
@@ -1746,6 +1753,41 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
         return Result.waitAnswer("ai", System.currentTimeMillis() + AI_MS + 60_000L);
     }
 
+    /** 看任务名是不是一个人：明摆着不是的直接不过；别的问一次 AI，没把握、超时、断网都不过。 */
+    private Result taskSolo(SpecStep step, BlockDef d, Run run) throws Exception {
+        String title = TimerState.isRunning(app) ? TimerState.taskTitle(app) : "";
+        if (title == null || title.trim().isEmpty()) return Result.no("no_task");
+        if (XinfaCall.obviouslyNotAlone(title)) return Result.no("not_alone");
+        String rule = step.prompt() != null ? step.prompt() : d.prompt;
+        final String xinfa = run.xinfa;
+        final String runId = run.runId;
+        final String sid = step.id();
+        final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        engine.schedule("xbt:" + runId, System.currentTimeMillis() + AI_MS, () -> {
+            if (done.compareAndSet(false, true)) failWait(xinfa, runId, sid, "ai_timeout");
+        });
+        JSONArray msgs = ChatClient.toMessagesJson(XinfaCall.soloSystem(rule),
+                new ArrayList<ChatStore.Msg>(), "任务名：" + title);
+        ChatClient.sendRouted(app, msgs, new ChatClient.Callback() {
+            @Override public void onModel(String modelId) { }
+            @Override public void onDelta(String fullText) { }
+            @Override public void onDone(String fullText) {
+                if (!done.compareAndSet(false, true)) return;
+                try {
+                    answer(xinfa, runId, sid,
+                            new JSONObject().put("ok", Boolean.TRUE.equals(AiReply.ok(fullText))));
+                } catch (Exception ignored) {
+                    // put 不会抛
+                }
+            }
+            @Override public void onError(String friendlyMsg) {
+                if (!done.compareAndSet(false, true)) return;
+                failWait(xinfa, runId, sid, "ai_offline");
+            }
+        }, false, xinfa);
+        return Result.waitAnswer("ai", System.currentTimeMillis() + AI_MS + 60_000L);
+    }
+
     /** 等着的那一步自己失败了（任意线程）：整次运行算失败，交给 after 收尾。 */
     private void failWait(final String xinfa, final String runId, final String stepId, final String why) {
         engine.post("xblocks_failwait", () -> {
@@ -2008,6 +2050,15 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                     JSONObject out = new JSONObject().put("ratio", Math.round(ratio * 100));
                     return ratio * 100 < Param.asInt(d.value(step, "percent"))
                             ? Result.ok(out) : Result.no("focused");
+                }
+                case "cond.extend_then_drift": {
+                    String g = guardBlock();
+                    if (g != null) return Result.no(g);
+                    if (!TimerState.isRunning(app)) return Result.no("no_timer");
+                    return XinfaCall.extendThenDrift(ZhiPage.eventsCache(app), GuardEvents.loadArray(app),
+                            TimerState.taskId(app), Rollover.logicalToday(app),
+                            Param.asInt(d.value(step, "extends")), Param.asInt(d.value(step, "drifts")))
+                            ? Result.ok() : Result.no("not_yet");
                 }
                 case "cond.drift_count": {
                     String g = guardBlock();
@@ -2279,7 +2330,24 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
                 case "act.hold":
                     if (shadow) return would(run, step);
                     return manageApps(step, d, run);
+                // ---- 打给我：能不能打在这里挡，能打再走下面「等用户答」 ----
+                case "ui.call": {
+                    if (shadow) return would(run, step);
+                    if (Engine.inCall(app)) return Result.no("in_call");
+                    if (AlarmRing.isRinging()) return Result.no("already_ringing");
+                    if (!screenOn()) {
+                        ScreenOffPolicy.Decision q = ScreenOffPolicy.forNow(app, false);
+                        if (!q.sound && !q.vibrate) return Result.no("screen_off_quiet");
+                    }
+                    if (XinfaCall.countToday(app, run.xinfa) >= Param.asInt(d.value(step, "per_day"))) {
+                        return Result.no("call_cap");
+                    }
+                    break;
+                }
                 // ---- AI ----
+                case "ai.task_solo":
+                    if (shadow) return Result.ok(new JSONObject().put("ok", true));
+                    return taskSolo(step, d, run);
                 case "ai.review_reason":
                     if (shadow) return Result.ok(new JSONObject().put("ok", true));
                     return review(step, d, run);
@@ -2289,7 +2357,7 @@ public final class XinfaBlocks implements Engine.EventListener, Engine.DecisionL
             if (d.role == BlockDef.Role.WAIT && d.category == BlockDef.Category.UI || "write.diary".equals(d.id)) {
                 if (shadow) return would(run, step);
                 long now = System.currentTimeMillis();
-                long until = now + SHOW_DEADLINE_MS;
+                long until = now + (UiBlocks.CALL.equals(d.id) ? CALL_SHOW_MS : SHOW_DEADLINE_MS);
                 long deadline = run.trigger.optLong("deadline", 0);
                 if (deadline > now) until = Math.min(until, deadline); // 课前自勉：上课时刻过期（11.1）
                 Result res = Result.waitAnswer("ui", until);

@@ -597,7 +597,7 @@ public class TodayPage {
         LinearLayout inner = new LinearLayout(act);
         inner.setOrientation(LinearLayout.VERTICAL);
         inner.setPadding(dp(14), dp(14), dp(16), dp(13));
-        inner.addView(label(s("今日推荐 · 原则", "Today's principle")));
+        inner.addView(label(s("今日推荐 · 心法", "Today's rule")));
         TextView name = new TextView(act);
         name.setText(recPrincipleTitle);
         name.setTextSize(20);

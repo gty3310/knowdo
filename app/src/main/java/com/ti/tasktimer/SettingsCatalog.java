@@ -35,8 +35,21 @@ final class SettingsCatalog {
             {"screenguard", "hard_grace_quota", INT},
             {"screenguard", "semantic_enabled", BOOL},
             {"screenguard", "app_lists_enabled", BOOL},
-            // 守卫白名单：一个软件一个键
+            // 必要工具：一个软件一个键
             {"screenguard", "wl_*", BOOL},
+            // 工作环境：一项一个键，每个环境一句说明；手机和电脑的软件、网页各一类
+            {"screenguard", "envapp_*", BOOL},
+            {"screenguard", "envweb_*", BOOL},
+            {"screenguard", "envmac_*", BOOL},
+            {"screenguard", "envmacweb_*", BOOL},
+            {"screenguard", "envuse_*", TEXT},
+            // Mac 端传上来的已装软件清单，手机上挑电脑软件时用
+            {"screenguard", "macapp_*", TEXT},
+            // 强制模式怎么解锁，和各自的数
+            {"screenguard", "force_exit", TEXT},
+            {"screenguard", "force_steps", INT},
+            {"screenguard", "force_chars", INT},
+            {"screenguard", "force_wait_min", INT},
             {"screen_off_policy", "sound_allowed", BOOL},
             {"screen_off_policy", "vibrate_allowed", BOOL},
             {"idle_guard", "enabled", BOOL},
@@ -59,6 +72,8 @@ final class SettingsCatalog {
             // 心法卡片上显不显示花了多少；用量每台设备各记自己那一格，相加显示
             {"xinfa_prefs", "show_usage", BOOL},
             {"xinfa_usage", "d_*", TEXT},
+            // 「打给我」当天打了几次：每台设备记自己那一格，相加才是账号的次数
+            {"xinfa_call", "d_*", TEXT},
     };
 
     /** 上面那些存储里，只留本机的键：{存储名/键（* 结尾＝前缀）, 原因}。 */
@@ -139,6 +154,8 @@ final class SettingsCatalog {
             {"wechat_watch", "进行中的视频检查"},
             {"whats_new", "更新日志弹过没有"},
             {"wiki_cache", "缓存"},
+            {"new_app_prompt", "这台手机见过哪些软件、还有哪个没问归类"},
+            {"work_env_pick", "这台手机挑过工作环境的任务，挑过不再挑"},
             {"xinfa_blocks", "心法积木，由心法同步管"},
             {"xinfa_cloud", "心法云同步的本机记录"},
             {"xinfa_drafts", "没存的心法草稿"},

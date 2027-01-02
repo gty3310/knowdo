@@ -47,10 +47,11 @@ In priority order:
 2. **Deepen the conscience layer** — the looking-back that connects many gaps to the one piece of knowing that is not yet real; design first, no date promised.
 3. **A compact Today dashboard** — today's completion, focus time and remaining time at a glance, merged into the existing Today page rather than a new one.
 
-## Features (Android, v2.32.0)
+## Features (Android, v2.33.0)
 
-Current version: **v2.32.0**.
+Current version: **v2.33.0**.
 
+- **Forced mode & work environments (v2.33.0)** — a task can lock you into its environment's apps with step/typing/wait unlocks; written rules can remind you daily and be shared in the new rule market.
 - **Rule blocks (v2.32.0)** — build your own rules from blocks or describe one to AI, dry-run it, and it follows your account.
 - **Sync slimming + five Xinfa block fixes (v2.31.1)** — sync no longer pulls everything every 30 seconds: changes arrive by realtime push (catch-up every 15 min connected, 3 min disconnected), only changed tasks are pulled, unchanged settings rows are not re-downloaded, writes no longer send whole rows back and the same batch is not re-pushed; Xinfa fixes cover queued second cards, exact-moment duration triggers, reason review after chat cards, no immediate Evening wrap-up fire when switched on between 22:00-22:15, and Bedtime's close-change-reopen gate judged at the moment of the tap — after installing 2.30.0 or later, do not go back to v2.29 or earlier\n- **Xinfa blocks go live: pre-class & evening rules fire on their own, legacy rules tunable + Try it (v2.31.0)** — Pre-class encouragement pops 10 minutes before a calendar class titled with Zhang Laoshi and the evening wrap-up opens a chat at 22:00 (both off by default, switched on in Xinfa); Bedtime, One video at a time and the Distraction reminder gain number knobs, editable card words and a Try it that fires the current draft once without saving or counting; changing Bedtime's numbers passes an AI reason gate. The 0:00-4:00 day-boundary gap is sealed: Today list, auto-scheduling and the header all roll the day at 04:00 — do not downgrade to v2.30.0 or earlier after installing\n- **Today group holds only today + date chips fixed + reinstall keeps self-reading text (v2.30.0)** — future tasks are no longer scheduled into today or mixed into the Today group (overdue gets its own expandable row); the four date shortcut chips are always four different days with exactly one lit, and Next Monday really moves the date; a reinstall no longer re-applies an old cloud patch over your newer Daily Self-Reading text. Bedtime can be pushed up to 120 minutes. Also lays the invisible Xinfa building-blocks foundation (B1) — do not downgrade to v2.29 or earlier after installing\n- **Skip button in Today group + trash-icon delete with undo (v2.29.0)** — cards in the Today group (and expanded list rows) gain a plain red-text Skip button that skips the task for today in one tap, reusing the same skip path as the Today plan page; running or paused tasks don't show it. Delete becomes a red trash-can icon that deletes immediately with no confirmation, and an undo bar (Deleted '…' + Undo) floats at the bottom for 6 seconds — only the most recent deletion can be undone, and undo restores the task itself, not any Zhi links removed with it\n- **Date-grouped task list with folding + flatter cards (v2.28.0)** — the task list (list and card views) groups into Today / Tomorrow / This week / Later with only Today expanded by default and each group's fold state remembered; a task appears once in every group it occurs in, and tasks skipped today — or, for repeating tasks, finished today — leave the Today group while staying visible in later groups. The card view is flatter and more compact (slimmer buttons, chips and cards, type size unchanged); list and note views are unchanged and notes stay ungrouped\n- **Per-task 'no distraction watch' switch + block-appeal fix (v2.27.0)** — a task can opt out of guard monitoring while it runs (no prompts, covers, patrols or grace enforcement; one GuardGate checks every entry, with logged fallbacks at the exits), changeable mid-timer as an escape hatch; the only surviving check is on-device explicit-image detection. The block screen's appeal loop is fixed too: scrollable appeal form that opens focused with the keyboard up, drafts preserved, fast skip when the AI review is unreachable (8s timeout, 2s skip wait, recent-failure memory), and a granted appeal exempts that app from both covers and prompts for the rest of the session\n- **Photos in Zhi notes (v2.26.0)** — every principle, question and person entry can carry up to 9 photos (camera or gallery), compressed on-device (long edge ≤1600px, ≤~400KB plus a 320px thumbnail, EXIF stripped) and stored behind a backend abstraction — Supabase Storage private bucket today, Cloudflare R2 later with no data or UI change. Local-first with an idempotent upload queue, lazy loading with an LRU cache, instant add/delete, and entry deletion cascades to its photos via a database trigger
 - **End-difficulty tiers + open-ended tasks (v2.25.0)** — every task carries a tier decided at plan time: Strict stops on the dot, Medium allows two shrinking extensions a day (1/2 then 1/4 of the plan), Light follows one global synced setting, and Open takes only a rough time — a quiet full-screen prompt when it passes, free extensions, and the guard watching for drift with AI-judged appeals. Extensions everywhere run one gated flow (motive gate, next step, quota from the shared cloud event ledger), same-day restarts resume from what is left, and loosening a tier passes the AI gate
@@ -156,6 +157,29 @@ KnowDo's AI comes in two parts, and the difference matters:
 
 The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format, assembled by [towncrier](changelog.d/README.md) from the fragments in `changelog.d/`; every release commit is tagged, and the version shown in the app carries the build commit's short hash). Latest release:
 
+### v2.33.0 — 2027-01-02
+
+**Why:** Upgrade the guard from blocking apps to per-environment allowances plus a forced mode, and let rules remind you and be shared
+
+**Added**
+- Forced mode: during a task you can only open apps in its environment; unlock by steps, typing, waiting, or not at all (250 steps by default)
+- Work environments: give a task an app list and a one-line purpose; those apps open freely and only their content is checked
+- Environments hold four lists: phone apps, computer apps, phone sites and computer sites; listed sites open freely
+- Essential tools (phone, messages, camera, calculator, calendar, photos, VPN, keyboard) are always allowed, never watched, and follow your account
+- When a task starts on another device, this phone turns on the guard, environment and forced mode too
+- A written rule can remind you: pick a time and it pops up full-screen every day
+- Rule market: publish your own rules and take others' to use (taken rules start off; needs the cloud table before it works)
+- Newly installed apps ask which group they belong to; every app picker now has search
+
+**Changed**
+- In forced mode, calls (phone, WeChat, WhatsApp, Messenger, Signal) still come through and other apps' floating windows keep working
+- Principles moved into Rules at the front of the Know tab; the label now reads Rules
+- The test panel is now a small translucent edge tab you can drag; test lists keep older versions and each item can be skipped
+
+**Fixed**
+- Watching or writing comments in WeChat Channels no longer triggers the one-at-a-time prompt
+- A keyboard floating over another app no longer counts as switching apps; unused environments now show in the picker
+
 ### v2.32.0 — 2026-12-30
 
 **Why:** Turn fixed rules into blocks you can assemble, and fix being stuck on the lock screen and devices overwriting each other
@@ -183,19 +207,6 @@ The full history is in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format, as
 Privacy unchanged: hourly buckets hold app-level totals and the existing ≤20-character skeleton lines only — no screenshots, no full screen text, nothing synced. Known limits: the patrol pop is not suppressed by bystander mute (not in the settled spec), and during the few seconds of AI generation it re-checks only that the task did not stop or change, not whether the ratio already recovered.
 
 Not verified on a real device or in an emulator: this VM has no KVM and the emulator did not reach boot_completed within 240 seconds (one standard attempt made and recorded as not run), so correctness rests on code/diff review plus build and package-identity verification and the four-channel read-back. If anything is wrong, roll back to v2.21.1. Data changes: none in the cloud schema; new local-only stores for patrol state and the hourly activity buckets.
-
-### v2.21.1 — 2026-12-05
-
-**Why:** Creating tasks in chat failed silently now and then — the same create-task sentence could be sent several times and only ever get plain chat back, no proposal card (reported and reproduced by the user on 2026-12-05). This release makes card production solid at the protocol level: task actions go through a structured task agent with strict tool calling under one shared proposal contract, instead of relying on the model hand-writing a fenced code block in its reply. Build commit `46b2016` · [compare v2.21.0...v2.21.1](https://github.com/gty3310/knowdo/compare/v2.21.0...v2.21.1) · full notes in [CHANGELOG.md](CHANGELOG.md).
-
-**Fixed**
-- **Chat task actions go through a structured task agent.** When a message reads as a task action, ChatPanel first calls the new TaskAgentClient → the task-agent cloud function → OpenRouter strict tool calling, and renders the returned proposal card; any failure (function missing, fail-closed, network) falls back to the previous streaming chat path automatically, so a failed card no longer looks like being ignored.
-- **No guessing at targets.** When the task to change or delete cannot be identified, the agent asks which one is meant (ask_clarify) instead of inventing an id; deletes only produce a card when the exact task is clearly identified.
-- **task-agent endpoint fix.** The function's require_parameters flag filtered OpenRouter down to zero usable endpoints (upstream 404, the new channel permanently fail-closed); it was removed, with compliance kept by server-side validation plus one bounded retry. Endpoint smoke tests pass 4/4 (create card with correct title and duration; update computing 20 + 15 = 35 minutes; ask_clarify on a missing target; none for plain chat), on openai/gpt-oss-120b, one attempt each.
-
-Also in this build, from PR #13: TaskStore no longer wipes the whole task table over one corrupt row (a fully unparseable file is backed up as .corrupt first), and the Today Plan page is a single scroll view with its three action buttons at the top.
-
-Not verified on a real device or in an emulator: this VM has no KVM and the emulator did not reach boot_completed (one standard attempt made and recorded as not run). The server half of the new channel is endpoint-tested; the in-app end-to-end — a card actually appearing in chat on the phone — is for the user to confirm after installing. If anything is wrong, roll back to v2.21.0. Data changes: none in the cloud schema.
 
 ## License
 

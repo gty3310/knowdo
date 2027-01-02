@@ -16,6 +16,7 @@ import android.provider.Settings;
 import android.view.Display;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 
 import java.util.ArrayDeque;
 import java.util.Random;
@@ -47,6 +48,9 @@ public class KnowDoAccessibilityService extends AccessibilityService {
     private Executor handlerExecutor;
     private final Random random = new Random();
     private final PipelineAnalyzer analyzer = new PipelineAnalyzer();
+    {
+        analyzer.throttleEnv = true;
+    }
     private volatile boolean guardActive;
     private boolean graceStartPending; // 开机宽限延后首发待发标记（v1.37.0）：首发到点时补记「开始采样」
     private boolean guardRetryUsed;
@@ -84,6 +88,9 @@ public class KnowDoAccessibilityService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        // 装了新软件问归哪一类
+        NewApps.listen(this);
+        NewApps.sweep(this);
         try { BedtimeLock.onAlarm(this); } catch (Exception ignored) { }
         // 心法积木锁着的（重启、进程被杀后）接着锁（4f）
         try { XinfaLock.onConnected(this); } catch (Exception ignored) { }
@@ -106,6 +113,7 @@ public class KnowDoAccessibilityService extends AccessibilityService {
     @Override
     public boolean onUnbind(Intent intent) {
         guardActive = false;
+        NewApps.stopListening(this);
         try { WechatVideoWatch.shutdown(this); } catch (Exception ignored) { }
         try { BedtimeLock.shutdown(this); } catch (Exception ignored) { }
         if (handler != null) handler.removeCallbacksAndMessages(null);
@@ -134,17 +142,36 @@ public class KnowDoAccessibilityService extends AccessibilityService {
         try { BedtimeLock.onEvent(this, event); } catch (Exception ignored) { }
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 && event.getPackageName() != null) {
-            lastFgPkg = event.getPackageName().toString();
+            String pkg = event.getPackageName().toString();
+            // 键盘和必要工具里的悬浮窗浮在别的软件上面，不算换了软件
+            if (!floatsOver(event, pkg)) lastFgPkg = pkg;
             // 分神处置盖住（v1.80.0）：前台回到被盖软件→拉起盖屏；切去别的软件→收起盖屏
-            try { AppBlock.checkForeground(this, lastFgPkg); } catch (Exception ignored) { }
+            try { AppBlock.checkForeground(this, pkg); } catch (Exception ignored) { }
             // 心法积木的盖住和锁定（4f）：自己一份状态，和上面的分神盖屏各管各的
             try { XinfaLock.onWindow(this); } catch (Exception ignored) { }
             // 「给 AI 回复」待填（v1.85.0）：目标软件窗口出现时把文字填入输入框
-            try { tryFillPending(lastFgPkg); } catch (Exception ignored) { }
+            try { tryFillPending(pkg); } catch (Exception ignored) { }
         } else if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 && event.getPackageName() != null) {
             // 输入框可能晚于窗口出现（对方首屏渲染慢）：内容变化时再补试一次
             try { tryFillPending(event.getPackageName().toString()); } catch (Exception ignored) { }
+        }
+    }
+
+    /** 这个窗口事件是不是浮层：只看输入法和必要工具里的软件，再按窗口类型确认。 */
+    private boolean floatsOver(AccessibilityEvent event, String pkg) {
+        try {
+            boolean keyboard = SysPkgs.isIme(this, pkg);
+            if (!keyboard && !GuardWhitelist.has(this, pkg)) return false;
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w.getId() == event.getWindowId()) {
+                    return w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION;
+                }
+            }
+            return keyboard; // 查不到窗口时，只有输入法按浮层算
+        } catch (Exception e) {
+            android.util.Log.w("KnowDoA11y", "window type check failed", e);
+            return false;
         }
     }
 

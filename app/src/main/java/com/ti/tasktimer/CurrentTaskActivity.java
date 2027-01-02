@@ -132,17 +132,10 @@ public class CurrentTaskActivity extends Activity {
         if (pkg != null && AppLister.launch(this, pkg)) return;
         // 还没选过 Muse 应用：让用户选一次并记住
         final List<AppLister.AppInfo> apps = AppLister.launchableApps(this);
-        String[] labels = new String[apps.size()];
-        for (int i = 0; i < apps.size(); i++) labels[i] = apps.get(i).label;
-        new AlertDialog.Builder(this)
-                .setTitle("哪个是你的 AI 助手？选一次，我记住")
-                .setItems(labels, (d, which) -> {
-                    String p = apps.get(which).pkg;
-                    FocusGuard.setMusePackage(this, p);
-                    AppLister.launch(this, p);
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        AppSearch.single(this, "哪个是你的 AI 助手？选一次，我记住", null, apps, p -> {
+            FocusGuard.setMusePackage(this, p);
+            AppLister.launch(this, p);
+        });
     }
 
     private void saveNoteIfDirty() { if (noteDirty) saveNote(); }

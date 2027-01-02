@@ -89,6 +89,22 @@ public final class BlockSurface implements Arbiter.Surface {
         main.post(() -> {
             XinfaCardContent content = content(x.id);
             if (content == null) return;
+            // 打给我：来电页（能回桌面、能挂断），不用划不掉的大窗
+            if (content.isCall()) {
+                XinfaTry.closeAll();
+                if (screenUsable() && (AlertHelper.canDrawOverlays(app) || KnowDoApp.ownActivityVisible())) {
+                    try {
+                        app.startActivity(new Intent(app, XinfaCallActivity.class)
+                                .putExtra(XinfaCardActivity.EXTRA_INTENT, x.id)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                        return;
+                    } catch (Exception e) {
+                        CrashReporter.crumb("xinfa_call_fail:" + e.getClass().getSimpleName());
+                    }
+                }
+                fallback(x.id, XinfaCallActivity.class);
+                return;
+            }
             // 半屏聊天：用只占下半屏的页面。打电话中、锁着屏、没悬浮权限时走下面原来的路
             if (content.isHalf() && screenUsable() && AlertHelper.canDrawOverlays(app)
                     && !com.ti.tasktimer.engine.Engine.inCall(app) && !KnowDoApp.ownActivityVisible()) {
@@ -110,7 +126,7 @@ public final class BlockSurface implements Arbiter.Surface {
             } else {
                 XinfaTry.dropCards();
                 // 直接拉起页面时，试卡那一页经 onNewIntent 换成正式的卡；走通知时先把试卡页关掉
-                if (!fallback(x.id)) XinfaCardActivity.finishTrial();
+                if (!fallback(x.id, XinfaCardActivity.class)) XinfaCardActivity.finishTrial();
             }
         });
     }
@@ -120,6 +136,7 @@ public final class BlockSurface implements Arbiter.Surface {
         main.post(() -> {
             BigOverlay.dismissXinfa(app, x.id);
             XinfaCardActivity.finishFor(x.id);
+            XinfaCallActivity.finishFor(x.id);
             if (!XinfaBlocks.CARDS.containsKey(x.id)) {
                 CONTENTS.remove(x.id);
                 cancelNotification();
@@ -143,10 +160,10 @@ public final class BlockSurface implements Arbiter.Surface {
      * 悬浮窗用不了：全屏通知拉起降级页（亮屏时直接弹，锁屏时在锁屏上）。
      * @return true＝直接拉起了页面（不是发通知）
      */
-    private boolean fallback(String intentId) {
+    private boolean fallback(String intentId, Class<?> page) {
         try {
             AlertHelper.createChannels(app);
-            Intent i = new Intent(app, XinfaCardActivity.class)
+            Intent i = new Intent(app, page)
                     .putExtra(XinfaCardActivity.EXTRA_INTENT, intentId)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             android.app.Activity top = KnowDoApp.currentActivity();
